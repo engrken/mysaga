@@ -1,12 +1,18 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
 import { createSession } from "@/lib/auth";
 import { checkAuthThrottle, clearAuthThrottle } from "@/lib/rate-limit";
-import { consumeEmailChallenge, emailVerificationFields, issueEmailChallenge } from "@/lib/email-verification";
+import { consumeEmailChallenge, emailChallengeBindingHash, emailVerificationFields } from "@/lib/email-verification";
+import { issueClassInvitationEmailChallenge } from "@/lib/class-invitation-email-verification";
 import { hashClassJoinCode, normalizeClassJoinCode } from "@/lib/class-invite-code";
-import { classEnrollmentError, enrollVerifiedStudent } from "@/lib/class-enrollment";
+import { classEnrollmentError, enrollVerifiedStudentInTransaction } from "@/lib/class-enrollment";
 import { syncGoogleChatEnrollment } from "@/lib/google-chat";
+import {
+  findPublicClassInvitation,
+  findPublicClassInvitationStudent,
+  withPublicClassInvitationUserContextTransaction,
+  withPublicEmailChallengeContextInTransaction
+} from "@/lib/tenant-context";
 
 const joinSchema = z.object({
   classInviteCode: z.string().trim().min(12).max(32),
@@ -40,31 +46,6 @@ function challengeBinding(user: {
   ];
 }
 
-async function findActiveInvitation(invitationHash: string) {
-  return prisma.subject.findFirst({
-    where: {
-      joinCodeHash: invitationHash,
-      joinCodeExpiresAt: { gt: new Date() },
-      gradeStatus: "DRAFT"
-    },
-    select: {
-      id: true,
-      code: true,
-      title: true,
-      schoolId: true,
-      school: {
-        select: {
-          id: true,
-          name: true,
-          isActive: true,
-          subscriptionStatus: true,
-          subscriptionExpiresAt: true
-        }
-      }
-    }
-  });
-}
-
 export async function POST(request: Request) {
   const parsed = joinSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) {
@@ -90,28 +71,14 @@ export async function POST(request: Request) {
     return responseError("Too many class-joining attempts. Please wait and try again.", 429);
   }
 
-  const subject = await findActiveInvitation(invitationHash);
+  const subject = await findPublicClassInvitation(invitationHash);
   if (!subject || !subject.school.isActive ||
       subject.school.subscriptionStatus !== "ACTIVE" ||
       (subject.school.subscriptionExpiresAt && subject.school.subscriptionExpiresAt <= new Date())) {
     return responseError("This invitation is invalid, expired, or no longer accepting students. Ask your teacher for a new code.", 404);
   }
 
-  const user = await prisma.user.findUnique({
-    where: { schoolId_email: { schoolId: subject.schoolId, email: normalizedEmail } },
-    select: {
-      id: true,
-      schoolId: true,
-      role: true,
-      fullName: true,
-      studentNumber: true,
-      email: true,
-      passwordHash: true,
-      emailVerifiedAt: true,
-      emailIdentityChangedAt: true
-    }
-  });
-
+  const user = await findPublicClassInvitationStudent(subject.schoolId, normalizedEmail);
   if (!user) {
     const query = new URLSearchParams({
       classInvite: normalizedCode,
@@ -129,10 +96,16 @@ export async function POST(request: Request) {
     }, { headers: { "Cache-Control": "private, no-store" } });
   }
 
-  if (user.role !== "STUDENT") {
-    return responseError("This email cannot be used as a student account for this school. Contact your school administrator.", 409);
+  if (user.role !== "STUDENT" || user.disabledAt) {
+    return responseError("This email cannot be used as an active student account for this school. Contact your school administrator.", 409);
   }
 
+  const scope = {
+    invitationHash,
+    schoolId: subject.schoolId,
+    email: normalizedEmail,
+    userId: user.id
+  };
   const binding = challengeBinding(user, invitationHash);
   const hasChallenge = Boolean(parsed.data.challengeId);
   const hasCode = Boolean(parsed.data.code);
@@ -152,7 +125,7 @@ export async function POST(request: Request) {
       return responseError("Too many verification-code requests. Try again in 15 minutes.", 429);
     }
     try {
-      const challengeId = await issueEmailChallenge(binding, normalizedEmail);
+      const challengeId = await issueClassInvitationEmailChallenge(binding, normalizedEmail, scope);
       return NextResponse.json({
         challengeId,
         class: { code: subject.code, title: subject.title },
@@ -166,83 +139,108 @@ export async function POST(request: Request) {
     }
   }
 
-  const verified = await prisma.$transaction(async tx => {
-    const currentUser = await tx.user.findUnique({
-      where: { id: user.id },
-      select: {
-        id: true,
-        schoolId: true,
-        role: true,
-        fullName: true,
-        studentNumber: true,
-        email: true,
-        passwordHash: true,
-        emailVerifiedAt: true,
-        emailIdentityChangedAt: true
-      }
-    });
-    if (!currentUser || currentUser.role !== "STUDENT" ||
-        currentUser.schoolId !== subject.schoolId ||
-        currentUser.email.toLowerCase() !== normalizedEmail ||
-        currentUser.passwordHash !== user.passwordHash ||
-        currentUser.emailIdentityChangedAt?.toISOString() !== user.emailIdentityChangedAt?.toISOString()) {
-      return null;
-    }
-    if (!(await consumeEmailChallenge(tx, binding, parsed.data.challengeId!, parsed.data.code!))) {
-      return null;
-    }
-    const updated = await tx.user.updateMany({
-      where: {
-        id: user.id,
-        schoolId: subject.schoolId,
-        role: "STUDENT",
-        email: normalizedEmail,
-        passwordHash: user.passwordHash,
-        emailIdentityChangedAt: user.emailIdentityChangedAt
-      },
-      data: { emailVerifiedAt: new Date() }
-    });
-    if (updated.count !== 1) return null;
-    return tx.user.findUnique({
-      where: { id: user.id },
-      select: {
-        id: true,
-        schoolId: true,
-        role: true,
-        fullName: true,
-        studentNumber: true,
-        email: true,
-        emailVerifiedAt: true,
-        emailIdentityChangedAt: true
-      }
-    });
-  });
-
-  if (!verified || !verified.emailVerifiedAt) {
-    return responseError("The verification code is invalid, expired, or already used. Request a new code and try again.", 400);
-  }
-
-  const stillActive = await findActiveInvitation(invitationHash);
-  if (!stillActive || stillActive.id !== subject.id || stillActive.schoolId !== verified.schoolId ||
-      !stillActive.school.isActive || stillActive.school.subscriptionStatus !== "ACTIVE" ||
-      (stillActive.school.subscriptionExpiresAt && stillActive.school.subscriptionExpiresAt <= new Date())) {
-    return responseError("The invitation is no longer available. Ask your teacher for a new code.", 409);
-  }
-
   try {
-    const enrollment = await enrollVerifiedStudent(stillActive.id, verified.schoolId, verified, verified.id, invitationHash);
+    const joined = await withPublicClassInvitationUserContextTransaction(scope, async tx => {
+      const currentUser = await tx.user.findUnique({
+        where: { id: user.id },
+        select: {
+          id: true, schoolId: true, role: true, fullName: true, studentNumber: true,
+          email: true, passwordHash: true, disabledAt: true, emailVerifiedAt: true,
+          emailIdentityChangedAt: true
+        }
+      });
+      if (!currentUser || currentUser.disabledAt || currentUser.role !== "STUDENT" ||
+          currentUser.schoolId !== subject.schoolId ||
+          currentUser.email.toLowerCase() !== normalizedEmail ||
+          currentUser.passwordHash !== user.passwordHash ||
+          currentUser.emailIdentityChangedAt?.toISOString() !== user.emailIdentityChangedAt?.toISOString()) {
+        return { failure: "invalid" as const };
+      }
+
+      const challengeBindingHash = emailChallengeBindingHash(binding);
+      const challengeAccepted = await withPublicEmailChallengeContextInTransaction(
+        tx,
+        { id: parsed.data.challengeId!, bindingHash: challengeBindingHash },
+        challengeTx => consumeEmailChallenge(challengeTx, binding, parsed.data.challengeId!, parsed.data.code!)
+      );
+      if (!challengeAccepted) return { failure: "invalid" as const };
+
+      const now = new Date();
+      const updated = await tx.user.updateMany({
+        where: {
+          id: user.id,
+          schoolId: subject.schoolId,
+          role: "STUDENT",
+          email: normalizedEmail,
+          passwordHash: user.passwordHash,
+          disabledAt: null,
+          emailIdentityChangedAt: user.emailIdentityChangedAt
+        },
+        data: { emailVerifiedAt: now }
+      });
+      if (updated.count !== 1) return { failure: "invalid" as const };
+
+      const verified = await tx.user.findUnique({
+        where: { id: user.id },
+        select: {
+          id: true, schoolId: true, role: true, fullName: true, studentNumber: true,
+          email: true, emailVerifiedAt: true, emailIdentityChangedAt: true
+        }
+      });
+      if (!verified || !verified.emailVerifiedAt) return { failure: "invalid" as const };
+
+      const currentSubject = await tx.subject.findFirst({
+        where: {
+          id: subject.id,
+          schoolId: subject.schoolId,
+          joinCodeHash: invitationHash,
+          joinCodeExpiresAt: { gt: now },
+          gradeStatus: "DRAFT"
+        },
+        select: {
+          id: true, code: true, title: true,
+          school: {
+            select: {
+              id: true, isActive: true, subscriptionStatus: true, subscriptionExpiresAt: true
+            }
+          }
+        }
+      });
+      if (!currentSubject || !currentSubject.school.isActive ||
+          currentSubject.school.subscriptionStatus !== "ACTIVE" ||
+          (currentSubject.school.subscriptionExpiresAt && currentSubject.school.subscriptionExpiresAt <= now)) {
+        return { failure: "closed" as const };
+      }
+
+      const enrollment = await enrollVerifiedStudentInTransaction(
+        tx,
+        currentSubject.id,
+        subject.schoolId,
+        verified,
+        verified.id,
+        invitationHash
+      );
+      return { verified, enrollment, subject: { code: currentSubject.code, title: currentSubject.title } };
+    });
+
+    if ("failure" in joined) {
+      return joined.failure === "closed"
+        ? responseError("The invitation is no longer available. Ask your teacher for a new code.", 409)
+        : responseError("The verification code is invalid, expired, or already used. Request a new code and try again.", 400);
+    }
+
     try {
-      await syncGoogleChatEnrollment(enrollment.enrollmentId, verified.schoolId);
+      await syncGoogleChatEnrollment(joined.enrollment.enrollmentId, joined.verified.schoolId);
     } catch {
       // Google Chat is optional; the SAGA enrollment must still succeed.
     }
     await clearAuthThrottle(identityThrottle.key);
-    await createSession(verified, false);
+    await createSession(joined.verified, false);
     return NextResponse.json({
       ok: true,
-      class: { code: stillActive.code, title: stillActive.title },
-      created: enrollment.created,
-      linked: enrollment.linked
+      class: joined.subject,
+      created: joined.enrollment.created,
+      linked: joined.enrollment.linked
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     const failure = classEnrollmentError(error);

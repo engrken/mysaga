@@ -1,8 +1,8 @@
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
-import { prisma } from "@/lib/prisma";
 import { emailDeliveryConfigured } from "@/lib/mailer";
 import { DEMO_SCHOOL_SLUG, isDemoIdentity } from "@/lib/demo-access";
+import { hasTenantManagerIdentityOwner, withSchoolContextTransaction } from "@/lib/tenant-context";
 
 const COOKIE = "fcu_portal_session";
 function key() {
@@ -36,18 +36,108 @@ export async function getSession() {
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, key());
-    if (!payload.sub || payload.emailVerified !== true) return null;
-    const user = await prisma.user.findUnique({ where: { id: payload.sub }, select: { id: true, role: true, schoolId: true, disabledAt: true, fullName: true, positionTitle: true, notedByName: true, notedByPosition: true, email: true, studentNumber: true, facultyId: true, defaultGradeSheetComponents: true, courseProgram: true, yearLevel: true, profileImagePath: true, passwordChangedAt: true, emailVerifiedAt: true, emailIdentityChangedAt: true, tenantManagerEmail: true, isSchoolAdmin: true, school: { select: { id: true, slug: true, name: true, shortName: true, portalTitle: true, logoText: true, logoPath: true, departmentLogoPath: true, primaryColor: true, address: true, departmentName: true, isoHeaderConfig: true, privacyController: true, privacyContactEmail: true, privacyPolicyUrl: true, billingEmail: true, isActive: true, subscriptionStatus: true, subscriptionExpiresAt: true } } } });
-    if (!user || user.disabledAt || payload.role !== user.role || payload.schoolId !== user.schoolId) return null;
+    const userId = typeof payload.sub === "string" ? payload.sub : "";
+    const issuedAt = typeof payload.iat === "number" ? payload.iat : null;
+    const tokenEmailIdentityChangedAt = payload.emailIdentityChangedAt ?? null;
+    if (!userId || payload.emailVerified !== true) return null;
+
+    // The signed cookie is the narrow bootstrap selector. Resolve the full
+    // principal and school record only after installing the matching tenant
+    // context on the same PostgreSQL transaction.
+    const schoolId = typeof payload.schoolId === "string" ? payload.schoolId : "";
+    const role = payload.role === "TEACHER" || payload.role === "STUDENT" ? payload.role : null;
+    if (!schoolId || !role) return null;
     const isDemo = payload.demo === true;
-    if (isDemo && (user.school.slug !== DEMO_SCHOOL_SLUG || !isDemoIdentity(user))) return null;
-    // Demo identities cannot be used with normal authenticated sessions.
-    if (!isDemo && user.school.slug === DEMO_SCHOOL_SLUG) return null;
-    if (user.passwordChangedAt && (!payload.iat || user.passwordChangedAt.getTime() >= payload.iat * 1000)) return null;
-    if (!user?.emailVerifiedAt || !user.school.isActive || user.school.subscriptionStatus !== "ACTIVE" || (user.school.subscriptionExpiresAt && user.school.subscriptionExpiresAt <= new Date())) return null;
-    if ((payload.emailIdentityChangedAt ?? null) !== (user.emailIdentityChangedAt?.getTime() ?? null)) return null;
-    const { passwordChangedAt: _passwordChangedAt, emailIdentityChangedAt: _emailIdentityChangedAt, tenantManagerEmail: _tenantManagerEmail, disabledAt: _disabledAt, ...sessionUser } = user;
-    const isTenantManager = !isDemo && payload.managerVerified === true && (await tenantManagerIdentity(user)) !== null;
+
+    const user = await withSchoolContextTransaction(schoolId, async tx => {
+      const candidate = await tx.user.findFirst({
+        where: {
+          id: userId,
+          schoolId,
+          role,
+          disabledAt: null
+        },
+        select: {
+          id: true,
+          role: true,
+          schoolId: true,
+          fullName: true,
+          positionTitle: true,
+          notedByName: true,
+          notedByPosition: true,
+          email: true,
+          studentNumber: true,
+          facultyId: true,
+          defaultGradeSheetComponents: true,
+          courseProgram: true,
+          yearLevel: true,
+          profileImagePath: true,
+          passwordChangedAt: true,
+          emailVerifiedAt: true,
+          emailIdentityChangedAt: true,
+          tenantManagerEmail: true,
+          isSchoolAdmin: true,
+          school: {
+            select: {
+              id: true,
+              slug: true,
+              name: true,
+              shortName: true,
+              portalTitle: true,
+              logoText: true,
+              logoPath: true,
+              departmentLogoPath: true,
+              primaryColor: true,
+              address: true,
+              departmentName: true,
+              isoHeaderConfig: true,
+              privacyController: true,
+              privacyContactEmail: true,
+              privacyPolicyUrl: true,
+              billingEmail: true,
+              isActive: true,
+              subscriptionStatus: true,
+              subscriptionExpiresAt: true
+            }
+          }
+        }
+      });
+      if (!candidate) return null;
+
+      if (isDemo) {
+        if (candidate.school.slug !== DEMO_SCHOOL_SLUG || !isDemoIdentity(candidate)) return null;
+      } else if (candidate.school.slug === DEMO_SCHOOL_SLUG) {
+        // Demo identities cannot be used with normal authenticated sessions.
+        return null;
+      }
+
+      if (candidate.passwordChangedAt &&
+          (!issuedAt || candidate.passwordChangedAt.getTime() >= issuedAt * 1000)) return null;
+      if (!candidate.emailVerifiedAt || !candidate.school.isActive ||
+          candidate.school.subscriptionStatus !== "ACTIVE" ||
+          (candidate.school.subscriptionExpiresAt && candidate.school.subscriptionExpiresAt <= new Date())) {
+        return null;
+      }
+      if (tokenEmailIdentityChangedAt !== (candidate.emailIdentityChangedAt?.getTime() ?? null)) return null;
+
+      return candidate;
+    });
+
+    if (!user) return null;
+    const {
+      passwordChangedAt: _passwordChangedAt,
+      emailIdentityChangedAt: _emailIdentityChangedAt,
+      tenantManagerEmail: _tenantManagerEmail,
+      ...sessionUser
+    } = user;
+
+    // A verified tenant-manager session requires a separate platform-scope
+    // uniqueness check because the configured manager identity can be linked
+    // by a different school. This is intentionally not folded into ordinary
+    // school-scoped RLS access and remains a separately audited exception.
+    const isTenantManager = !isDemo && payload.managerVerified === true &&
+      (await tenantManagerIdentity(user)) !== null;
+
     return {
       ...sessionUser,
       isTenantManager,
@@ -55,7 +145,9 @@ export async function getSession() {
       isDemo,
       emailDeliveryEnabled: emailDeliveryConfigured()
     };
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 
 export async function requireRole(role: "TEACHER" | "STUDENT") {
@@ -75,7 +167,7 @@ export async function tenantManagerIdentity(user: { role: string; email: string;
   if (user.email.trim().toLowerCase() !== configured) return null;
 
   // Once a manager changes email, the configured identity belongs to that account.
-  const linked = await prisma.user.findUnique({ where: { tenantManagerEmail: configured }, select: { id: true } });
+  const linked = await hasTenantManagerIdentityOwner(configured);
   return linked ? null : configured;
 }
 

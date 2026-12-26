@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { sendPortalEmail } from "@/lib/mailer";
-import { prisma } from "@/lib/prisma";
+import { withTenantBillingReminderWorkerContextTransaction } from "@/lib/tenant-context";
 import { daysUntil, todayManila } from "@/lib/tenant-operations";
 import { isTenantBillingMaintenanceEnabled } from "@/lib/tenant-billing-maintenance";
 
@@ -26,7 +26,7 @@ export async function GET(request: Request) {
   const end = new Date(`${today}T00:00:00.000Z`);
   start.setUTCDate(start.getUTCDate() - 7);
   end.setUTCDate(end.getUTCDate() + 8);
-  const invoices = await prisma.tenantInvoice.findMany({
+  const invoices = await withTenantBillingReminderWorkerContextTransaction(tx => tx.tenantInvoice.findMany({
     where: {
       status: "ISSUED",
       dueAt: {
@@ -43,7 +43,7 @@ export async function GET(request: Request) {
         }
       }
     }
-  });
+  }));
 
   let sent = 0;
   let skipped = 0;
@@ -60,9 +60,11 @@ export async function GET(request: Request) {
       continue;
     }
     try {
-      await prisma.tenantInvoiceReminder.create({
-        data: { invoiceId: invoice.id, daysFromDue: remaining }
-      });
+      await withTenantBillingReminderWorkerContextTransaction(tx =>
+        tx.tenantInvoiceReminder.create({
+          data: { invoiceId: invoice.id, daysFromDue: remaining }
+        })
+      );
     } catch (error) {
       if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
         skipped += 1;
@@ -81,9 +83,11 @@ export async function GET(request: Request) {
       });
       sent += 1;
     } catch (error) {
-      await prisma.tenantInvoiceReminder.deleteMany({
-        where: { invoiceId: invoice.id, daysFromDue: remaining }
-      });
+      await withTenantBillingReminderWorkerContextTransaction(tx =>
+        tx.tenantInvoiceReminder.deleteMany({
+          where: { invoiceId: invoice.id, daysFromDue: remaining }
+        })
+      );
       failed += 1;
       console.error("SAGA_TENANT_INVOICE_REMINDER_FAILED", error instanceof Error ? error.message : "unknown");
     }

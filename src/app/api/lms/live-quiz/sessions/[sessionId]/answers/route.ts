@@ -1,15 +1,15 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { checkAuthThrottle } from "@/lib/rate-limit";
-import { prisma } from "@/lib/prisma";
 import { activityEnrollmentIdentity } from "@/lib/class-activities";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
 import { authorizeLiveQuizStudentSession } from "@/lib/live-quiz/access-control";
 import { classifyLiveQuizAnswerReceipt, resolveLiveQuizAnswerTimeline } from "@/lib/live-quiz/session-state";
 import { calculateLiveQuizGameScore } from "@/lib/live-quiz/scoring";
 import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
-import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutbox } from "@/lib/live-quiz/outbox";
+import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutboxForSchool } from "@/lib/live-quiz/outbox";
 import {
   gradeLmsQuestion,
   LmsQuizEngineError,
@@ -114,7 +114,7 @@ export async function POST(
   const clientQueuedAt = parsed.data.clientQueuedAt ? new Date(parsed.data.clientQueuedAt) : null;
 
   try {
-    const result = await prisma.$transaction(async tx => {
+    const result = await withSchoolPrincipalContextTransaction({ id: student.id, schoolId: student.schoolId, role: "STUDENT", isDemo: student.isDemo }, async tx => {
       await tx.$queryRawUnsafe<Array<{ id: string }>>(
         'SELECT "id" FROM "LmsLiveQuizSession" WHERE "id" = $1 AND "schoolId" = $2 FOR UPDATE',
         sessionId,
@@ -358,9 +358,10 @@ export async function POST(
     });
 
     if ("failure" in result && typeof result.failure === "string") return error(result.failure, result.status);
-    await dispatchPendingLiveQuizOutbox().catch(() => undefined);
+    await dispatchPendingLiveQuizOutboxForSchool({ id: student.id, schoolId: student.schoolId, role: "STUDENT", isDemo: student.isDemo }).catch(() => undefined);
     return reply({ receipt: result.receipt });
   } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return error("Unauthorized.", 401);
     if (cause instanceof LmsQuizEngineError) return error(cause.message, cause.statusCode);
     if (isUniqueConflict(cause)) {
       return error("This answer has already been submitted. Re-sync the original receipt; a second answer was not created.", 409);

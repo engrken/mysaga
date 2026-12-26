@@ -1292,6 +1292,7 @@ model LmsLiveQuizSession {
 
 model LmsLiveQuizParticipant {
   id                       String                       @id @default(cuid())
+  schoolId                 String
   sessionId                String
   studentId                String
   status                   LmsLiveQuizParticipantStatus @default(CONNECTED)
@@ -1303,11 +1304,13 @@ model LmsLiveQuizParticipant {
   gamePoints               Int                          @default(0)
   createdAt                DateTime                     @default(now())
   updatedAt                DateTime                     @updatedAt
-  session                  LmsLiveQuizSession           @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  student                  User                         @relation("LmsLiveQuizStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  session                  LmsLiveQuizSession           @relation(fields: [schoolId, sessionId], references: [schoolId, id], onDelete: Cascade, map: "LmsLiveQuizParticipant_schoolId_sessionId_fkey")
+  student                  User                         @relation("LmsLiveQuizStudent", fields: [schoolId, studentId], references: [schoolId, id], onDelete: Cascade, map: "LmsLiveQuizParticipant_schoolId_studentId_fkey")
   answers                  LmsLiveQuizAnswer[]
 
   @@unique([sessionId, studentId])
+  @@unique([sessionId, id], map: "LmsLiveQuizParticipant_sessionId_id_key")
+  @@index([schoolId, studentId])
   @@index([sessionId, status])
   @@index([studentId, lastSeenAt])
 }
@@ -1329,7 +1332,7 @@ model LmsLiveQuizAnswer {
   createdAt       DateTime                @default(now())
   updatedAt       DateTime                @updatedAt
   session         LmsLiveQuizSession      @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  participant     LmsLiveQuizParticipant  @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  participant     LmsLiveQuizParticipant  @relation(fields: [sessionId, participantId], references: [sessionId, id], onDelete: Cascade, map: "LmsLiveQuizAnswer_sessionId_participantId_fkey")
 
   @@unique([participantId, questionKey])
   @@index([sessionId, questionKey, status])

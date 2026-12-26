@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { checkAuthThrottle } from "@/lib/rate-limit";
-import { prisma } from "@/lib/prisma";
 import { activityEnrollmentIdentity } from "@/lib/class-activities";
 import { getLiveQuizMaxParticipants, isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
 import { authorizeLiveQuizStudentSession } from "@/lib/live-quiz/access-control";
 import { digestLiveQuizJoinCode } from "@/lib/live-quiz/join-code";
-import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutbox } from "@/lib/live-quiz/outbox";
+import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutboxForSchool } from "@/lib/live-quiz/outbox";
 import {
   buildStudentQuestionPayload,
   validateQuizQuestion,
@@ -60,7 +60,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const joined = await prisma.$transaction(async tx => {
+    const joined = await withSchoolPrincipalContextTransaction({ id: student.id, schoolId: student.schoolId, role: "STUDENT", isDemo: student.isDemo }, async tx => {
       // Lock the session row so participant presence and replay sequence updates
       // remain ordered when a student reconnects from multiple browser tabs.
       await tx.$queryRawUnsafe<Array<{ id: string }>>(
@@ -161,6 +161,7 @@ export async function POST(request: Request) {
       const participant = isTerminal ? existing : await tx.lmsLiveQuizParticipant.upsert({
         where: { sessionId_studentId: { sessionId: session.id, studentId: student.id } },
         create: {
+          schoolId: student.schoolId,
           sessionId: session.id,
           studentId: student.id,
           status: "CONNECTED",
@@ -272,10 +273,11 @@ export async function POST(request: Request) {
     if ("failure" in joined) return error(joined.failure || "This Live Quiz session is at capacity.", joined.status ?? 409);
     const { wakeupSequence, ...session } = joined.session;
     if (typeof wakeupSequence === "number") {
-      await dispatchPendingLiveQuizOutbox().catch(() => undefined);
+      await dispatchPendingLiveQuizOutboxForSchool({ id: student.id, schoolId: student.schoolId, role: "STUDENT", isDemo: student.isDemo }).catch(() => undefined);
     }
     return reply({ ...joined, session });
   } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return error("Unauthorized.", 401);
     if (cause instanceof LmsQuizEngineError) return error(cause.message, cause.statusCode);
     return error("Could not join this Live Quiz session. Check your connection and try again.", 500);
   }

@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { checkAuthThrottle } from "@/lib/rate-limit";
-import { prisma } from "@/lib/prisma";
 import { activityEnrollmentIdentity } from "@/lib/class-activities";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
 import { authorizeLiveQuizStudentSession } from "@/lib/live-quiz/access-control";
-import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutbox } from "@/lib/live-quiz/outbox";
+import { enqueueLiveQuizWakeup, dispatchPendingLiveQuizOutboxForSchool } from "@/lib/live-quiz/outbox";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -41,7 +41,7 @@ export async function POST(
   const presenceCutoff = new Date(now.getTime() - PRESENCE_WINDOW_MS);
 
   try {
-    const result = await prisma.$transaction(async tx => {
+    const result = await withSchoolPrincipalContextTransaction({ id: student.id, schoolId: student.schoolId, role: "STUDENT", isDemo: student.isDemo }, async tx => {
       await tx.$queryRawUnsafe<Array<{ id: string }>>(
         'SELECT "id" FROM "LmsLiveQuizSession" WHERE "id" = $1 AND "schoolId" = $2 FOR UPDATE',
         sessionId,
@@ -157,10 +157,11 @@ export async function POST(
 
     if ("failure" in result && typeof result.failure === "string") return error(result.failure, result.status);
     if ("wakeupSequence" in result && typeof result.wakeupSequence === "number") {
-      await dispatchPendingLiveQuizOutbox().catch(() => undefined);
+      await dispatchPendingLiveQuizOutboxForSchool({ id: student.id, schoolId: student.schoolId, role: "STUDENT", isDemo: student.isDemo }).catch(() => undefined);
     }
     return reply({ status: result.status, eventSequence: result.eventSequence, serverNow: result.serverNow });
-  } catch {
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return error("Unauthorized.", 401);
     return error("Could not refresh Live Quiz presence. Keep your saved answers and retry.", 503);
   }
 }

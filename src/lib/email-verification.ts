@@ -19,6 +19,18 @@ function digest(values: string[]) {
   return createHmac("sha256", secret).update(JSON.stringify(values)).digest("hex");
 }
 
+export function emailChallengeBindingHash(binding: string[]) {
+  return digest(["binding", ...binding]);
+}
+
+export function emailChallengeCodeHash(id: string, code: string) {
+  return digest(["code", id, code]);
+}
+
+export function generateEmailVerificationCode() {
+  return verificationCode();
+}
+
 function verificationCode() {
   return randomInt(0, 1_000_000).toString().padStart(6, "0");
 }

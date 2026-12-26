@@ -3202,3 +3202,116 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Preserved all teacher ownership, same-school enrollment, participant authorization, session PIN, answer-receipt, and academic-grade separation rules. No schema or migration change is needed.
 - This is not evidence of a sustained 50-client production load test. PostgreSQL-backed SSE polling remains the fallback; monitor database/function usage, latency, reconnects, and errors after the eventual release.
 - Source/PR work only: no Production environment variable, activation switch, Neon database/branch, Vercel deployment, paid service, or manual GitHub Actions run was changed or triggered.
+
+## 2026-12-25 — Transaction-scoped school context foundation (source/CI only)
+
+- Added a fail-closed `withSchoolContextTransaction` building block that sets and verifies `app.current_school_id` with parameterized PostgreSQL `set_config(..., true)` inside the same interactive Prisma transaction as the caller's work.
+- Added pure tests for blank identifiers, setting allowlisting, parameter binding, same-transaction callback use, and failed context verification.
+- Added disposable PostgreSQL 16 CI coverage using a temporary synthetic table, forced RLS, a restricted `NOLOGIN` fixture role, two synthetic schools, cross-school write denial, missing-context denial, one-connection pool reuse, and commit/rollback context cleanup.
+- The helper is deliberately not wired into existing application routes. It does not filter queries or provide isolation until reviewed RLS policies are installed and every protected operation uses the supplied transaction client.
+- No migration, SAGA Neon call/resource, database role/grant change, Production data access, environment change, Preview deployment, or Production deployment occurred.
+
+
+## 2026-12-25 — Tenant-context application migration tranche (source/CI only)
+
+- Migrated teacher score writes (including the formerly non-transactional score branch), student assignment submissions, legacy quiz start/submit, LMS quiz attempts/access, class-chat access and core Live Quiz join/leave/answers/heartbeat/control/session create/recovery paths to verified school-context transactions.
+- Kept Subject/session locks, ownership checks, enrollment validation, answer idempotency, audit writes and object-storage side effects at their existing boundaries. Added source regression assertions for the Live Quiz transaction paths.
+- Updated the tenant access-path inventory with the actual migrated route set and the remaining bootstrap, manager, background-worker, Drive/object-storage and full route-scan blockers.
+- This is partial application coverage, not active database isolation. No RLS policy, DB migration, SAGA Neon endpoint/compute/branch/query, DB role/grant change, merge, Preview or Production deployment was performed.
+
+
+## 2026-12-25 — Tenant-scoped SAGA web-session reload (source/CI only)
+
+- Changed `getSession()` to use the verified signed cookie only as a narrow user/school/role selector, then set and verify `app.current_school_id` before reloading the User and related School record through the same Prisma transaction client.
+- Revalidated account disabled state, signed role/school binding, password-change timestamp, email-verification state, email-identity-change timestamp, school active/subscription state, and demo-school identity inside that transaction. Preserved the existing demo session rules and 45-minute demo token behavior.
+- Kept the optional tenant-manager uniqueness check explicit as a separate cross-school platform identity lookup; login/registration/recovery/OTP/identity-linking remain separate pre-session identity-scope work.
+- Added focused source assertions for the transaction-scoped session reload and the manager platform exception. Exact-head TypeScript/build/security/Live Quiz checks are pending after this source change.
+- No SAGA Neon operation, RLS policy, schema/role/grant change, environment/secret change, merge, Preview or Production deployment was performed.
+
+
+## 2026-12-25 — Live Quiz workers and participant relationship integrity (source/CI only)
+
+- Split Live Quiz outbox dispatch into a school-principal path for student/teacher API requests and a CRON_SECRET-only cross-school worker path. Scoped claim, publish acknowledgement and retry SQL all predicate through the owning session school; cleanup/dead-letter aggregation remain cron-only. Provider publishing stays outside database transactions.
+- Added a fixed transaction-local worker marker for the Live Quiz outbox cron and a separate marker for the tenant invoice reminder cron. Billing reminder reads, reservation writes and failed-delivery cleanup now use short worker-context transactions; email remains outside the database transaction.
+- Added a fail-closed Live Quiz integrity migration. Existing participants are checked against both their session school and User school before the schoolId backfill. Participant-to-session and participant-to-student relationships now use composite foreign keys, and each answer's sessionId/participantId pair must identify a participant in that same session.
+- Added disposable PostgreSQL coverage for migration preflight rollback, legacy schoolId backfill, same-school participant inserts, cross-school participant rejection, cross-session answer rejection, school-scoped outbox claims/updates and worker GUC cleanup after commit.
+- Exact SAGA PR #357 head `09db26dc0bf921ce40ac92ac1b0be26f36dcb1c4` passed all five GitHub Actions workflows: Live Quiz PostgreSQL integration, Learning Workspace regression, class messenger validation, dependency security and secret scan.
+- No Production migration, RLS policy, database role/grant change, SAGA Neon operation, merge, Preview or Production deployment was performed. These worker markers remain future RLS policy inputs, not enforcement on their own.
+
+## 2026-12-25 — Live Quiz outbox per-school dispatch boundary (source/CI only)
+
+- Split the former shared Live Quiz outbox dispatcher into `dispatchPendingLiveQuizOutboxForSchool` for authenticated teacher/student API requests and `dispatchPendingLiveQuizOutboxFromCron` for the CRON_SECRET-protected scheduled endpoint.
+- Per-school claim, acknowledgement and retry SQL now constrains the outbox row through its owning `LmsLiveQuizSession.schoolId`. Every database operation revalidates the supplied school principal within a fresh transaction-local school context.
+- The cross-school cleanup, batch claiming and dead-letter aggregation path now uses the fixed `app.current_live_quiz_outbox_worker=live-quiz-outbox-cron-v1` marker. All publisher network calls remain outside database transactions; `SKIP LOCKED`, lease expiry, claim-token fencing, retry backoff, dead-letter limits and published-only cleanup are preserved.
+- Added source contracts plus disposable PostgreSQL coverage for cross-school claim/update denial and transaction-local worker-marker cleanup on a reused connection. Existing tenant-context Postgres tests also confirm that worker markers do not survive commit.
+- Exact SAGA PR #357 head `54c208feba0282a18d9b7cac917249354313de39` has all five GitHub Actions workflows in progress at this checkpoint; no pass is claimed yet.
+- No SAGA Neon operation, Production migration, RLS policy, runtime database role/grant, secret/environment change, merge, Preview deployment or Production deployment was performed. The worker marker is preparatory context plumbing only until reviewed policies and restricted worker privileges exist.
+
+
+## 2026-12-25 — Live Quiz read, leaderboard, and feedback context completion (source/CI only)
+
+- Migrated Live Quiz event replay, SSE authorization, leaderboard reads, and both feedback submission/review paths to verified school-principal transactions. Removed root Prisma access from all three route files.
+- Preserved bounded SSE streaming and PostgreSQL replay fallback. Each later SSE session/presence poll now opens a short principal-revalidated transaction instead of holding an interactive transaction open across the stream.
+- Added source regression coverage requiring the transaction client and forbidding root Prisma access in the events, leaderboard, and feedback endpoints. Updated the existing feedback contract and ensured the class-messenger workflow runs when this shared API test or its own workflow configuration changes.
+- Exact PR #357 head `c261ab7c97ca66a94dc08e199fdff5df0fcd02e6` passed all five GitHub Actions workflows: Live Quiz PostgreSQL integration, Learning Workspace regression, class messenger validation, dependency security and secret scan.
+- The Quiz-to-Subject-to-School composite database relationship chain remains open for a separate scope-safe design; current route checks are not a replacement for that DB-level constraint.
+- Source/CI only. No Production migration, RLS policy, database role/grant change, SAGA Neon operation, merge, Preview or Production deployment was performed.
+
+## 2026-12-25 — Tenant-manager identity bootstrap scope (source/CI only)
+
+- Replaced the root-Prisma global uniqueness fallback in `tenantManagerIdentity()` with `hasTenantManagerIdentityOwner()`, a narrow read-only transaction that sets and verifies `app.current_tenant_manager_identity=tenant-manager-identity-bootstrap-v1` before querying the globally unique `tenantManagerEmail` field.
+- The helper only returns a boolean and selects only the matching User ID internally. It does not return a cross-school User record, enumerate schools or provide a general manager query surface. Ordinary signed-in teacher/student reads remain on `app.current_school_id`.
+- Added source regression coverage and a disposable forced-RLS fixture proving the fixed marker reveals only the configured manager identity row; no marker reveals none; `SET TRANSACTION READ ONLY` is used; and the marker clears before the next pooled transaction.
+- This remains a preparatory application scope. The configured manager identity is not yet backed by a Production RLS policy or a separately restricted database role. Login, registration, recovery, OTP and other pre-session identity lookups remain open inventory items.
+- No SAGA Neon operation, Production database query/write, RLS policy, role/grant change, environment/secret change, merge or deployment was performed.
+
+## 2026-12-25 — Public login identity bootstrap scope (source/CI only)
+
+- Replaced root-Prisma account and school lookups in `/api/auth/login` with `findPublicLoginCandidate()`, a read-only transaction that sets and verifies `app.current_public_login_school_id` using the selected school ID.
+- The helper resolves exactly one existing composite unique key (`schoolId_email` or `schoolId_studentNumber`) and returns only the account fields needed for password/OTP checks plus active/subscription state. Login throttling, password comparison, risk-based OTP, manager verification and session issuance remain in the existing route flow.
+- Tightened the public `schoolId` selector validation to trim and bound it. The selected school remains a lookup selector, not an authenticated tenant principal.
+- Added source contracts and a disposable forced-RLS test proving a public login selector for one school cannot read another school's account rows and that the selector clears after the transaction on the reused connection.
+- This only scopes candidate lookup; registration, recovery, OTP challenge consumption, invitation/class-join and Google identity linking remain separate pre-session bootstrap work. No Production RLS policy or role/grant change is included.
+- No SAGA Neon operation, Production query/write, environment/secret change, merge, Preview or Production deployment was performed.
+
+## 2026-12-25 — Public login OTP completion and writable school scope (source/CI only)
+
+- Added `withPublicLoginSchoolContextTransaction()` for the narrowly bounded email-verification completion path. `/api/auth/login` now consumes the existing hashed email challenge and updates `emailVerifiedAt` through the supplied transaction client under the selected school marker.
+- The User update is constrained by candidate `id`, `schoolId`, `role`, email, password hash, unchanged email-identity timestamp and `disabledAt: null`. There is no root-Prisma user update or root interactive transaction in the login route.
+- Extended the synthetic forced-RLS fixture to prove that the writable public-login context can update a row only in its selected school; an attempt to update another school's row affects zero rows. Kept the read-only candidate lookup test separate from writable OTP completion.
+- `EmailVerificationChallenge` remains a separate global identity table keyed by random challenge ID and keyed binding/code hashes; its schema has no school ID. It still needs an explicit least-privilege policy design before Production RLS enforcement.
+- This change is source/CI only. No Production RLS, database role/grant, Neon, deployment, environment or secret change was performed.
+
+## 2026-12-25 — Public tenant invitation token bootstrap (source/CI only)
+
+- Added `findPublicTenantInvitation()` using `app.current_public_tenant_invitation_hash`. The helper accepts only a lowercase 64-character SHA-256 token digest, starts a read-only transaction, and selects a single invitation by its unique digest plus the minimal school projection.
+- Public invitation preview and teacher-registration preflight now call this helper instead of root Prisma invitation lookups. The raw invitation token is digested server-side and is not passed into SQL.
+- Added source contracts and a disposable forced-RLS fixture proving one token digest exposes only its exact invitation row and no row is visible without the capability. Verified transaction-local marker cleanup on the reused PostgreSQL connection.
+- The final account-creation transaction still atomically rechecks/claims the invitation while creating a User and possibly a School; it is not yet covered by a dedicated pre-session registration context. It remains an explicit blocker before RLS enforcement, along with the global EmailVerificationChallenge table, class-invitation join and recovery flows.
+- No Production RLS policy, database role/grant, Neon operation, migration, environment change or deployment was performed.
+
+## 2026-12-25 — Password reset token/user/school scope (source/CI only)
+
+- Replaced the root-Prisma reset-token lookup with `findPublicPasswordResetCandidate()`: a read-only exact-token-hash query that then binds the associated User ID before reading only account activation/consent state and school ID.
+- Replaced the root interactive reset transaction with `withPublicPasswordResetContextTransaction()`, which verifies transaction-local token hash, user ID and school ID before updating the User, consuming the exact unexpired reset token and deleting sibling reset links for that same user.
+- The User update remains constrained to the candidate ID/school/role, active-account state and unchanged email-identity timestamp. Student activation still requires the current Terms of Service and Privacy Notice acknowledgements. The matching token must still be unused and unexpired at the write boundary.
+- Added source contracts and a disposable forced-RLS fixture covering exact token resolution, user binding, school-restricted update, one-time token claim, sibling-token invalidation and transaction-local setting cleanup.
+- Forgot-password request/issue remains separate and still needs a school-scoped identity/query/write transaction. No Production RLS policy, role/grant, Neon, environment or deployment change was performed.
+
+## 2026-12-25 — Forgot-password request and token issuance scope (source/CI only)
+
+- Replaced the root-Prisma forgot-password lookup/issue transaction with `issuePublicPasswordRecoveryToken()`. The transaction installs a selected-school marker and a normalized-email marker, locks only the eligible same-school User row, then installs the exact User ID marker before deleting prior unused reset tokens and inserting the new 30-minute token hash.
+- The public route keeps the same rate limit, enumeration-neutral response, random 32-byte token, SHA-256 token storage and mail content. The email provider call remains after commit and outside the database transaction.
+- If email delivery fails, `removePublicPasswordRecoveryToken()` uses the same school/email/user context and deletes only the just-issued unused token hash. It cannot delete another user's reset links.
+- Added source-regression and disposable forced-RLS tests proving same-school/same-email candidate selection, different-school and different-email isolation, user-bound token replacement, exact-token cleanup and transaction-local setting cleanup. The restricted fixture grants `UPDATE` only to permit the `SELECT ... FOR UPDATE` semantics being tested.
+- On SAGA head `16dcf1701114281d24209cd32b3f43e5b6571118`, all five required GitHub Actions workflows passed, including Learning Workspace production compilation and the Live Quiz/PostgreSQL suite covering password recovery. This documentation-only commit will trigger the normal branch validation cycle again.
+- The global `EmailVerificationChallenge` table remains a separate identity-control-plane issue because it has no school key. No Production RLS policy, role/grant, Neon, environment, merge or deployment change was performed.
+
+## 2026-12-25 — Class invitation email OTP and enrollment transaction (source/CI only)
+
+- Replaced root-Prisma class invitation preview and student lookup in `/api/auth/class-invitation/join` with read-only `findPublicClassInvitation()` and `findPublicClassInvitationStudent()` lookups, scoped to one invitation digest and one selected school/email.
+- Added the class-invitation-only OTP issuer in `src/lib/class-invitation-email-verification.ts`; the generic `email-verification.ts` service remains dependency-light for its CommonJS unit tests. The new issuer writes and removes a challenge under the invitation/school/email/user context plus exact opaque challenge ID and keyed binding hash. Email delivery remains after commit.
+- Consolidated challenge consumption, current User revalidation, email verification update, invitation hash/expiry/draft recheck, school lifecycle recheck and `enrollVerifiedStudentInTransaction()` into one transaction using invitation/school/email/user/challenge markers. This prevents an invitation or account change between OTP verification and enrollment.
+- Google Chat enrollment synchronization, rate-limit clearing and session issuance remain after commit. Students without a SAGA account still receive the existing prefilled registration fallback; the final public registration transaction is not yet scoped.
+- Added source regression and disposable forced-RLS tests for same-invitation access, same-school exact-email student lookup, separate-school/email denial, exact challenge ID/binding hash, account verification and the exact enrollment row. All five GitHub Actions workflows passed on head `a60108c913a0ee922a000e39e64b536e187536d6` before this documentation-only update.
+- No Production RLS policy, database role/grant change, Neon operation, environment/secret change, merge or deployment was performed. The generic EmailVerificationChallenge policy, final registration/invitation claim, Google-first class-invitation callback and remaining identity/bootstrap paths are still open.

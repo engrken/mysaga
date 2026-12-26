@@ -287,9 +287,11 @@ test("post-session feedback is role-scoped, bounded, persisted once per user, an
   assert.ok(route.includes('session.status !== "COMPLETED"'));
   assert.ok(route.includes('participantAccess: "existing"'));
   assert.ok(!route.includes("isLiveQuizPilotTeacherAllowed"));
-  assert.ok(route.includes("prisma.lmsLiveQuizFeedback.upsert"));
+  assert.ok(route.includes("tx.lmsLiveQuizFeedback.upsert"));
   assert.ok(route.includes("export async function GET("));
-  assert.ok(route.includes("prisma.lmsLiveQuizFeedback.findMany"));
+  assert.ok(route.includes("tx.lmsLiveQuizFeedback.findMany"));
+  assert.ok((route.match(/withSchoolPrincipalContextTransaction\(principal, async tx =>/g) ?? []).length >= 2);
+  assert.ok(!route.includes("prisma."));
   assert.ok(route.includes('hostTeacherId: teacher.id'));
   assert.ok(route.includes('role: row.role === "STUDENT" ? "Student" : "Host"'));
   assert.ok(route.includes("responseCount"));
@@ -346,6 +348,24 @@ test("event replay serializes a public allowlist and strips private payload fiel
 });
 
 
+test("Live Quiz events, leaderboard, and feedback endpoints use verified school transactions", () => {
+  const events = read("src/app/api/lms/live-quiz/sessions/[sessionId]/events/route.ts");
+  const leaderboard = read("src/app/api/lms/live-quiz/sessions/[sessionId]/leaderboard/route.ts");
+  const feedback = read("src/app/api/lms/live-quiz/sessions/[sessionId]/feedback/route.ts");
+
+  for (const [name, route] of [["events", events], ["leaderboard", leaderboard], ["feedback", feedback]]) {
+    assert.match(route, /withSchoolPrincipalContextTransaction\(principal, async tx =>/ , name);
+    assert.doesNotMatch(route, /\bprisma\./, name + " must not use root Prisma");
+  }
+  assert.match(events, /scopedTx\.lmsLiveQuizParticipant\.count/);
+  assert.match(events, /scopedTx\.lmsLiveQuizSession\.findFirst/);
+  assert.match(events, /tx\.lmsLiveQuizEvent\.findMany/);
+  assert.match(leaderboard, /tx\.lmsLiveQuizParticipant\.findMany/);
+  assert.match(leaderboard, /tx\.lmsLiveQuizParticipant\.count/);
+  assert.match(feedback, /tx\.lmsLiveQuizFeedback\.upsert/);
+  assert.match(feedback, /tx\.lmsLiveQuizFeedback\.findMany/);
+});
+
 test("Live Quiz event transport uses bounded SSE notifications with durable replay fallback", () => {
   const route = read("src/app/api/lms/live-quiz/sessions/[sessionId]/events/route.ts");
   const stream = read("src/lib/live-quiz/event-stream.ts");
@@ -372,7 +392,7 @@ test("outbox scheduler delegates bearer-secret authorization to the Node server 
   assert.match(route, /isAuthorizedLiveQuizOutboxRequest\(request\)/);
   assert.match(route, /return NextResponse\.json\(\{ error: "Unauthorized\." \}, \{ status: 401/);
   assert.match(route, /export const maxDuration = 10/);
-  assert.match(route, /dispatchPendingLiveQuizOutbox\(25\)/);
+  assert.match(route, /dispatchPendingLiveQuizOutboxFromCron\(25\)/);
   assert.match(auth, /process\.env\.CRON_SECRET/);
   assert.match(auth, /request\.headers\.get\("authorization"\)/);
   assert.match(auth, /Buffer\.byteLength/);
@@ -388,6 +408,14 @@ test("outbox uses transactional enqueue, bounded retries, dead-letter protection
   assert.match(outbox, /tx: Prisma\.TransactionClient/);
   assert.match(outbox, /isUpstashLiveQuizTransportConfigured\(\)/);
   assert.match(outbox, /tx\.lmsLiveQuizOutbox\.create/);
+  assert.match(outbox, /dispatchPendingLiveQuizOutboxForSchool/);
+  assert.match(outbox, /withSchoolPrincipalContextTransaction/);
+  assert.match(outbox, /dispatchPendingLiveQuizOutboxFromCron/);
+  assert.match(outbox, /withLiveQuizOutboxWorkerContextTransaction/);
+  assert.doesNotMatch(outbox, /prisma\.\$(?:query|execute)RawUnsafe/);
+  assert.match(sql, /LIVE_QUIZ_OUTBOX_CLAIM_FOR_SCHOOL_SQL/);
+  assert.match(sql, /LIVE_QUIZ_OUTBOX_MARK_PUBLISHED_FOR_SCHOOL_SQL/);
+  assert.match(sql, /LIVE_QUIZ_OUTBOX_SCHEDULE_RETRY_FOR_SCHOOL_SQL/);
   assert.match(sql, /FOR UPDATE SKIP LOCKED/);
   assert.match(sql, /outbox\."deadAt" IS NULL/);
   assert.match(sql, /"deadAt" = \$5/);

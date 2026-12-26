@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { checkAuthThrottle } from "@/lib/rate-limit";
-import { prisma } from "@/lib/prisma";
+import { withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { activityEnrollmentIdentity } from "@/lib/class-activities";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
 import {
@@ -48,6 +48,12 @@ export async function POST(
 
   const actor = teacher ?? student!;
   const role = teacher ? "TEACHER" : "STUDENT";
+  const principal = {
+    id: actor.id,
+    schoolId: actor.schoolId,
+    role,
+    isDemo: actor.isDemo
+  } as const;
   const actorId = actor.id;
   const throttle = await checkAuthThrottle(
     request,
@@ -76,7 +82,8 @@ export async function POST(
   if (!parsed.success) return error("Choose a rating from 1 to 5 and check your feedback entries.", 400);
 
   try {
-    const session = await prisma.lmsLiveQuizSession.findFirst({
+    return await withSchoolPrincipalContextTransaction(principal, async tx => {
+    const session = await tx.lmsLiveQuizSession.findFirst({
       where: {
         id: sessionId,
         schoolId: actor.schoolId
@@ -113,13 +120,13 @@ export async function POST(
       }
     } else {
       const [participant, enrollments] = await Promise.all([
-        prisma.lmsLiveQuizParticipant.findUnique({
+        tx.lmsLiveQuizParticipant.findUnique({
           where: {
             sessionId_studentId: { sessionId: session.id, studentId: student!.id }
           },
           select: { id: true, status: true }
         }),
-        prisma.enrollment.findMany({
+        tx.enrollment.findMany({
           where: {
             subjectId: subject.id,
             OR: activityEnrollmentIdentity(student!)
@@ -145,7 +152,7 @@ export async function POST(
       }
     }
 
-    const feedback = await prisma.lmsLiveQuizFeedback.upsert({
+    const feedback = await tx.lmsLiveQuizFeedback.upsert({
       where: {
         sessionId_userId: { sessionId: session.id, userId: actorId }
       },
@@ -167,6 +174,7 @@ export async function POST(
     });
 
     return reply({ feedback, saved: true });
+    });
   } catch {
     return error("Could not save Live Quiz feedback. Please try again.", 503);
   }
@@ -195,11 +203,14 @@ export async function GET(
   );
   if (!throttle.allowed) return error("Too many feedback review requests. Try again later.", 429);
 
+  const principal = { id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER" as const, isDemo: teacher.isDemo };
+
   const { sessionId } = await context.params;
   if (!sessionId || sessionId.length > 128) return error("Choose a valid Live Quiz session.", 400);
 
   try {
-    const session = await prisma.lmsLiveQuizSession.findFirst({
+    return await withSchoolPrincipalContextTransaction(principal, async tx => {
+    const session = await tx.lmsLiveQuizSession.findFirst({
       where: {
         id: sessionId,
         schoolId: teacher.schoolId,
@@ -212,7 +223,7 @@ export async function GET(
       return error("Feedback can be reviewed after the session ends.", 409);
     }
 
-    const rows = await prisma.lmsLiveQuizFeedback.findMany({
+    const rows = await tx.lmsLiveQuizFeedback.findMany({
       where: { sessionId: session.id, schoolId: teacher.schoolId },
       orderBy: { createdAt: "desc" },
       take: 100,
@@ -243,6 +254,7 @@ export async function GET(
           }] : [];
         })
       }
+    });
     });
   } catch {
     return error("Could not load Live Quiz feedback. Please try again.", 503);

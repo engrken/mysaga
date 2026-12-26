@@ -7,8 +7,11 @@ import { test } from "node:test";
 import { createLiveQuizEventStreamResponse } from "../src/lib/live-quiz/event-stream.ts";
 import {
   LIVE_QUIZ_OUTBOX_CLAIM_SQL,
+  LIVE_QUIZ_OUTBOX_CLAIM_FOR_SCHOOL_SQL,
   LIVE_QUIZ_OUTBOX_MARK_PUBLISHED_SQL,
+  LIVE_QUIZ_OUTBOX_MARK_PUBLISHED_FOR_SCHOOL_SQL,
   LIVE_QUIZ_OUTBOX_SCHEDULE_RETRY_SQL,
+  LIVE_QUIZ_OUTBOX_SCHEDULE_RETRY_FOR_SCHOOL_SQL,
   LIVE_QUIZ_OUTBOX_CLEANUP_SQL,
   LIVE_QUIZ_OUTBOX_DEAD_COUNT_SQL
 } from "../src/lib/live-quiz/outbox-sql.ts";
@@ -676,7 +679,22 @@ test("Live Quiz PostgreSQL multi-device, tenant, idempotency, and concurrency in
         pool.query(LIVE_QUIZ_OUTBOX_CLAIM_SQL, [1, "claim-worker-a", leaseExpiredBefore]),
         pool.query(LIVE_QUIZ_OUTBOX_CLAIM_SQL, [1, "claim-worker-b", leaseExpiredBefore])
       ]);
-      const claimed = [...workerA.rows, ...workerB.rows];
+      // SKIP LOCKED may let one simultaneous worker return zero rows if the
+      // other transaction claims/commits first. Preserve exclusivity, then let
+      // a subsequent batch prove the remaining tenant row is still claimable.
+      const claimed = [
+        ...workerA.rows.map(row => ({ ...row, claimToken: "claim-worker-a" })),
+        ...workerB.rows.map(row => ({ ...row, claimToken: "claim-worker-b" })),
+      ];
+      assert.ok(claimed.length >= 1 && claimed.length <= 2);
+      assert.equal(new Set(claimed.map(row => row.id)).size, claimed.length);
+      if (claimed.length < 2) {
+        const retry = await pool.query(
+          LIVE_QUIZ_OUTBOX_CLAIM_SQL,
+          [2 - claimed.length, "claim-worker-retry", leaseExpiredBefore]
+        );
+        claimed.push(...retry.rows.map(row => ({ ...row, claimToken: "claim-worker-retry" })));
+      }
       assert.equal(claimed.length, 2);
       assert.equal(new Set(claimed.map(row => row.id)).size, 2);
       assert.deepEqual(new Set(claimed.map(row => row.schoolId)), new Set([schoolA, schoolB]));
@@ -684,8 +702,8 @@ test("Live Quiz PostgreSQL multi-device, tenant, idempotency, and concurrency in
 
       const failedItem = claimed[0];
       const successfulItem = claimed[1];
-      const failedClaimToken = workerA.rows[0]?.id === failedItem.id ? "claim-worker-a" : "claim-worker-b";
-      const successfulClaimToken = workerA.rows[0]?.id === successfulItem.id ? "claim-worker-a" : "claim-worker-b";
+      const failedClaimToken = failedItem.claimToken;
+      const successfulClaimToken = successfulItem.claimToken;
       const scheduled = await pool.query(LIVE_QUIZ_OUTBOX_SCHEDULE_RETRY_SQL, [
         failedItem.id, failedClaimToken, new Date(Date.now() + 60_000), "PROVIDER_UNAVAILABLE", null
       ]);
@@ -776,6 +794,79 @@ test("Live Quiz PostgreSQL multi-device, tenant, idempotency, and concurrency in
         [[recentPublishedId, pendingId, deadClaim.rows[0].id]]
       );
       assert.equal(retained.rows[0].count, 3);
+    });
+
+    await t.test("school-scoped outbox claim and acknowledgements cannot touch another school", async () => {
+      const scopedSessionA = "session-outbox-school-scope-a";
+      const scopedSessionB = "session-outbox-school-scope-b";
+      await insertSession(pool, {
+        id: scopedSessionA, quizId: quizA, schoolId: schoolA, hostTeacherId: teacherA
+      });
+      await insertSession(pool, {
+        id: scopedSessionB, quizId: quizB, schoolId: schoolB, hostTeacherId: teacherB
+      });
+      const scopedOutboxA = id("outbox-school-a");
+      const scopedOutboxB = id("outbox-school-b");
+      await pool.query(
+        'INSERT INTO "LmsLiveQuizOutbox" ("id", "sessionId", "sequence", "availableAt") VALUES ($1, $2, 1, NOW() - INTERVAL \'1 hour\'), ($3, $4, 1, NOW() - INTERVAL \'1 hour\')',
+        [scopedOutboxA, scopedSessionA, scopedOutboxB, scopedSessionB]
+      );
+
+      const leaseExpiredBefore = new Date(Date.now() - 30_000);
+      const onlySchoolA = await pool.query(
+        LIVE_QUIZ_OUTBOX_CLAIM_FOR_SCHOOL_SQL,
+        [10, "school-a-claim", leaseExpiredBefore, schoolA]
+      );
+      assert.ok(onlySchoolA.rowCount >= 1);
+      assert.ok(onlySchoolA.rows.some(row => row.id === scopedOutboxA));
+      assert.ok(onlySchoolA.rows.every(row => row.schoolId === schoolA));
+
+      const untouchedB = await pool.query(
+        'SELECT "claimedAt", "claimToken", "attemptCount" FROM "LmsLiveQuizOutbox" WHERE "id" = $1',
+        [scopedOutboxB]
+      );
+      assert.deepEqual(untouchedB.rows[0], { claimedAt: null, claimToken: null, attemptCount: 0 });
+
+      const wrongSchoolMark = await pool.query(
+        LIVE_QUIZ_OUTBOX_MARK_PUBLISHED_FOR_SCHOOL_SQL,
+        [scopedOutboxA, "school-a-claim", new Date(), schoolB]
+      );
+      assert.equal(wrongSchoolMark.rowCount, 0);
+
+      const wrongSchoolRetry = await pool.query(
+        LIVE_QUIZ_OUTBOX_SCHEDULE_RETRY_FOR_SCHOOL_SQL,
+        [scopedOutboxA, "school-a-claim", new Date(Date.now() + 60_000), "SHOULD_NOT_APPLY", null, schoolB]
+      );
+      assert.equal(wrongSchoolRetry.rowCount, 0);
+
+      const correctRetry = await pool.query(
+        LIVE_QUIZ_OUTBOX_SCHEDULE_RETRY_FOR_SCHOOL_SQL,
+        [scopedOutboxA, "school-a-claim", new Date(Date.now() + 60_000), "PROVIDER_UNAVAILABLE", null, schoolA]
+      );
+      assert.equal(correctRetry.rowCount, 1);
+      await pool.query(
+        'UPDATE "LmsLiveQuizOutbox" SET "availableAt" = NOW() - INTERVAL \'1 second\' WHERE "id" = $1',
+        [scopedOutboxA]
+      );
+
+      const retryClaim = await pool.query(
+        LIVE_QUIZ_OUTBOX_CLAIM_FOR_SCHOOL_SQL,
+        [1, "school-a-retry", leaseExpiredBefore, schoolA]
+      );
+      assert.equal(retryClaim.rowCount, 1);
+      assert.equal(retryClaim.rows[0].id, scopedOutboxA);
+      assert.equal(retryClaim.rows[0].attemptCount, 2);
+
+      const correctMark = await pool.query(
+        LIVE_QUIZ_OUTBOX_MARK_PUBLISHED_FOR_SCHOOL_SQL,
+        [scopedOutboxA, "school-a-retry", new Date(), schoolA]
+      );
+      assert.equal(correctMark.rowCount, 1);
+      const otherSchoolStillPending = await pool.query(
+        'SELECT "publishedAt", "claimedAt", "attemptCount" FROM "LmsLiveQuizOutbox" WHERE "id" = $1',
+        [scopedOutboxB]
+      );
+      assert.deepEqual(otherSchoolStillPending.rows[0], { publishedAt: null, claimedAt: null, attemptCount: 0 });
     });
 
   } finally {

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextInTransaction, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import {
   activityEnrollmentIdentity, activityHeaders, gradeQuizAnswers, QuizAnswer,
@@ -18,6 +19,24 @@ const submissionSchema = z.object({
 });
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: activityHeaders });
 const error = (message: string, status = 400) => reply({ error: message }, status);
+
+
+async function withStudentSchoolContext<TResult>(
+  student: { id: string; schoolId: string },
+  operation: (transaction: import("@/generated/prisma/client").Prisma.TransactionClient) => Promise<TResult>
+): Promise<{ ok: true; value: TResult } | { ok: false }> {
+  try {
+    const value = await withSchoolPrincipalContextTransaction({
+      id: student.id,
+      schoolId: student.schoolId,
+      role: "STUDENT"
+    }, operation);
+    return { ok: true, value };
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return { ok: false };
+    throw cause;
+  }
+}
 
 function aggregateQuizScore(scores: number[], method: string) {
   if (!scores.length) return 0;
@@ -36,7 +55,9 @@ export async function GET(request: Request) {
   const academicYear = searchParams.get("academicYear")?.trim();
   const term = searchParams.get("term")?.trim();
   if (academicYear && !/^\d{4}-\d{4}$/.test(academicYear)) return error("Choose a valid academic year.");
-  const enrollments = await prisma.enrollment.findMany({
+  const now = new Date();
+  const access = await withStudentSchoolContext(student, async tx => {
+    const enrollments = await tx.enrollment.findMany({
     where: { OR: activityEnrollmentIdentity(student), subject: { schoolId: student.schoolId,
       ...(academicYear ? { academicYear } : {}),
       ...(term ? { term: term === "3rd Trimester" ? { in: ["3rd Trimester", "3rd Semester"] } : term } : {}) } },
@@ -49,12 +70,10 @@ export async function GET(request: Request) {
   for (const row of enrollments) {
     if (!enrollmentByClass.has(row.subjectId) || row.studentUserId === student.id) enrollmentByClass.set(row.subjectId, row);
   }
-  if (classId && !enrollmentByClass.has(classId)) return error("Class not found.", 404);
   const enrollmentIds = [...enrollmentByClass.values()].map(row => row.id);
   const subjectIds = classId ? [classId] : [...enrollmentByClass.keys()];
-  const now = new Date();
   const [rows, nextScheduled] = await Promise.all([
-    prisma.classActivity.findMany({
+    tx.classActivity.findMany({
       where: {
         subjectId: { in: subjectIds },
         status: { in: ["OPEN", "CLOSED"] },
@@ -86,11 +105,16 @@ export async function GET(request: Request) {
           submittedAt: true, points: true, feedback: true, gradedAt: true } }
       }
     }),
-    subjectIds.length ? prisma.classActivity.findFirst({
+    subjectIds.length ? tx.classActivity.findFirst({
       where: { subjectId: { in: subjectIds }, status: "OPEN", publishAt: { gt: now } },
       orderBy: { publishAt: "asc" }, select: { publishAt: true }
     }) : Promise.resolve(null)
-  ]);
+    ]);
+    return { enrollmentByClass, rows, nextScheduled };
+  });
+  if (!access.ok) return error("Unauthorized.", 401);
+  const { enrollmentByClass, rows, nextScheduled } = access.value;
+  if (classId && !enrollmentByClass.has(classId)) return error("Class not found.", 404);
   if (activityId && !rows.length) return error("Activity not found.", 404);
   const activities = rows.map(({ submissions, quizAttempts, questions, lessonPages, attachments, ...row }) => {
     const enrollment = enrollmentByClass.get(row.subjectId)!;
@@ -155,27 +179,36 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const student = await requireRole("STUDENT");
   if (!student) return error("Unauthorized.", 401);
+  if (student.isDemo) return error("Demo student accounts cannot create or submit quiz attempts.", 423);
   if (activitiesExplorationOnly || !assertActivitiesWritable("student")) return error("Student activity submissions are disabled during Activities exploration mode.", 423);
   const parsed = submissionSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return error("Check your submission and try again.");
   const input = parsed.data;
   if (!input.action) return error("Assignment submissions now use the R2 submission endpoint.", 410);
   const now = new Date();
-  const target = await prisma.classActivity.findFirst({ where: {
+  const access = await withStudentSchoolContext(student, async tx => {
+    const target = await tx.classActivity.findFirst({ where: {
     id: input.activityId, status: { not: "DRAFT" }, kind: "QUIZ",
     AND: [{ OR: [{ publishAt: null }, { publishAt: { lte: now } }] }],
     subject: { schoolId: student.schoolId, enrollments: { some: { OR: activityEnrollmentIdentity(student) } } }
   }, select: { id: true, subjectId: true, publishAt: true } });
-  if (!target || !isPublicationDue(target.publishAt, now)) return error("Activity not found or not yet published.", 404);
-  const enrollmentRows = await prisma.enrollment.findMany({
+  if (!target || !isPublicationDue(target.publishAt, now)) return { target: null, enrollment: null };
+  const enrollmentRows = await tx.enrollment.findMany({
     where: { subjectId: target.subjectId, OR: activityEnrollmentIdentity(student) },
     orderBy: { id: "asc" }, select: { id: true, studentUserId: true }
   });
-  const enrollment = enrollmentRows.find(row => row.studentUserId === student.id) ?? enrollmentRows[0];
+  const enrollment = enrollmentRows.find(row => row.studentUserId === student.id) ?? enrollmentRows[0] ?? null;
+    return { target, enrollment };
+  });
+  if (!access.ok) return error("Unauthorized.", 401);
+  const { target, enrollment } = access.value;
+  if (!target) return error("Activity not found or not yet published.", 404);
   if (!enrollment) return error("Class enrollment not found.", 404);
 
   if (input.action === "start-quiz") {
-    const started = await prisma.$transaction(async tx => {
+    let started;
+    try {
+      started = await prisma.$transaction(async tx => withSchoolPrincipalContextInTransaction(tx, { id: student.id, schoolId: student.schoolId, role: "STUDENT" }, async tx => {
       const lock = await tx.$queryRaw<Array<{ gradeStatus: string }>>`
         SELECT "gradeStatus" FROM "Subject" WHERE id = ${target.subjectId} AND "schoolId" = ${student.schoolId} FOR UPDATE`;
       const activity = await tx.classActivity.findFirst({ where: {
@@ -197,17 +230,23 @@ export async function POST(request: Request) {
         activityId: activity.id, enrollmentId: enrollment.id, attemptNumber: count + 1
       } });
       return { attempt };
-    });
+      }));
+    } catch (cause) {
+      if (cause instanceof SchoolPrincipalContextError) return error("Unauthorized.", 401);
+      throw cause;
+    }
     if ("error" in started && typeof started.error === "string") return error(started.error, started.status ?? 409);
     return reply({ attemptId: started.attempt.id, attemptNumber: started.attempt.attemptNumber,
       startedAt: started.attempt.startedAt }, 201);
   }
-  const activity = await prisma.classActivity.findFirst({
+  const activityAccess = await withStudentSchoolContext(student, tx => tx.classActivity.findFirst({
     where: { id: target.id, subjectId: target.subjectId, status: "OPEN",
       AND: [{ OR: [{ publishAt: null }, { publishAt: { lte: now } }] }] },
     select: { id: true, kind: true, publishAt: true, dueAt: true, availableAt: true, timeLimitMinutes: true,
       questions: true, assessmentId: true, practice: true, gradingMethod: true, maxScore: true }
-  });
+  }));
+  if (!activityAccess.ok) return error("Unauthorized.", 401);
+  const activity = activityAccess.value;
   if (!activity || !isPublicationDue(activity.publishAt, now)) return error("Activity is no longer accepting work.", 409);
   if (activity.availableAt && activity.availableAt > now) return error("This activity has not opened yet.", 409);
   if (activity.dueAt && activity.dueAt <= now) return error("The deadline has passed.", 409);
@@ -229,7 +268,9 @@ export async function POST(request: Request) {
       }
     }
     const grade = gradeQuizAnswers(questions, input.answers as Record<string, QuizAnswer>);
-    const submitted = await prisma.$transaction(async tx => {
+    let submitted;
+    try {
+      submitted = await prisma.$transaction(async tx => withSchoolPrincipalContextInTransaction(tx, { id: student.id, schoolId: student.schoolId, role: "STUDENT" }, async tx => {
       // Match teacher close and official grade submission on the same class lock.
       const locked = await tx.$queryRaw<Array<{ gradeStatus: string }>>`
         SELECT "gradeStatus" FROM "Subject"
@@ -305,7 +346,11 @@ export async function POST(request: Request) {
           create: { ...cell, points: score }, update: { points: score, remark: null } });
       }
       return { attempt: updated, manualGrading: grade.manualGradingRequired };
-    });
+      }));
+    } catch (cause) {
+      if (cause instanceof SchoolPrincipalContextError) return error("Unauthorized.", 401);
+      throw cause;
+    }
     if ("failure" in submitted) return error(submitted.failure ?? "Quiz submission could not be completed.", submitted.status ?? 409);
     return reply({
       ok: true,

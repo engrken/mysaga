@@ -93,7 +93,12 @@ test("school-level student removal is reversible, audited, and preserves academi
   const teacherRoute = read("src/app/api/teacher/subjects/[subjectId]/route.ts");
   assert.match(schema, /model StudentSchoolRemoval/);
   assert.match(schema, /disabledAt\s+DateTime\?/);
-  assert.match(auth, /if \(!user \|\| user\.disabledAt/);
+  const sessionStart = auth.indexOf("export async function getSession()");
+  const sessionEnd = auth.indexOf("export async function requireRole", sessionStart);
+  const session = auth.slice(sessionStart, sessionEnd);
+  assert.match(session, /withSchoolContextTransaction/);
+  assert.match(session, /tx\.user\.findFirst/);
+  assert.match(session, /disabledAt: null/);
   assert.match(login, /user\.disabledAt/);
   assert.match(google, /account-disabled/);
   assert.match(roster, /'ARCHIVED' AS "status"/);
