@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { googleChatAccessToken, googleChatRequest } from "@/lib/google-chat";
 import { academicPeriodPrismaFilter } from "@/lib/academic-period";
 import { hasApprovedGoogleChatScopes } from "@/lib/google-chat-scopes";
@@ -40,163 +40,192 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: "Select an academic year and term." }, { status: 400, headers: cacheHeaders });
   }
   const periodFilter = academicPeriodPrismaFilter(academicYear, term);
+  const principal = { id: user.id, schoolId: user.schoolId, role: user.role, isDemo: user.isDemo };
 
-  if (user.role === "TEACHER") {
-    const subjectSelect = {
-      id: true,
-      classId: true,
-      code: true,
-      title: true,
-      term: true,
-      academicYear: true,
-      _count: { select: { enrollments: true } },
-      googleChatMemberships: { select: { status: true } },
-      googleChatSpace: {
-        select: {
-          id: true,
-          spaceName: true,
-          spaceUri: true,
-          displayName: true,
-          externalUserAllowed: true
-        }
-      }
-    } as const;
-
-    let subjects = await prisma.subject.findMany({
-      where: { schoolId: user.schoolId, teacherId: user.id, ...periodFilter },
-      orderBy: [{ academicYear: "desc" }, { term: "desc" }, { code: "asc" }],
-      select: subjectSelect
-    });
-
-    // Resolve older linked Spaces whose canonical URI has not yet been stored.
-    const missingUris = subjects.filter(item => item.googleChatSpace && !trustedSpaceUri(item.googleChatSpace.spaceUri));
-    if (missingUris.length) {
-      const connection = await prisma.googleChatConnection.findUnique({
-        where: { schoolId_teacherId: { schoolId: user.schoolId, teacherId: user.id } }
-      });
-      if (connection && hasApprovedGoogleChatScopes(connection.scopes)) {
-        try {
-          const token = await googleChatAccessToken(connection);
-          await Promise.allSettled(missingUris.map(async item => {
-            const space = item.googleChatSpace;
-            if (!space) return;
-            const remote = await googleChatRequest<{ spaceUri?: string }>(token, space.spaceName);
-            const spaceUri = trustedSpaceUri(remote.spaceUri);
-            if (spaceUri) {
-              await prisma.googleChatSpace.update({
-                where: { id: space.id },
-                data: { spaceUri }
-              });
-            }
-          }));
-          subjects = await prisma.subject.findMany({
-            where: { schoolId: user.schoolId, teacherId: user.id, ...periodFilter },
-            orderBy: [{ academicYear: "desc" }, { term: "desc" }, { code: "asc" }],
-            select: subjectSelect
-          });
-        } catch {
-          // A temporarily unavailable Google token should not hide SAGA class conversations.
-        }
-      }
-    }
-
-    const teacherClasses = subjects.map(item => {
-      const space = item.googleChatSpace;
-      return {
-        subjectId: item.id,
-        classId: item.classId,
-        code: item.code,
-        title: item.title,
-        term: item.term,
-        academicYear: item.academicYear,
-        displayName: space?.displayName ?? "Google Chat Space not linked",
-        spaceUri: trustedSpaceUri(space?.spaceUri),
-        spaceLinked: Boolean(space),
-        externalUserAllowed: space?.externalUserAllowed ?? true,
-        rosterCount: item._count.enrollments,
-        membershipCounts: summarizeMemberships(space ? item.googleChatMemberships : [])
-      };
-    });
-    return NextResponse.json({
-      role: "TEACHER",
-      classes: teacherClasses
-    }, { headers: cacheHeaders });
-  }
-
-  if (user.role === "STUDENT") {
-    const records = await prisma.enrollment.findMany({
-      where: {
-        subject: {
-          schoolId: user.schoolId,
-          ...periodFilter
-        },
-        OR: [
-          { studentUserId: user.id },
-          ...(user.studentNumber ? [{
-            studentUserId: null,
-            studentNumber: { equals: user.studentNumber.trim(), mode: "insensitive" as const }
-          }] : [])
-        ]
-      },
-      orderBy: [{ subject: { academicYear: "desc" } }, { subject: { code: "asc" } }],
-      select: {
-        googleChatMembership: { select: { status: true } },
-        subject: {
+  try {
+    if (user.role === "TEACHER") {
+      const subjectSelect = {
+        id: true,
+        classId: true,
+        code: true,
+        title: true,
+        term: true,
+        academicYear: true,
+        _count: { select: { enrollments: true } },
+        googleChatMemberships: { select: { status: true } },
+        googleChatSpace: {
           select: {
             id: true,
-            classId: true,
-            code: true,
-            title: true,
-            term: true,
-            academicYear: true,
-            _count: { select: { enrollments: true } },
-            googleChatSpace: {
-              select: {
-                displayName: true,
-                spaceUri: true,
-                externalUserAllowed: true
-              }
+            spaceName: true,
+            spaceUri: true,
+            displayName: true,
+            externalUserAllowed: true
+          }
+        }
+      } as const;
+
+      let subjects = await withSchoolPrincipalContextTransaction(principal, tx =>
+        tx.subject.findMany({
+          where: { schoolId: user.schoolId, teacherId: user.id, ...periodFilter },
+          orderBy: [{ academicYear: "desc" }, { term: "desc" }, { code: "asc" }],
+          select: subjectSelect
+        })
+      );
+
+      // Resolve legacy Space URIs through Google outside the database transaction.
+      // Only persist a provider URI after the tenant transaction rechecks ownership.
+      const missingUris = subjects.filter(item => item.googleChatSpace && !trustedSpaceUri(item.googleChatSpace.spaceUri));
+      if (missingUris.length) {
+        const connection = await withSchoolPrincipalContextTransaction(principal, tx =>
+          tx.googleChatConnection.findUnique({
+            where: { schoolId_teacherId: { schoolId: user.schoolId, teacherId: user.id } }
+          })
+        );
+
+        if (connection && hasApprovedGoogleChatScopes(connection.scopes)) {
+          try {
+            const token = await googleChatAccessToken(connection);
+            const resolved = await Promise.allSettled(missingUris.map(async item => {
+              const space = item.googleChatSpace;
+              if (!space) return null;
+              const remote = await googleChatRequest<{ spaceUri?: string }>(token, space.spaceName);
+              const spaceUri = trustedSpaceUri(remote.spaceUri);
+              return spaceUri ? { id: space.id, subjectId: item.id, spaceUri } : null;
+            }));
+            const updates = resolved.flatMap(result =>
+              result.status === "fulfilled" && result.value ? [result.value] : []
+            );
+
+            if (updates.length) {
+              await withSchoolPrincipalContextTransaction(principal, async tx => {
+                for (const update of updates) {
+                  await tx.googleChatSpace.updateMany({
+                    where: {
+                      id: update.id,
+                      subjectId: update.subjectId,
+                      schoolId: user.schoolId,
+                      teacherId: user.id
+                    },
+                    data: { spaceUri: update.spaceUri }
+                  });
+                }
+              });
+              subjects = await withSchoolPrincipalContextTransaction(principal, tx =>
+                tx.subject.findMany({
+                  where: { schoolId: user.schoolId, teacherId: user.id, ...periodFilter },
+                  orderBy: [{ academicYear: "desc" }, { term: "desc" }, { code: "asc" }],
+                  select: subjectSelect
+                })
+              );
             }
+          } catch {
+            // Provider outages must not hide SAGA class conversations.
           }
         }
       }
-    });
 
-    const uniqueClasses = new Map<string, {
-      subjectId: string;
-      classId: string | null;
-      code: string;
-      title: string;
-      term: string;
-      academicYear: string;
-      displayName: string;
-      spaceUri: string | null;
-      spaceLinked: boolean;
-      externalUserAllowed: boolean;
-      membershipStatus: string | null;
-      rosterCount: number;
-    }>();
-    for (const record of records) {
-      const space = record.subject.googleChatSpace;
-      if (uniqueClasses.has(record.subject.id)) continue;
-      uniqueClasses.set(record.subject.id, {
-        subjectId: record.subject.id,
-        classId: record.subject.classId,
-        code: record.subject.code,
-        title: record.subject.title,
-        term: record.subject.term,
-        academicYear: record.subject.academicYear,
-        displayName: space?.displayName ?? "SAGA class conversation",
-        spaceUri: trustedSpaceUri(space?.spaceUri),
-        spaceLinked: Boolean(space),
-        externalUserAllowed: space?.externalUserAllowed ?? true,
-        membershipStatus: record.googleChatMembership?.status ?? null,
-        rosterCount: record.subject._count.enrollments
+      const teacherClasses = subjects.map(item => {
+        const space = item.googleChatSpace;
+        return {
+          subjectId: item.id,
+          classId: item.classId,
+          code: item.code,
+          title: item.title,
+          term: item.term,
+          academicYear: item.academicYear,
+          displayName: space?.displayName ?? "Google Chat Space not linked",
+          spaceUri: trustedSpaceUri(space?.spaceUri),
+          spaceLinked: Boolean(space),
+          externalUserAllowed: space?.externalUserAllowed ?? true,
+          rosterCount: item._count.enrollments,
+          membershipCounts: summarizeMemberships(space ? item.googleChatMemberships : [])
+        };
       });
+      return NextResponse.json({ role: "TEACHER", classes: teacherClasses }, { headers: cacheHeaders });
     }
 
-    return NextResponse.json({ role: "STUDENT", classes: [...uniqueClasses.values()] }, { headers: cacheHeaders });
-  }
+    if (user.role === "STUDENT") {
+      const records = await withSchoolPrincipalContextTransaction(principal, tx =>
+        tx.enrollment.findMany({
+          where: {
+            subject: {
+              schoolId: user.schoolId,
+              ...periodFilter
+            },
+            OR: [
+              { studentUserId: user.id },
+              ...(user.studentNumber ? [{
+                studentUserId: null,
+                studentNumber: { equals: user.studentNumber.trim(), mode: "insensitive" as const }
+              }] : [])
+            ]
+          },
+          orderBy: [{ subject: { academicYear: "desc" } }, { subject: { code: "asc" } }],
+          select: {
+            googleChatMembership: { select: { status: true } },
+            subject: {
+              select: {
+                id: true,
+                classId: true,
+                code: true,
+                title: true,
+                term: true,
+                academicYear: true,
+                _count: { select: { enrollments: true } },
+                googleChatSpace: {
+                  select: {
+                    displayName: true,
+                    spaceUri: true,
+                    externalUserAllowed: true
+                  }
+                }
+              }
+            }
+          }
+        })
+      );
 
-  return NextResponse.json({ error: "Unauthorized" }, { status: 403, headers: cacheHeaders });
+      const uniqueClasses = new Map<string, {
+        subjectId: string;
+        classId: string | null;
+        code: string;
+        title: string;
+        term: string;
+        academicYear: string;
+        displayName: string;
+        spaceUri: string | null;
+        spaceLinked: boolean;
+        externalUserAllowed: boolean;
+        membershipStatus: string | null;
+        rosterCount: number;
+      }>();
+      for (const record of records) {
+        const space = record.subject.googleChatSpace;
+        if (uniqueClasses.has(record.subject.id)) continue;
+        uniqueClasses.set(record.subject.id, {
+          subjectId: record.subject.id,
+          classId: record.subject.classId,
+          code: record.subject.code,
+          title: record.subject.title,
+          term: record.subject.term,
+          academicYear: record.subject.academicYear,
+          displayName: space?.displayName ?? "SAGA class conversation",
+          spaceUri: trustedSpaceUri(space?.spaceUri),
+          spaceLinked: Boolean(space),
+          externalUserAllowed: space?.externalUserAllowed ?? true,
+          membershipStatus: record.googleChatMembership?.status ?? null,
+          rosterCount: record.subject._count.enrollments
+        });
+      }
+
+      return NextResponse.json({ role: "STUDENT", classes: [...uniqueClasses.values()] }, { headers: cacheHeaders });
+    }
+
+    return NextResponse.json({ error: "Unauthorized" }, { status: 403, headers: cacheHeaders });
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: cacheHeaders });
+    }
+    throw cause;
+  }
 }
