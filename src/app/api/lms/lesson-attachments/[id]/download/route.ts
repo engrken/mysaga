@@ -102,7 +102,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
         });
         if (!progress?.isCompleted) return { kind: "prerequisite" as const };
       }
-      return { kind: "file" as const, fileKey: attachment.fileKey, fileName: attachment.fileName };
+      return { kind: "file" as const, fileKey: loaded.fileKey, fileName: attachment.fileName };
     })
   ).catch(cause => {
     if (cause instanceof SchoolPrincipalContextError) return { kind: "unauthorized" as const };
@@ -112,7 +112,6 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   if (loaded.kind === "not-found") return reply("File not found.", 404);
   if (loaded.kind === "locked") return reply("This lesson is locked.", 403);
   if (loaded.kind === "prerequisite") return reply("Complete the prerequisite lesson before viewing or downloading this file.", 403);
-  const attachment = loaded.attachment;
 
   try {
     if (inline) {
@@ -129,7 +128,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       const responseBody = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
       const headers = new Headers({
         "Content-Type": contentType,
-        "Content-Disposition": inlineDisposition(attachment.fileName),
+        "Content-Disposition": inlineDisposition(loaded.fileName),
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
         "Referrer-Policy": "no-referrer",
@@ -146,7 +145,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     }
     const command = new GetObjectCommand({
       Bucket: getR2BucketName(),
-      Key: attachment.fileKey,
+      Key: loaded.fileKey,
       ResponseContentType: "application/octet-stream",
       ResponseContentDisposition: 'attachment; filename="' + sanitizeR2FileName(loaded.fileName) + '"',
       ResponseCacheControl: "private, no-store"
