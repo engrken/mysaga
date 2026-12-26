@@ -7,6 +7,7 @@ on:
   pull_request:
     branches:
       - main
+      - security/saga-google-drive-oauth-tenant-20261226
     paths:
       - "src/app/api/teacher/google-chat/**"
       - "src/app/api/class-chats/**"
