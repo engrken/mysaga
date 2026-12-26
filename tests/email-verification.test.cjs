@@ -20,9 +20,19 @@ function setup({ failingAddress } = {}) {
       return { count: 1 };
     }
   };
-  const db = { emailVerificationChallenge: table };
+  const scopes = [];
+  const db = {
+    emailVerificationChallenge: table,
+    async $transaction(work) { return work(this); }
+  };
   const mocks = {
     "@/lib/prisma": { prisma: db },
+    "@/lib/tenant-context": {
+      withPublicEmailChallengeContextInTransaction: async (transaction, scope, operation) => {
+        scopes.push(scope);
+        return operation(transaction);
+      }
+    },
     "@/lib/mailer": { sendPortalEmail: async ({ to, text }) => {
       if (to === failingAddress) throw new Error("SMTP delivery failed");
       deliveries.set(to, text.match(/\b\d{6}\b/)[0]);
@@ -33,8 +43,39 @@ function setup({ failingAddress } = {}) {
   const exports = {};
   const scopedRequire = name => mocks[name] || require(name);
   new Function("require", "exports", "process", compiled)(scopedRequire, exports, { env: { AUTH_SECRET: "synthetic-signing-secret-for-unit-tests" } });
-  return { db, records, code: (email = [...deliveries.keys()][0]) => deliveries.get(email), ...exports };
+  return { db, records, scopes, code: (email = [...deliveries.keys()][0]) => deliveries.get(email), ...exports };
 }
+
+
+test("new challenge creation is bound to one opaque ID and one keyed binding", async () => {
+  const { issueEmailChallenge, emailChallengeBindingHash, scopes } = setup();
+  const binding = ["register", "STUDENT", "school-1", "student-1", "student@example.test"];
+  const id = await issueEmailChallenge(binding, binding[binding.length - 1]);
+  assert.equal(scopes.length, 1);
+  assert.deepEqual(scopes[0], { id, bindingHash: emailChallengeBindingHash(binding) });
+  const source = fs.readFileSync(path.join(__dirname, "../src/lib/email-verification.ts"), "utf8");
+  assert.equal(source.includes("prisma.emailVerificationChallenge.deleteMany({ where: { expiresAt:"), false,
+    "request-time issuance must not prune all tenants' expired challenge rows");
+});
+
+test("all generic email challenge consumers install the exact opaque challenge scope", () => {
+  const routes = [
+    "src/app/api/auth/login/route.ts",
+    "src/app/api/auth/register/route.ts",
+    "src/app/api/auth/student-directory-request/route.ts",
+    "src/app/api/profile/email-change/route.ts",
+    "src/app/api/quick-check/route.ts",
+    "src/app/api/auth/class-invitation/join/route.ts",
+  ];
+  for (const route of routes) {
+    const source = fs.readFileSync(path.join(__dirname, "..", route), "utf8");
+    assert.match(source, /withPublicEmailChallengeContextInTransaction/, route);
+    assert.match(source, /emailChallengeBindingHash/, route);
+  }
+  const emailChange = fs.readFileSync(path.join(__dirname, "../src/app/api/profile/email-change/route.ts"), "utf8");
+  assert.match(emailChange, /withSchoolPrincipalContextTransaction/);
+  assert.match(emailChange, /sessionVersion: user.sessionVersion/);
+});
 
 test("verification is bound to its school, account and purpose and can be consumed once", async () => {
   const { issueEmailChallenge, consumeEmailChallenge, db, code } = setup();
@@ -77,8 +118,12 @@ test("an email change requires codes from both addresses on the same challenge",
 test("an email change challenge is removed when one address cannot receive the code", async () => {
   const current = "current@example.test";
   const next = "new@example.test";
-  const { issueEmailChangeChallenge, records, code } = setup({ failingAddress: next });
-  await assert.rejects(issueEmailChangeChallenge(["profile-email-change", current, next], current, next));
+  const { issueEmailChangeChallenge, emailChallengeBindingHash, records, scopes, code } = setup({ failingAddress: next });
+  const binding = ["profile-email-change", current, next];
+  await assert.rejects(issueEmailChangeChallenge(binding, current, next));
   assert.match(code(current), /^\d{6}$/);
   assert.equal(records.size, 0);
+  assert.equal(scopes.length, 2, "create and failed-delivery cleanup must both use the opaque scope");
+  assert.deepEqual(scopes[0], scopes[1], "cleanup must target exactly the challenge that was created");
+  assert.equal(scopes[0].bindingHash, emailChallengeBindingHash(binding));
 });

@@ -31,6 +31,7 @@ export async function PUT(request: Request) {
       id: teacher.id,
       schoolId: teacher.schoolId,
       role: "TEACHER",
+      sessionVersion: teacher.sessionVersion,
       isDemo: teacher.isDemo
     }, async tx => {
       // Every lookup and write now uses the context-bearing transaction client.

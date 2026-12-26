@@ -60,7 +60,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const joined = await withSchoolPrincipalContextTransaction({ id: student.id, schoolId: student.schoolId, role: "STUDENT", isDemo: student.isDemo }, async tx => {
+    const joined = await withSchoolPrincipalContextTransaction({ id: student.id, schoolId: student.schoolId, role: "STUDENT", sessionVersion: student.sessionVersion, isDemo: student.isDemo }, async tx => {
       // Lock the session row so participant presence and replay sequence updates
       // remain ordered when a student reconnects from multiple browser tabs.
       await tx.$queryRawUnsafe<Array<{ id: string }>>(
@@ -273,7 +273,7 @@ export async function POST(request: Request) {
     if ("failure" in joined) return error(joined.failure || "This Live Quiz session is at capacity.", joined.status ?? 409);
     const { wakeupSequence, ...session } = joined.session;
     if (typeof wakeupSequence === "number") {
-      await dispatchPendingLiveQuizOutboxForSchool({ id: student.id, schoolId: student.schoolId, role: "STUDENT", isDemo: student.isDemo }).catch(() => undefined);
+      await dispatchPendingLiveQuizOutboxForSchool({ id: student.id, schoolId: student.schoolId, role: "STUDENT", sessionVersion: student.sessionVersion, isDemo: student.isDemo }).catch(() => undefined);
     }
     return reply({ ...joined, session });
   } catch (cause) {

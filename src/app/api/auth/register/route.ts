@@ -10,7 +10,8 @@ import { SCHOOL_PLAN_LIMITS } from "@/lib/plans";
 import { resolveTeacherSchoolTarget } from "@/lib/teacher-school-registration";
 import { normalizeFacultyId } from "@/lib/account-identifiers";
 import type { School } from "@/generated/prisma/client";
-import { consumeEmailChallenge, emailVerificationFields, issueEmailChallenge } from "@/lib/email-verification";
+import { consumeEmailChallenge, emailChallengeBindingHash, emailVerificationFields, issueEmailChallenge } from "@/lib/email-verification";
+import { withPublicEmailChallengeContextInTransaction } from "@/lib/tenant-context";
 import { syncGoogleChatEnrollment } from "@/lib/google-chat";
 import { hashClassJoinCode, normalizeClassJoinCode } from "@/lib/class-invite-code";
 import { classEnrollmentError, enrollVerifiedStudent } from "@/lib/class-enrollment";
@@ -148,7 +149,12 @@ export async function POST(request: Request) {
     }
     const passwordHash = await bcrypt.hash(password, 12);
     const user = await prisma.$transaction(async tx => {
-      if (!(await consumeEmailChallenge(tx, binding, challengeId, code))) return null;
+      const challengeAccepted = await withPublicEmailChallengeContextInTransaction(
+        tx,
+        { id: challengeId, bindingHash: emailChallengeBindingHash(binding) },
+        challengeTx => consumeEmailChallenge(challengeTx, binding, challengeId, code)
+      );
+      if (!challengeAccepted) return null;
       if (invitation) {
         const claimed = await tx.tenantInvitation.updateMany({
           where: {
@@ -204,7 +210,7 @@ export async function POST(request: Request) {
         if (!school) throw new Error("SCHOOL_NOT_READY");
       }
       if (!school) throw new Error("SCHOOL_NOT_READY");
-      const created = await tx.user.create({ data: { schoolId: school.id, fullName: studentProfile?.fullName ?? fullName!, email: normalizedEmail, emailVerifiedAt: new Date(), passwordHash, role, isSchoolAdmin: invitation?.role === "SCHOOL_ADMIN", studentNumber: role === "STUDENT" ? studentProfile?.studentNumber : null, facultyId: role === "TEACHER" ? normalizedFacultyId : null, courseProgram: studentProfile?.courseProgram ?? null, yearLevel: studentProfile?.yearLevel ?? null, section: studentProfile?.section ?? "A", privacyNoticeAcceptedAt: new Date(), termsAcceptedAt: new Date(), termsOfServiceVersion: termsVersion }, select: { id: true, role: true, schoolId: true, fullName: true, studentNumber: true, emailVerifiedAt: true } });
+      const created = await tx.user.create({ data: { schoolId: school.id, fullName: studentProfile?.fullName ?? fullName!, email: normalizedEmail, emailVerifiedAt: new Date(), passwordHash, role, isSchoolAdmin: invitation?.role === "SCHOOL_ADMIN", studentNumber: role === "STUDENT" ? studentProfile?.studentNumber : null, facultyId: role === "TEACHER" ? normalizedFacultyId : null, courseProgram: studentProfile?.courseProgram ?? null, yearLevel: studentProfile?.yearLevel ?? null, section: studentProfile?.section ?? "A", privacyNoticeAcceptedAt: new Date(), termsAcceptedAt: new Date(), termsOfServiceVersion: termsVersion }, select: { id: true, role: true, schoolId: true, fullName: true, studentNumber: true, emailVerifiedAt: true, sessionVersion: true } });
       if (studentProfile) await tx.enrollment.updateMany({ where: { studentNumber: studentProfile.studentNumber, studentUserId: null, subject: { schoolId: school.id } }, data: { studentUserId: created.id } });
       return created;
     });
