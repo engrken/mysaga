@@ -382,7 +382,7 @@ test("LMS class Google Drive and R2 upload preflights use a verified teacher tra
     "Google Drive token retrieval must occur after the authorization transaction"
   );
   assert.ok(
-    driveSession.indexOf('fetch("https://www.googleapis.com') >
+    driveSession.indexOf('"https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable') >
       driveSession.indexOf("withSchoolPrincipalContextTransaction"),
     "Google Drive upload session creation must occur after the authorization transaction"
   );
