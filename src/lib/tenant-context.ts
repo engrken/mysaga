@@ -144,7 +144,7 @@ export function withPublicGoogleClassInvitationContextTransaction<TResult>(
 }
 
 /** Add the exact server-resolved or generated User ID inside an active invitation transaction. */
-export function withPublicClassInvitationUserContextInTransaction<TResult>(
+export async function withPublicClassInvitationUserContextInTransaction<TResult>(
   transaction: Prisma.TransactionClient,
   userId: string,
   operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
