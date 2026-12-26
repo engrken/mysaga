@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { activityHeaders } from "@/lib/class-activities";
 import { deriveSubmissionStatus, type SubmissionStatus } from "@/lib/submission-monitoring";
 
@@ -117,87 +117,101 @@ export async function GET(request: Request) {
   const activityFilter = { subject: subjectFilter, ...activityStatusFilter(status) };
   const take = limit + 1;
 
-  const [classes, activitySubmissions, legacyQuizAttempts, lmsQuizAttempts] = await Promise.all([
-    prisma.subject.findMany({
-      where: { teacherId: teacher.id, schoolId: teacher.schoolId },
-      orderBy: [{ academicYear: "desc" }, { term: "asc" }, { code: "asc" }],
-      select: { id: true, code: true, title: true, academicYear: true, term: true }
-    }),
-    prisma.activitySubmission.findMany({
-      where: {
-        offline: false,
-        activity: activityFilter,
-        ...submissionStatusFilter(status),
-        ...cursorWhere(cursor, "ACTIVITY_SUBMISSION")
-      },
-      orderBy: [{ submittedAt: "desc" }, { id: "desc" }],
-      take,
-      select: {
-        id: true, submittedAt: true, gradedAt: true, submissionCount: true, points: true,
-        activity: {
-          select: {
-            id: true, title: true, kind: true, status: true, maxScore: true,
-            subject: { select: { id: true, code: true, title: true, academicYear: true, term: true } }
-          }
+  let loaded;
+  try {
+    loaded = await withSchoolPrincipalContextTransaction({
+      id: teacher.id,
+      schoolId: teacher.schoolId,
+      role: "TEACHER"
+    }, async tx => {
+    const [classes, activitySubmissions, legacyQuizAttempts, lmsQuizAttempts] = await Promise.all([
+      tx.subject.findMany({
+        where: { teacherId: teacher.id, schoolId: teacher.schoolId },
+        orderBy: [{ academicYear: "desc" }, { term: "asc" }, { code: "asc" }],
+        select: { id: true, code: true, title: true, academicYear: true, term: true }
+      }),
+      tx.activitySubmission.findMany({
+        where: {
+          offline: false,
+          activity: activityFilter,
+          ...submissionStatusFilter(status),
+          ...cursorWhere(cursor, "ACTIVITY_SUBMISSION")
         },
-        enrollment: { select: { studentName: true, studentNumber: true } }
-      }
-    }),
-    prisma.quizAttempt.findMany({
-      where: {
-        submittedAt: { not: null },
-        activity: { ...activityFilter, kind: "QUIZ" },
-        ...legacyQuizStatusFilter(status),
-        ...cursorWhere(cursor, "LEGACY_QUIZ_ATTEMPT")
-      },
-      orderBy: [{ submittedAt: "desc" }, { id: "desc" }],
-      take,
-      select: {
-        id: true, attemptNumber: true, submittedAt: true, gradedAt: true, points: true,
-        activity: {
-          select: {
-            id: true, title: true, status: true, maxScore: true,
-            subject: { select: { id: true, code: true, title: true, academicYear: true, term: true } }
-          }
+        orderBy: [{ submittedAt: "desc" }, { id: "desc" }],
+        take,
+        select: {
+          id: true, submittedAt: true, gradedAt: true, submissionCount: true, points: true,
+          activity: {
+            select: {
+              id: true, title: true, kind: true, status: true, maxScore: true,
+              subject: { select: { id: true, code: true, title: true, academicYear: true, term: true } }
+            }
+          },
+          enrollment: { select: { studentName: true, studentNumber: true } }
+        }
+      }),
+      tx.quizAttempt.findMany({
+        where: {
+          submittedAt: { not: null },
+          activity: { ...activityFilter, kind: "QUIZ" },
+          ...legacyQuizStatusFilter(status),
+          ...cursorWhere(cursor, "LEGACY_QUIZ_ATTEMPT")
         },
-        enrollment: { select: { studentName: true, studentNumber: true } }
-      }
-    }),
-    status === "CLOSED" ? Promise.resolve([]) : prisma.lmsQuizAttempt.findMany({
-      where: {
-        submittedAt: { not: null },
-        quiz: { activity: { module: { subject: subjectFilter } } },
-        ...(status === "AWAITING_REVIEW"
-          ? { status: "NEEDS_MANUAL_GRADING", attemptNumber: 1 }
-          : status === "RESUBMITTED"
-            ? { status: "NEEDS_MANUAL_GRADING", attemptNumber: { gt: 1 } }
-            : status === "GRADED" ? { status: "SUBMITTED" } : {}),
-        ...cursorWhere(cursor, "LMS_QUIZ_ATTEMPT")
-      },
-      orderBy: [{ submittedAt: "desc" }, { id: "desc" }],
-      take,
-      select: {
-        id: true, attemptNumber: true, submittedAt: true, scoreRaw: true, scoreMax: true,
-        status: true, isLate: true,
-        student: { select: { fullName: true, studentNumber: true } },
-        enrollment: { select: { studentName: true, studentNumber: true } },
-        quiz: {
-          select: {
-            activity: {
-              select: {
-                id: true, title: true, type: true,
-                module: {
-                  select: {
-                    subject: { select: { id: true, code: true, title: true, academicYear: true, term: true } }
+        orderBy: [{ submittedAt: "desc" }, { id: "desc" }],
+        take,
+        select: {
+          id: true, attemptNumber: true, submittedAt: true, gradedAt: true, points: true,
+          activity: {
+            select: {
+              id: true, title: true, status: true, maxScore: true,
+              subject: { select: { id: true, code: true, title: true, academicYear: true, term: true } }
+            }
+          },
+          enrollment: { select: { studentName: true, studentNumber: true } }
+        }
+      }),
+      status === "CLOSED" ? Promise.resolve([]) : tx.lmsQuizAttempt.findMany({
+        where: {
+          submittedAt: { not: null },
+          quiz: { activity: { module: { subject: subjectFilter } } },
+          ...(status === "AWAITING_REVIEW"
+            ? { status: "NEEDS_MANUAL_GRADING", attemptNumber: 1 }
+            : status === "RESUBMITTED"
+              ? { status: "NEEDS_MANUAL_GRADING", attemptNumber: { gt: 1 } }
+              : status === "GRADED" ? { status: "SUBMITTED" } : {}),
+          ...cursorWhere(cursor, "LMS_QUIZ_ATTEMPT")
+        },
+        orderBy: [{ submittedAt: "desc" }, { id: "desc" }],
+        take,
+        select: {
+          id: true, attemptNumber: true, submittedAt: true, scoreRaw: true, scoreMax: true,
+          status: true, isLate: true,
+          student: { select: { fullName: true, studentNumber: true } },
+          enrollment: { select: { studentName: true, studentNumber: true } },
+          quiz: {
+            select: {
+              activity: {
+                select: {
+                  id: true, title: true, type: true,
+                  module: {
+                    select: {
+                      subject: { select: { id: true, code: true, title: true, academicYear: true, term: true } }
+                    }
                   }
                 }
               }
             }
           }
         }
-      }
-    })
-  ]);
+      })
+    ]);
+      return { classes, activitySubmissions, legacyQuizAttempts, lmsQuizAttempts };
+    });
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return error("Unauthorized.", 401);
+    throw cause;
+  }
+  const { classes, activitySubmissions, legacyQuizAttempts, lmsQuizAttempts } = loaded;
 
   if (classId && !classes.some(item => item.id === classId)) return error("Class not found.", 404);
 
