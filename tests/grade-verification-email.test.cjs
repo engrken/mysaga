@@ -59,7 +59,8 @@ test("teacher can select and unselect individual eligible recipients", () => {
   assert.ok(portal.includes("Unselect all"));
   assert.ok(portal.includes("Send to selected"));
   assert.ok(manualRoute.includes("enrollmentIds"));
-  assert.ok(manualRoute.includes("One or more selected students are not enrolled in this class."));
+  assert.ok(helper.includes("One or more selected students are not enrolled in this class."));
+  assert.ok(manualRoute.includes("GradeVerificationEmailError"));
   assert.ok(manualRoute.includes("export async function GET"));
   assert.ok(manualRoute.includes("pending: result.pending"));
 });
@@ -119,4 +120,51 @@ test("grade correction supersedes unsent notices from the previous verification 
   assert.match(transaction, /prior verification notice was superseded/);
   assert.match(transaction, /leave already-claimed SENDING/);
   assert.doesNotMatch(transaction, /status: \{ in: \["PENDING", "FAILED", "SENDING", "SENT"\] \}/);
+});
+
+
+test("grade verification email reads, outbox claims, delivery states and audit writes use verified school-principal transactions", () => {
+  assert.match(helper, /withSchoolPrincipalContextTransaction\(principal\(input\), async tx/);
+  assert.match(helper, /tx\.subject\.findFirst/);
+  assert.match(helper, /tx\.gradeVerificationEmailDelivery\.createMany/);
+  assert.match(helper, /tx\.gradeVerificationEmailDelivery\.findMany/);
+  assert.match(helper, /tx\.studentDirectory\.findMany/);
+  assert.match(helper, /tx\.user\.findMany/);
+  assert.match(helper, /tx\.gradeVerificationEmailDelivery\.updateMany/);
+  assert.match(helper, /tx\.gradeVerificationEmailDelivery\.count/);
+  assert.match(helper, /tx\.auditEvent\.create/);
+  assert.doesNotMatch(helper, /\bprisma\./);
+});
+
+test("SMTP delivery is outside database transactions and preserves bounded outbox batches", () => {
+  const claim = helper.indexOf("const claimedIds = await withSchoolPrincipalContextTransaction");
+  const smtp = helper.indexOf("await sendPortalEmail", claim);
+  const record = helper.indexOf("const recorded = await withSchoolPrincipalContextTransaction", smtp);
+  assert.ok(claim >= 0 && smtp > claim && record > smtp);
+  assert.match(helper, /offset \+= 5/);
+  assert.match(helper, /status: "SENDING", lastAttemptAt: \{ lt: staleBefore \}/);
+  assert.match(helper, /status: "SENDING",\s*lastAttemptAt: claimAt/);
+  assert.match(helper, /status: "SENT" as const/);
+  assert.match(helper, /status: "FAILED" as const/);
+  assert.match(helper, /status: "SKIPPED" as const/);
+});
+
+test("grade verification email helpers require the authenticated demo state and fail closed for demo principals", () => {
+  assert.match(helper, /isDemo: boolean/);
+  assert.match(helper, /isDemo: input\.isDemo/);
+  const endpoint = read("src/app/api/teacher/subjects/[subjectId]/email-verified/route.ts");
+  assert.match(endpoint, /teacher\.isDemo/);
+  assert.match(endpoint, /isDemo: teacher\.isDemo/);
+  assert.doesNotMatch(endpoint, /\bprisma\./);
+  const subjectRoute = read("src/app/api/teacher/subjects/[subjectId]/route.ts");
+  assert.match(subjectRoute, /emailVerifiedGradeNotifications\(\{[\s\S]*?isDemo: teacher\.isDemo/);
+});
+
+test("selected delivery validation is performed against the current verified enrollment set inside the helper", () => {
+  assert.match(helper, /gradeStatus: "VERIFIED"/);
+  assert.match(helper, /verificationAt: subject\.verifiedAt/);
+  assert.match(helper, /selectedIds && deliveries\.length !== selectedIds\.size/);
+  assert.match(helper, /One or more selected students are not enrolled in this class/);
+  const endpoint = read("src/app/api/teacher/subjects/[subjectId]/email-verified/route.ts");
+  assert.doesNotMatch(endpoint, /prisma\.enrollment/);
 });
