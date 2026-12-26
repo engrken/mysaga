@@ -112,7 +112,14 @@ test("Content Canvas accepts clipboard paste and drag-and-drop image uploads to 
   assert.match(upload, /HeadObjectCommand/);
   assert.match(upload, /requireRole\("TEACHER"\)/);
   assert.match(upload, /gradeStatus !== "DRAFT"/);
-  assert.match(upload, /authorizedClass\(classId, false\)/);
+  assert.match(upload, /authorizedTeacher\(false\)/);
+  assert.match(upload, /withSchoolPrincipalContextTransaction/);
+  assert.match(upload, /tx\.subject\.findFirst/);
+  assert.match(upload, /tx\.lmsLessonAttachment\.findFirst/);
+  assert.match(upload, /tx\.classActivityAttachment\.findFirst/);
+  assert.doesNotMatch(upload, /\bprisma\./);
+  const deleteHandler = upload.slice(upload.indexOf("export async function DELETE"));
+  assert.ok(deleteHandler.indexOf("new DeleteObjectCommand") > deleteHandler.indexOf("withSchoolPrincipalContextTransaction"));
   assert.match(storage, /HeadObjectCommand/);
   assert.match(storage, /ContentLength !== image\.sizeBytes/);
   assert.match(imageRoute, /getSession\(\)/);
