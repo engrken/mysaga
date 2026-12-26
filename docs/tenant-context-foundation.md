@@ -15,6 +15,7 @@ This PR is **not foundation-only**. The partial migration includes:
 - Teacher score writes, including the previously separate non-activity branch, with Subject locking and audit writes in the same verified school transaction.
 - Student assignment submission and legacy activity/quiz start-and-submit flows, retaining in-transaction enrollment and activity rechecks and keeping object-storage work outside the database transaction.
 - LMS quiz access, attempts and responses, with same-school checks through the quiz/activity/module/Subject/student/enrollment chain.
+- Class Chat message pagination, message creation, read receipts, pending-attachment discard and attachment metadata lookup now revalidate teacher/student class membership in the same principal transaction as dependent message operations; R2 operations remain post-commit.
 - Class-chat membership/access lookups using the transaction client.
 - Live Quiz student join/leave/answers/heartbeat and teacher control/session creation or recovery, preserving existing session locks, ownership checks, idempotency and state transitions.
 - Live Quiz event replay/SSE, leaderboard and feedback read/write endpoints, with short school-principal transactions for each request and each later SSE database poll.
