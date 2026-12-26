@@ -28,6 +28,7 @@ export async function POST(request: Request) {
   return withPortalFileUploadUrlTelemetry("submission-upload-url", async telemetry => {
     const student = await telemetry.measureStage("session", () => requireRole("STUDENT"));
     if (!student) return error("Unauthorized.", 401);
+    if (student.isDemo) return error("Demo student accounts cannot submit assignments.", 423);
     telemetry.setRole("STUDENT");
 
     const prepared = await telemetry.measureStage("lookup", async () => {
@@ -44,7 +45,7 @@ export async function POST(request: Request) {
       const safeName = sanitizeR2FileName(input.fileName);
 
       try {
-        return await withSchoolPrincipalContextTransaction({ id: student.id, schoolId: student.schoolId, role: "STUDENT" }, async tx => {
+        return await withSchoolPrincipalContextTransaction({ id: student.id, schoolId: student.schoolId, role: "STUDENT", isDemo: student.isDemo }, async tx => {
       const now = new Date();
       const activity = await tx.classActivity.findFirst({
         where: {
