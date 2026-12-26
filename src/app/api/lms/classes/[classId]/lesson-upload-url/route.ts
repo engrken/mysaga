@@ -4,7 +4,7 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { activityHeaders } from "@/lib/class-activities";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
@@ -40,15 +40,26 @@ export async function POST(request: Request, context: { params: Promise<{ classI
       if (!parsed.success) {
         return { kind: "response" as const, response: error("Cloudflare R2 is limited to files up to 3 MB. Connect Google Drive to upload larger files.") };
       }
-      const subject = await prisma.subject.findFirst({
-        where: { id: classId, teacherId: teacher.id, schoolId: teacher.schoolId },
-        select: { id: true, gradeStatus: true }
-      });
+      let subject;
+      try {
+        subject = await withSchoolPrincipalContextTransaction({
+          id: teacher.id,
+          schoolId: teacher.schoolId,
+          role: "TEACHER"
+        }, tx => tx.subject.findFirst({
+          where: { id: classId, teacherId: teacher.id, schoolId: teacher.schoolId },
+          select: { id: true, gradeStatus: true }
+        }));
+      } catch (cause) {
+        if (cause instanceof SchoolPrincipalContextError) {
+          return { kind: "response" as const, response: error("Unauthorized.", 401) };
+        }
+        throw cause;
+      }
       if (!subject) return { kind: "response" as const, response: error("Class not found.", 404) };
       if (subject.gradeStatus !== "DRAFT") {
         return { kind: "response" as const, response: error("Recall the class record to Draft before uploading lesson files.", 409) };
       }
-
       return {
         data: {
           classId,
