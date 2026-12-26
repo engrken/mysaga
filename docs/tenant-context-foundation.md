@@ -73,3 +73,10 @@ The disposable PostgreSQL 16 integration suite adds a synthetic challenge table 
 - Invalid or stale principal context fails closed as unauthorized. Demo principals remain excluded by the shared helper.
 - This is only the detail GET read path. The larger per-Subject PATCH handler still has numerous operation branches to migrate; grading-copy source lookup and grade/roster/category/assessment/verification mutations need separate operation-by-operation transaction review. The teacher Activities endpoint, LMS/Drive actions, workers and platform exceptions remain open.
 - No Production RLS, grants, schema/data changes, Neon operation, secret/environment change, provider permission change or deployment was performed.
+
+## 2026-12-26 — Teacher Subject identity update transaction (source/CI only)
+
+- The per-Subject PATCH action for class identity, schedule and course details now uses the verified teacher principal transaction.
+- The Subject row is locked and checked for ownership/status before the same transaction performs the duplicate Class ID lookup, update and audit write. The previous root-Prisma preflight/read and separate root transaction have been removed from this operation branch.
+- This is one PATCH action only. Grade-sheet components, visibility, grade correction, recall/delete/submit/verify, roster changes, grading-copy, category/assessment and score operations still need separate review and migration. The remaining Activities/LMS/Drive and worker paths are not covered by this change.
+- No Production RLS, database grants, schema/data changes, Neon operation, provider permission change, secret/environment change or deployment was performed.

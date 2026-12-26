@@ -55,3 +55,17 @@ test("teacher Subject detail GET reads the owned Subject and Student Directory t
   assert.ok(helper.includes("teacherId, schoolId"));
   assert.ok(!helper.includes("prisma."));
 });
+
+test("teacher Subject identity and schedule updates use one principal-scoped transaction", () => {
+  const patchStart = subjectDetailRoute.indexOf("export async function PATCH");
+  const updateStart = subjectDetailRoute.indexOf('if ("updateSubject" in input)', patchStart);
+  const updateEnd = subjectDetailRoute.indexOf("const subject = await ownedSubjectForMutation", updateStart);
+  assert.ok(patchStart >= 0 && updateStart > patchStart && updateEnd > updateStart);
+  const update = subjectDetailRoute.slice(updateStart, updateEnd);
+  assert.ok(update.includes("withSchoolPrincipalContextTransaction"));
+  assert.ok(update.includes("lockSubjectAndReadGradeStatus(tx, subjectId"));
+  assert.ok(update.includes("tx.subject.findFirst"));
+  assert.ok(update.includes("tx.subject.update"));
+  assert.ok(update.includes("tx.auditEvent.create"));
+  assert.ok(!update.includes("prisma."));
+});

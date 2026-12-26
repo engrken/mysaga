@@ -3341,3 +3341,10 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added a source regression contract and included the per-Subject route in Learning Workspace workflow path filters.
 - The per-Subject PATCH branches and copy-grading source lookup remain outside this tranche and require separate review. The teacher Activities route and other API/action/worker paths also remain outstanding.
 - No Production database, RLS policy, grants, migration, Neon resource, environment/secret, Google Drive permission, R2 object or deployment was changed.
+
+## 2026-12-26 — Tenant-scope teacher Subject identity updates (source/CI only)
+
+- Moved the per-Subject `updateSubject` PATCH action to `withSchoolPrincipalContextTransaction`.
+- The action now locks the authenticated teacher-owned Subject, validates Draft status, checks same-school Class ID conflicts, then updates details and writes its audit event through one transaction client.
+- Added a source regression assertion for the transaction boundary and kept all other PATCH actions explicitly out of scope.
+- No Production database/RLS/grants, migration, Neon resource, Drive permissions, provider grants, secrets/environment or deployment were changed.

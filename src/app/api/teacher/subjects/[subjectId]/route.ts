@@ -140,27 +140,54 @@ export async function PATCH(request: Request, context: Context) {
   const input = await request.json().catch(() => null);
   if (!input || typeof input !== "object" || Array.isArray(input)) return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   if ("updateSubject" in input) {
-    const slim = await prisma.subject.findFirst({
-      where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
-      select: { id: true, gradeStatus: true }
-    });
-    if (!slim) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
-    if (slim.gradeStatus !== "DRAFT") return NextResponse.json({ error: "Recall submitted grades before editing class details." }, { status: 409 });
     const parsed = subjectDetailsSchema.safeParse(input);
     if (!parsed.success) return NextResponse.json({ error: "Check the Class ID and class details." }, { status: 400 });
     const details = parsed.data.updateSubject;
     if (details.term === "Trimester") details.term = "3rd Semester";
-    if (details.classId && await prisma.subject.findFirst({
-      where: { schoolId: teacher.schoolId, id: { not: subjectId }, classId: { equals: details.classId, mode: "insensitive" } },
-      select: { id: true }
-    })) return NextResponse.json({ error: "That Class ID is already used in this school." }, { status: 409 });
-    const saved = await prisma.$transaction(async tx => {
-      if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return false;
-      await tx.subject.update({ where: { id: subjectId }, data: details });
-      await tx.auditEvent.create({ data: { actorId: teacher.id, action: "updated class identity, schedule, or course details", entity: "subject", entityId: subjectId } });
-      return true;
-    });
-    if (!saved) return NextResponse.json({ error: "This class was submitted before its details could be changed. Recall it to Draft and retry." }, { status: 409 });
+
+    let result: "not-found" | "not-draft" | "duplicate-class-id" | "saved";
+    try {
+      result = await withSchoolPrincipalContextTransaction({
+        id: teacher.id,
+        schoolId: teacher.schoolId,
+        role: "TEACHER",
+        isDemo: teacher.isDemo
+      }, async tx => {
+        // Lock and verify the owned class before checking its editable state.
+        const gradeStatus = await lockSubjectAndReadGradeStatus(tx, subjectId, teacher.id, teacher.schoolId);
+        if (!gradeStatus) return "not-found";
+        if (gradeStatus !== "DRAFT") return "not-draft";
+
+        if (details.classId && await tx.subject.findFirst({
+          where: {
+            schoolId: teacher.schoolId,
+            id: { not: subjectId },
+            classId: { equals: details.classId, mode: "insensitive" }
+          },
+          select: { id: true }
+        })) return "duplicate-class-id";
+
+        await tx.subject.update({ where: { id: subjectId }, data: details });
+        await tx.auditEvent.create({
+          data: {
+            actorId: teacher.id,
+            action: "updated class identity, schedule, or course details",
+            entity: "subject",
+            entityId: subjectId
+          }
+        });
+        return "saved";
+      });
+    } catch (cause) {
+      if (cause instanceof SchoolPrincipalContextError) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+      throw cause;
+    }
+
+    if (result === "not-found") return NextResponse.json({ error: "Subject not found" }, { status: 404 });
+    if (result === "not-draft") return NextResponse.json({ error: "Recall submitted grades before editing class details." }, { status: 409 });
+    if (result === "duplicate-class-id") return NextResponse.json({ error: "That Class ID is already used in this school." }, { status: 409 });
     return NextResponse.json({ ok: true });
   }
   const subject = await ownedSubjectForMutation(subjectId, teacher.id, teacher.schoolId);
