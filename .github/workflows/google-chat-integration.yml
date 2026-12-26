@@ -116,6 +116,10 @@ jobs:
         run: npm run test:google-chat
       - name: Run Google Drive OAuth and Learning upload contract tests
         run: npm run test:google-drive
+      - name: Run Google Drive tenant-context regression tests
+        run: node --test tests/google-drive-oauth-tenant-context.test.mjs
+      - name: Run Google Drive tenant-context regression tests
+        run: node --test tests/google-drive-oauth-tenant-context.test.mjs
       - name: Run TypeScript checks
         run: npx tsc --noEmit
       - name: Run full application build and test suite
