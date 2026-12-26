@@ -186,8 +186,8 @@ The route path is not itself authority. Each handler must derive the principal f
 
 - The six current private R2 presigned-PUT handlers validate per-file limits, bind `ContentLength`, and SigV4-sign the `content-length` header; `tests/r2-presigned-upload-size.test.cjs` asserts the route set.
 - File-finalization/download handlers verify ownership/class enrollment and use HeadObject or a short-lived signed read path where applicable.
-- SAGA's transaction-scoped school-context / forced-RLS foundation is under PR #357, stacked above the read-only posture audit PR #356. Its coverage deliberately does not imply that every handler already uses RLS.
-- Account-wide session generation/revocation is under PR #359, stacked on #357. It also protects in-flight Google credential persistence by rechecking the session generation; Google provider grants themselves must be separately revoked at Google.
+- SAGA's transaction-scoped school-context / forced-RLS foundation is proposed under PR #357. The read-only posture audit in PR #356 is a separate proposal, not a parent commit of PR #357. The tenant-context coverage deliberately does not imply that every handler already uses RLS.
+- Account-wide session generation/revocation is proposed in PR #365, stacked on the tenant-context foundation in PR #357. It also protects in-flight Google credential persistence by rechecking the session generation; Google provider grants themselves must be separately revoked at Google.
 - The upload orphan audit/cleanup proposal is under PR #360. It is manual and dry-run-first; no automatic job or bucket lifecycle deletion is enabled.
 
 ## Completion gates for a route-by-route security pass
