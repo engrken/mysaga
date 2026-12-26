@@ -231,3 +231,6 @@ The transaction-context foundation is now used by the following protected applic
 - The route has no root-Prisma model calls. Four source contracts were added; test/type/lint/build execution remains pending.
 
 The teacher submission-monitoring feed remains separate in PR #376; this migration does not change that route.
+
+
+Teacher Overview transaction boundary detail: the tx helper returns Subject, attendance/assessment aggregates, session mark summaries and school-filtered directory names. The route then derives `rosterRows`, display names, attendance-risk summaries and JSON response in memory after the transaction is closed. The final GET handler was re-fetched from GitHub and source-checked for the restored export, six tx-backed query groups and absence of root Prisma.
