@@ -3325,3 +3325,12 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added the audit regression test to the tenant test suite and restored the `audit:tenant-db:readonly` npm script. No package dependency was added.
 - This audit has **not** been run against Production or Neon. Database capacity/quota and a designated restricted runtime credential must be confirmed before any future read-only inspection. No migration, RLS policy, role/grant, environment, Neon branch, Production data, or deployment change was made.
 - The merged transaction-local context remains only a foundation for selected paths. Public registration, full endpoint/action/raw-SQL/worker inventory, remaining composite ownership chains, Drive/storage ownership, restricted-role negative tests, Production RLS design, and runtime grant reduction remain outstanding.
+
+## 2026-12-26 — LMS Content Canvas image authorization and cleanup (source/CI only)
+
+- Moved teacher-owned class lookup and Draft-grade-state preflight for Content Canvas image upload URLs into a verified teacher school-principal transaction.
+- Moved Content Canvas pending-image cleanup's class ownership check and both saved-reference checks (LMS lesson attachments and class-activity attachments) into one verified teacher transaction.
+- R2 `HEAD`, `PUT` URL signing and object deletion all remain outside the database transactions. The provider path still rejects an already-used object key, and saved-content references still prevent deletion.
+- Preserved the explicit demo-account denial, Activities read-only upload gate, 5 MB maximum, supported image MIME types, upload headers, ten-minute URL lifetime and existing telemetry.
+- Added regression contracts for the transaction-client class/reference queries, absence of root Prisma calls, and post-commit R2 deletion.
+- Source/CI only: no Production database, schema/RLS/grant, Neon resource, R2 object, Drive permission, environment/secret, merge or deployment change was performed.
