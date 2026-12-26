@@ -83,6 +83,7 @@ export async function GET(request: Request) {
         );
 
         if (connection && hasApprovedGoogleChatScopes(connection.scopes)) {
+          let updates: Array<{ id: string; subjectId: string; spaceUri: string }> = [];
           try {
             const token = await googleChatAccessToken(connection);
             const resolved = await Promise.allSettled(missingUris.map(async item => {
@@ -92,34 +93,34 @@ export async function GET(request: Request) {
               const spaceUri = trustedSpaceUri(remote.spaceUri);
               return spaceUri ? { id: space.id, subjectId: item.id, spaceUri } : null;
             }));
-            const updates = resolved.flatMap(result =>
+            updates = resolved.flatMap(result =>
               result.status === "fulfilled" && result.value ? [result.value] : []
             );
-
-            if (updates.length) {
-              await withSchoolPrincipalContextTransaction(principal, async tx => {
-                for (const update of updates) {
-                  await tx.googleChatSpace.updateMany({
-                    where: {
-                      id: update.id,
-                      subjectId: update.subjectId,
-                      schoolId: user.schoolId,
-                      teacherId: user.id
-                    },
-                    data: { spaceUri: update.spaceUri }
-                  });
-                }
-              });
-              subjects = await withSchoolPrincipalContextTransaction(principal, tx =>
-                tx.subject.findMany({
-                  where: { schoolId: user.schoolId, teacherId: user.id, ...periodFilter },
-                  orderBy: [{ academicYear: "desc" }, { term: "desc" }, { code: "asc" }],
-                  select: subjectSelect
-                })
-              );
-            }
           } catch {
             // Provider outages must not hide SAGA class conversations.
+          }
+
+          if (updates.length) {
+            await withSchoolPrincipalContextTransaction(principal, async tx => {
+              for (const update of updates) {
+                await tx.googleChatSpace.updateMany({
+                  where: {
+                    id: update.id,
+                    subjectId: update.subjectId,
+                    schoolId: user.schoolId,
+                    teacherId: user.id
+                  },
+                  data: { spaceUri: update.spaceUri }
+                });
+              }
+            });
+            subjects = await withSchoolPrincipalContextTransaction(principal, tx =>
+              tx.subject.findMany({
+                where: { schoolId: user.schoolId, teacherId: user.id, ...periodFilter },
+                orderBy: [{ academicYear: "desc" }, { term: "desc" }, { code: "asc" }],
+                select: subjectSelect
+              })
+            );
           }
         }
       }
