@@ -2,6 +2,7 @@ import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } fr
 import { googleChatAccessToken, googleChatRequest, syncGoogleChatEnrollment } from "@/lib/google-chat";
 import { GOOGLE_CHAT_ADMIN_SCOPES, hasGoogleChatScopes, hasApprovedGoogleChatScopes } from "@/lib/google-chat-scopes";
 import { DEMO_SCHOOL_ID } from "@/lib/demo-access";
+import type { Prisma } from "@/generated/prisma/client";
 
 type RosterSyncSummary = {
   totalRoster: number;
@@ -59,11 +60,11 @@ export async function syncGoogleChatSubjectRoster(
           }
         }
       };
-      const pendingWhere = {
+      const pendingWhere: Prisma.EnrollmentWhereInput = {
         ...linkedWhere,
         OR: [
           { googleChatMembership: { is: null } },
-          { googleChatMembership: { is: { status: { in: ["PENDING", "FAILED"] as const } } } }
+          { googleChatMembership: { is: { status: { in: ["PENDING", "FAILED"] } } } }
         ]
       };
       const [totalRoster, eligibleRoster, linkedGoogleRoster, pending] = await Promise.all([
