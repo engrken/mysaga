@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import {
   TENANT_CONTEXT_SETTING_NAMES,
   withTransactionLocalTenantContext
@@ -515,4 +516,17 @@ test("tenant billing reminder worker marker is fixed and transaction-local", asy
   assert.match(context, /withTenantBillingReminderWorkerContextTransaction/);
   assert.match(context, /"tenant-billing-reminder-cron-v1"/);
   assert.match(context, /TENANT_CONTEXT_SETTING_NAMES\.tenantBillingReminderWorker/);
+});
+
+test("school principal authorization locks the user and school rows through the callback", () => {
+  const source = readFileSync(new URL("../src/lib/tenant-context.ts", import.meta.url), "utf8");
+  const start = source.indexOf("async function runWithValidatedSchoolPrincipal");
+  const end = source.indexOf("export function withSchoolPrincipalContextInTransaction", start);
+  assert.ok(start >= 0 && end > start);
+  const validation = source.slice(start, end);
+  assert.match(validation, /FROM "User"[\\s\\S]*FOR SHARE/);
+  assert.match(validation, /FROM "School"[\\s\\S]*FOR SHARE/);
+  assert.ok(validation.indexOf('FROM "User"') < validation.indexOf('FROM "School"'),
+    "Principal lock order must remain User then School.");
+  assert.match(validation, /return operation\\(transaction\\)/);
 });
