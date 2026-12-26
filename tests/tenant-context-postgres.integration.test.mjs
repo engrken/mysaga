@@ -579,10 +579,13 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
           TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationUserId,
           async userTx => {
             await userTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+            await userTx.$executeRawUnsafe("SAVEPOINT reject_wrong_google_invitation_user");
             await assert.rejects(userTx.$executeRawUnsafe(
               "INSERT INTO pg_temp.google_class_invitation_context_probe (row_id, invitation_hash, school_id, email, student_number, user_id, payload) VALUES ($1,$2,$3,$4,$5,$6,$7)",
               "forbidden-a", inviteA, "school-a", "student-a@example.invalid", "A-001", "user-a", "must fail"
             ), /row-level security/i);
+            await userTx.$executeRawUnsafe("ROLLBACK TO SAVEPOINT reject_wrong_google_invitation_user");
+            await userTx.$executeRawUnsafe("RELEASE SAVEPOINT reject_wrong_google_invitation_user");
             return "rejected";
           }
         )
