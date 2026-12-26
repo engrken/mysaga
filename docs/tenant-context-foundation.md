@@ -69,7 +69,7 @@ The disposable PostgreSQL 16 integration suite adds a synthetic challenge table 
 ## 2026-12-26 — Student class, grade, announcement and LMS access (source/CI only)
 
 - Moved student class listing and class-join preflight/account verification into school-principal transactions. The verified enrollment helper now runs on a transaction client with the authenticated student principal; optional Google Chat sync remains post-commit.
-- Moved student grades, class announcements, announcement-read receipts and student LMS module/activity/submission/quiz reads into principal transactions.
+- Moved student grades, class announcements, announcement-read receipts, student LMS module/activity/submission/quiz reads, and the student submission-history feed (enrollment, activity, legacy quiz and LMS quiz records) into principal transactions.
 - Moved LMS lesson progress validation, prerequisite lookup and upsert into one principal transaction; a lesson row lock serializes concurrent progress updates so an older scroll position cannot overwrite a newer one.
 - Preserved public-demo read-only announcement behavior and its existing lesson-progress write restriction.
 - Added focused source regression contracts and Learning Workspace validation.
