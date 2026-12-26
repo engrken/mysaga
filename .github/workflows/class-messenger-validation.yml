@@ -110,6 +110,8 @@ jobs:
         run: npx prisma validate
       - name: Run class and messenger regression tests
         run: npm run test:classes
+      - name: Run Class Chat and Portal Chat tenant-context regression tests
+        run: node --test tests/class-chat-tenant-context.test.mjs
       - name: Validate public demo simulation
         run: npm run test:demo
       - name: Validate Google Chat integration regression
