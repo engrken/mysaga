@@ -171,10 +171,20 @@ export async function GET(request: Request) {
           id: true, attemptNumber: true, submittedAt: true, scoreRaw: true, scoreMax: true, status: true, isLate: true,
           student: { select: { fullName: true, studentNumber: true } },
           enrollment: { select: { studentName: true, studentNumber: true } },
-          quiz: { select: { activity: { select: {
-            id: true, title: true, type: true,
-            module: { select: { subject: { select: { id: true, code: true, title: true, academicYear: true, term: true } } }
-          } } } }
+          quiz: {
+            select: {
+              activity: {
+                select: {
+                  id: true, title: true, type: true,
+                  module: {
+                    select: {
+                      subject: { select: { id: true, code: true, title: true, academicYear: true, term: true } }
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       })
     ]);
