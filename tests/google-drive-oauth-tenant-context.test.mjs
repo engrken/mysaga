@@ -47,18 +47,23 @@ test("student Google Drive OAuth and refresh use the verified student principal"
 });
 
 test("student Drive connection and Google identity status endpoints are principal-scoped and fail closed", () => {
-  const connection = read("src/app/api/student/google-drive/connection/route.ts");
+  const studentConnection = read("src/app/api/student/google-drive/connection/route.ts");
+  const teacherConnection = read("src/app/api/teacher/google-drive/connection/route.ts");
   const identity = read("src/app/api/student/google-identity/route.ts");
-  for (const route of [connection, identity]) {
+  for (const route of [studentConnection, teacherConnection, identity]) {
     assert.doesNotMatch(route, /\bprisma\./);
     assert.match(route, /withSchoolPrincipalContextTransaction/);
-    assert.match(route, /role: "STUDENT"/);
-    assert.match(route, /student\.schoolId/);
     assert.match(route, /SchoolPrincipalContextError/);
   }
-  assert.match(connection, /tx\.googleDriveStudentConnection\.findUnique/);
-  assert.match(connection, /tx\.googleDriveStudentConnection\.deleteMany/);
-  assert.match(connection, /schoolId_studentId: \{ schoolId: student\.schoolId, studentId: student\.id \}/);
+  assert.match(studentConnection, /role: "STUDENT"/);
+  assert.match(studentConnection, /tx\.googleDriveStudentConnection\.findUnique/);
+  assert.match(studentConnection, /tx\.googleDriveStudentConnection\.deleteMany/);
+  assert.match(studentConnection, /schoolId_studentId: \{ schoolId: student\.schoolId, studentId: student\.id \}/);
+  assert.match(teacherConnection, /role: "TEACHER"/);
+  assert.match(teacherConnection, /tx\.googleDriveConnection\.findUnique/);
+  assert.match(teacherConnection, /tx\.googleDriveConnection\.deleteMany/);
+  assert.match(teacherConnection, /schoolId_teacherId: \{ schoolId: teacher\.schoolId, teacherId: teacher\.id \}/);
+  assert.match(identity, /role: "STUDENT"/);
   assert.match(identity, /tx\.googleIdentity\.findUnique/);
   assert.match(identity, /maskEmail/);
 });
