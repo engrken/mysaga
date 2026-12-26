@@ -690,28 +690,36 @@ async function runWithValidatedSchoolPrincipal<TResult>(
   principal: SchoolTransactionPrincipal,
   operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
 ): Promise<TResult> {
-  const user = await transaction.user.findFirst({
-    where: {
-      id: principal.id,
-      schoolId: principal.schoolId,
-      role: principal.role,
-      disabledAt: null,
-      emailVerifiedAt: { not: null }
-    },
-    select: {
-      id: true,
-      school: {
-        select: {
-          isActive: true,
-          subscriptionStatus: true,
-          subscriptionExpiresAt: true
-        }
-      }
-    }
-  });
+  // Lock in a consistent order: User first, then School. FOR SHARE blocks
+  // concurrent role/disable/session-generation changes and school lifecycle
+  // changes until the protected callback commits or rolls back. A plain SELECT
+  // inside the same transaction is not enough under READ COMMITTED.
+  const users = await transaction.$queryRaw<Array<{ id: string }>>`
+    SELECT "id"
+    FROM "User"
+    WHERE "id" = ${principal.id}
+      AND "schoolId" = ${principal.schoolId}
+      AND "role" = ${principal.role}
+      AND "disabledAt" IS NULL
+      AND "emailVerifiedAt" IS NOT NULL
+    FOR SHARE
+  `;
+  if (users.length !== 1) throw new SchoolPrincipalContextError();
+
+  const schools = await transaction.$queryRaw<Array<{
+    isActive: boolean;
+    subscriptionStatus: string;
+    subscriptionExpiresAt: Date | null;
+  }>>`
+    SELECT "isActive", "subscriptionStatus", "subscriptionExpiresAt"
+    FROM "School"
+    WHERE "id" = ${principal.schoolId}
+    FOR SHARE
+  `;
+  const school = schools[0];
   const now = new Date();
-  if (!user || !user.school.isActive || user.school.subscriptionStatus !== "ACTIVE" ||
-      (user.school.subscriptionExpiresAt && user.school.subscriptionExpiresAt <= now)) {
+  if (!school || !school.isActive || school.subscriptionStatus !== "ACTIVE" ||
+      (school.subscriptionExpiresAt && school.subscriptionExpiresAt <= now)) {
     throw new SchoolPrincipalContextError();
   }
   return operation(transaction);
