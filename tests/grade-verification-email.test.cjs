@@ -34,7 +34,7 @@ test("grade verification creates a durable per-student outbox in the same transa
 test("delivery claims are concurrency-safe and already-sent students are not emailed again", () => {
   assert.match(helper, /status: \{ in: \["PENDING", "FAILED", "SKIPPED"\] \}/);
   assert.match(helper, /status: "SENDING", lastAttemptAt: \{ lt: staleBefore \}/);
-  assert.match(helper, /status: "SENT", sentAt: new Date\(\)/);
+  assert.match(helper, /status: "SENT" as const, sentAt: new Date\(\)/);
   assert.match(helper, /updateMany\([\s\S]*?where: \{[\s\S]*?id: delivery\.id/);
   assert.match(helper, /status: \{ in: \["PENDING", "SENDING", "FAILED"\] \}/);
 });
@@ -69,7 +69,7 @@ test("selected email sends are scoped to chosen current enrollments and preserve
   assert.ok(helper.includes("const selectedIds = input.enrollmentIds ? new Set(input.enrollmentIds) : null;"));
   assert.ok(helper.includes("allDeliveries.filter(delivery => selectedIds.has(delivery.enrollmentId))"));
   assert.ok(helper.includes('status: { in: ["PENDING", "FAILED", "SKIPPED"] }'));
-  assert.ok(helper.includes('data: { status: "SENT", sentAt: new Date(), lastError: null }'));
+  assert.ok(helper.includes('status: "SENT" as const, sentAt: new Date(), lastError: null'));
 });
 
 test("teacher controls automatic grade-verification email delivery with an accessible on/off switch", () => {
