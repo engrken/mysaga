@@ -7,6 +7,7 @@ on:
   pull_request:
     branches:
       - main
+      - security/saga-google-drive-oauth-tenant-20261226
     paths:
       - "src/app/api/teacher/google-chat/**"
       - "src/app/api/class-chats/**"
@@ -118,8 +119,8 @@ jobs:
         run: npm run test:google-drive
       - name: Run Google Drive tenant-context regression tests
         run: node --test tests/google-drive-oauth-tenant-context.test.mjs
-      - name: Run Google Drive tenant-context regression tests
-        run: node --test tests/google-drive-oauth-tenant-context.test.mjs
+      - name: Run Google Drive permission-grant tenant-context regression tests
+        run: node --test tests/google-drive-permission-grants-tenant-context.test.mjs
       - name: Run TypeScript checks
         run: npx tsc --noEmit
       - name: Run full application build and test suite

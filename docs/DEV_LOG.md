@@ -3336,3 +3336,14 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added Google Drive OAuth tenant-context regression tests to Learning Workspace and Google Chat/Drive integration validation.
 - Permission grant/revocation engine behavior was not changed. Existing owner-managed permissions remain untouched; only SAGA-managed entitlement lifecycle code retains its pre-existing management checks. No new provider permission was granted or revoked.
 - Source/CI only: no Production database, RLS/grant, Neon resource, Drive permission, Google OAuth scope, provider credential, merge or deployment change was performed.
+
+## 2026-12-26 — Google Drive permission grant owner/recipient tenant scope (source/CI only)
+
+- Moved class-material roster resolution and Drive owner connection validation into a verified teacher-principal transaction. Active students and verified same-school Google identities are required before any grant attempt.
+- Moved student-triggered class-material synchronization into a verified student-principal transaction that revalidates the student's current Google identity and active same-school enrollment before resolving published class/LMS materials.
+- Moved submission-file grant preflight into a verified student-principal transaction that validates the student's exact Drive connection, the submitted assignment/submission/enrollment, and the owning class before resolving the teacher's verified Google accounts.
+- Moved permission-entitlement ledger reads, active/failed upserts, and owner/recipient revalidation into the correct owner principal transaction. Google Drive permission-list/create API calls remain outside database transactions; owner and recipient are rechecked before persistence.
+- Preserved the existing managed-permission rules: pre-existing external/owner-managed Drive permissions are not rewritten or downgraded; managedBySaga is retained only for permissions created by SAGA or already proven to match an existing SAGA-created permission ID.
+- Added regression coverage for teacher/student principal use, active owner/recipient checks, exact submission/enrollment ownership, provider-after-preflight ordering and owner-managed permission preservation.
+- Source/CI only: no Production DB, schema/RLS/grant, Drive permission, Google OAuth scope, Neon resource, secret/environment, merge or deployment change was performed.
+- The separate permission revocation/reconciliation lifecycle and cross-school tenant-manager authority remain a separate high-risk audit item; no revoke operation was changed here.
