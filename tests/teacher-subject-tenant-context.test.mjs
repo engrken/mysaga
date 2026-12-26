@@ -33,3 +33,25 @@ test("bulk grade visibility verifies ownership and commits updates plus audits i
   assert.ok(patch.includes("transaction.auditEvent.createMany"));
   assert.ok(!patch.includes("prisma."));
 });
+
+const subjectDetailRoute = readFileSync(new URL("../src/app/api/teacher/subjects/[subjectId]/route.ts", import.meta.url), "utf8");
+
+test("teacher Subject detail GET reads the owned Subject and Student Directory through one verified principal transaction", () => {
+  const getStart = subjectDetailRoute.indexOf("export async function GET");
+  const getEnd = subjectDetailRoute.indexOf("\\nconst categoryValuesSchema", getStart);
+  assert.ok(getStart >= 0 && getEnd > getStart);
+  const get = subjectDetailRoute.slice(getStart, getEnd);
+  const helperStart = subjectDetailRoute.indexOf("async function ownedSubjectForRead");
+  const helperEnd = subjectDetailRoute.indexOf("\\nasync function ownedSubjectForMutation", helperStart);
+  assert.ok(helperStart >= 0 && helperEnd > helperStart);
+  const helper = subjectDetailRoute.slice(helperStart, helperEnd);
+  assert.ok(get.includes("withSchoolPrincipalContextTransaction"));
+  assert.ok(get.includes("ownedSubjectForRead(tx, subjectId"));
+  assert.ok(get.includes("tx.studentDirectory.findMany"));
+  assert.ok(get.includes("schoolId: subject.schoolId"));
+  assert.ok(get.includes("SchoolPrincipalContextError"));
+  assert.ok(!get.includes("prisma."));
+  assert.ok(helper.includes("tx.subject.findFirst"));
+  assert.ok(helper.includes("teacherId, schoolId"));
+  assert.ok(!helper.includes("prisma."));
+});

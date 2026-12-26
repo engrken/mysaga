@@ -12,6 +12,7 @@ on:
       - "src/lib/lms-workspace.ts"
       - "src/app/api/lms/classes/**"
       - "src/app/api/teacher/activities/route.ts"
+      - "src/app/api/teacher/subjects/**"
       - "src/app/updates/page.tsx"
       - "src/data/releases.json"
       - "src/app/globals.css"
@@ -41,7 +42,7 @@ jobs:
         run: npx prisma validate
       - name: Run LMS and learning-workspace regression tests
         run: npm run test:activities
-      - name: Run teacher Subject tenant-context regression tests
+      - name: Run teacher Subject collection and detail tenant-context regression tests
         run: node --test tests/teacher-subject-tenant-context.test.mjs
       - name: Run Class Workspace navigation regression tests
         run: npm run test

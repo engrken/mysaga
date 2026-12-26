@@ -3333,3 +3333,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Class-ID conflict checks, school plan and annual class quota reads, nested Subject/GradeBand creation and audit writes now share the context-bearing transaction.
 - Bulk grade visibility verifies every selected Subject belongs to the authenticated teacher/school before applying updates and audit events in the same transaction.
 - Google Chat provisioning remains a post-commit optional provider operation. No Production database, RLS, grants, environment, secrets or deployment were changed.
+
+## 2026-12-26 — Tenant-scope teacher Subject detail reads (source/CI only)
+
+- Moved the teacher per-Subject GET to the row-locked school principal transaction.
+- The Subject ownership read and the Student Directory name-matching query now share the same transaction client and authenticated school scope; no root Prisma query remains in this GET handler.
+- Added a source regression contract and included the per-Subject route in Learning Workspace workflow path filters.
+- The per-Subject PATCH branches and copy-grading source lookup remain outside this tranche and require separate review. The teacher Activities route and other API/action/worker paths also remain outstanding.
+- No Production database, RLS policy, grants, migration, Neon resource, environment/secret, Google Drive permission, R2 object or deployment was changed.
