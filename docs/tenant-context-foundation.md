@@ -14,6 +14,7 @@
 This PR is **not foundation-only**. The partial migration includes:
 - Teacher score writes, including the previously separate non-activity branch, with Subject locking and audit writes in the same verified school transaction.
 - Student assignment submission and legacy activity/quiz start-and-submit flows, retaining in-transaction enrollment and activity rechecks and keeping object-storage work outside the database transaction.
+- LMS class Google Drive attachment verification and resumable-upload session preflight, plus R2 lesson upload-URL class ownership and grade-state checks, now run in verified teacher principal transactions; Google/R2 provider work remains post-commit.
 - LMS quiz access, attempts and responses, with same-school checks through the quiz/activity/module/Subject/student/enrollment chain.
 - Class-chat membership/access lookups using the transaction client.
 - Live Quiz student join/leave/answers/heartbeat and teacher control/session creation or recovery, preserving existing session locks, ownership checks, idempotency and state transitions.
