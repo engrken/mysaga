@@ -18,7 +18,21 @@ export const TENANT_CONTEXT_SETTING_NAMES = Object.freeze({
   publicClassInvitationStudentNumber: "app.current_public_class_invitation_student_number",
   publicClassInvitationUserId: "app.current_public_class_invitation_user_id",
   publicEmailChallengeId: "app.current_public_email_challenge_id",
-  publicEmailChallengeBindingHash: "app.current_public_email_challenge_binding_hash"
+  publicEmailChallengeBindingHash: "app.current_public_email_challenge_binding_hash",
+  publicQuickCheckSchoolId: "app.current_public_quick_check_school_id",
+  publicQuickCheckStudentNumber: "app.current_public_quick_check_student_number",
+  publicQuickCheckEmail: "app.current_public_quick_check_email",
+  publicStudentDirectoryRequestSchoolId: "app.current_public_student_directory_request_school_id",
+  publicStudentDirectoryRequestStudentNumber: "app.current_public_student_directory_request_student_number",
+  publicStudentDirectoryRequestEmail: "app.current_public_student_directory_request_email",
+  publicAccountRegistrationSchoolId: "app.current_public_account_registration_school_id",
+  publicAccountRegistrationRole: "app.current_public_account_registration_role",
+  publicAccountRegistrationEmail: "app.current_public_account_registration_email",
+  publicAccountRegistrationStudentNumber: "app.current_public_account_registration_student_number",
+  publicAccountRegistrationFacultyId: "app.current_public_account_registration_faculty_id",
+  publicAccountRegistrationSchoolName: "app.current_public_account_registration_school_name",
+  publicAccountRegistrationSchoolSlug: "app.current_public_account_registration_school_slug",
+  publicAccountRegistrationUserId: "app.current_public_account_registration_user_id"
 } as const);
 
 export type TenantContextSettingName =

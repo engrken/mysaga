@@ -1,3 +1,55 @@
+## 2026-12-25 — Enforce school lifecycle on pending Google OAuth callbacks
+
+- The shared row-locked Google OAuth principal now joins the tenant's School row in the same scoped transaction and requires the school to be active, its subscription status to be `ACTIVE`, and its expiry to be null or in the future.
+- The lock remains scoped to the initiating User row (`FOR SHARE OF u`) so it serializes with session-generation updates without taking unnecessary locks on school metadata.
+- The same policy now covers teacher Drive, teacher Chat, student Drive and student Google identity-link callbacks before final SAGA credential/identity persistence.
+- Added regression assertions for the joined school lifecycle fields. No provider grant or tenant data was modified.
+
+## 2026-12-25 — Restore school lifecycle checks for Engineering HQ grants
+
+- The final token audit found the delegated Engineering HQ validation was checking session generation, password/email identity timestamps and disabled status but had lost the original school activation/subscription guard during claim-type narrowing.
+- Restored verified-email, active-school, ACTIVE-subscription and non-expired-subscription checks inside `withTeacherSessionTransaction`, so they apply to both initial bearer validation and every later subject/roster/preview/score operation.
+- Added regression assertions for each school lifecycle condition. No school data or external credentials were modified.
+
+## 2026-12-25 — Keep account-session validation manual-only
+
+- Converted `.github/workflows/account-session-auth-validation.yml` from automatic `pull_request` triggering to `workflow_dispatch` only. It is not dispatched as part of this work; future validation runs require explicit approval.
+- Exact results from the prior automatic run on commit `2f1e556`: Prisma validation, isolated school/session migration tests, auth/invitation/demo/Google regressions, tenant-context/forced-RLS integration and TypeScript passed; lint failed on nine errors in the legacy `Portal.tsx` plus warnings across that file and existing auth code. The portal file was removed from this tranche's lint target rather than broadening the security PR into unrelated portal cleanup.
+- Fixed the two AccountMenu warnings by using Next.js router navigation and `next/image`; explicitly marked the stripped sensitive auth fields as intentionally omitted. Current-head lint/type validation remains pending because the manual-only workflow has not been dispatched.
+
+## 2026-12-25 — Bind Google identity-link OAuth state to account generation
+
+- Student Google identity-link initiation now includes the current `sessionVersion` in its signed state. The callback rejects states missing a safe generation, rejects a browser session whose current generation differs, and validates the exact principal before provider exchange.
+- After Google verifies the identity and matching email, the final identity upsert and audit event execute under `withGoogleOAuthPrincipalTransaction`, which takes a `FOR SHARE` row lock on the exact User generation. A concurrent sign-out therefore cannot race an identity write from an old state.
+- The final identity transaction returns the school slug needed for redirect; it no longer uses root Prisma for the identity lookup/upsert/audit flow.
+- Added regression coverage asserting state generation, session comparison, row-locked transaction and transaction-bound audit write.
+
+## 2026-12-25 — Bind pending Google connection callbacks to SAGA session generation
+
+- Teacher Google Drive, teacher Google Chat and student Google Drive OAuth states now contain the initiating `sessionVersion`; state validation rejects missing, negative or unsafe values.
+- Each completion path checks the exact current principal and session generation before contacting Google, then rechecks it inside the final school-scoped transaction that reads/writes the connection record. The transaction takes `FOR SHARE` on the exact User row so a concurrent account revocation is serialized with credential persistence.
+- Token exchange and Google userinfo calls remain outside database transactions. If revocation happens while those network calls are in flight, SAGA refuses to store the provider tokens after the generation changes. Any Google grant already issued by Google remains a separate provider authorization and is not revoked by SAGA.
+- Added regression coverage for all three states, the final tenant-scoped writes and the session-generation row lock. Added all touched auth/OAuth files to the existing lint and automatic PR validation paths.
+
+## 2026-12-25 — Fresh-database migration-history blocker found during auth validation
+
+- A disposable PostgreSQL 16 replay of all 67 committed SAGA migrations failed at the existing `20261108000700_school_tenant_isolation` migration because it alters `StudentDirectory`, but the initial migration does not create that table and the committed earlier migration list contains no creation migration.
+- This failure occurs before the new `20261225000200_account_session_revocation` migration. It does not establish a Production database failure; the Production database is not an empty database and was not accessed.
+- The first migration replay was then retried with a synthetic legacy `StudentDirectory` row, but Prisma correctly returned P3005 because the schema was already non-empty without a corresponding migration baseline. The fixture-plus-full-deploy approach was removed rather than inventing a migration ledger. The workflow now tests the exact `20261108000700_school_tenant_isolation` SQL and the new account-session migration in separate temporary schemas inside rollback-only PostgreSQL transactions, then continues with auth/tenant tests, type-check and lint.
+- Treat clean-database migration baseline reconciliation as a separate release-readiness gap. Do not rewrite an already-applied historical migration or resolve Production migration records without a reviewed compatibility plan.
+
+## 2026-12-25 — Account-wide SAGA session revocation (STACKED DRAFT PR)
+
+**Branch:** `security/saga-account-session-revocation-20261225`, stacked on tenant-context PR #357.
+
+- Added an additive `User.sessionVersion` counter and included it in teacher/student JWTs. Normal session reload rejects a JWT when its persisted account generation no longer matches.
+- Added a password-confirmed **Sign out all devices** account-menu action. The API uses the same-origin mutation guard, a 2 KiB streamed JSON cap, account-identity throttling, a school-principal transaction, a compare-and-increment generation update, and an audit event. It clears the current browser cookie after successful revocation.
+- Updated password registration, demo login, class invitation and both Google sign-in paths to issue tokens with the persisted generation; legacy tokens without a claim are treated as generation zero for the additive migration.
+- Existing password-change and account-disable invalidation remain in place. This action does not revoke Google OAuth/Drive/Chat provider grants, and already-authorized in-flight requests are not forcibly aborted.
+- Extended the same generation binding to Engineering HQ's separately issued 30-day SAGA schedule/score integration token. Its grant, schedule, subject/roster, preview and score-write paths now revalidate the teacher through transaction-scoped school context; disabled or revoked accounts are denied. Added streamed byte limits before parsing both its initial form and bearer JSON request bodies.
+- Added source regression coverage and an operational note. PostgreSQL validation is limited to the existing disposable CI database; no Neon resource, secret/environment variable, workflow dispatch, deployment or merge was changed by this work.
+- **Validation pending:** exact-head GitHub Actions, type-check and production build must pass before this draft can be considered ready.
+
 ## 2026-12-21 — Confirmed deletion for student private lesson notes
 
 **Base:** `main` at `580cd6071c13d8c6026a60c4d34447ea6f3c7e2b`.
@@ -3316,6 +3368,95 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added source regression and disposable forced-RLS tests for same-invitation access, same-school exact-email student lookup, separate-school/email denial, exact challenge ID/binding hash, account verification and the exact enrollment row. All five GitHub Actions workflows passed on head `a60108c913a0ee922a000e39e64b536e187536d6` before this documentation-only update.
 - No Production RLS policy, database role/grant change, Neon operation, environment/secret change, merge or deployment was performed. The generic EmailVerificationChallenge policy, final registration/invitation claim, Google-first class-invitation callback and remaining identity/bootstrap paths are still open.
 
+## 2026-12-26 — Scope public quick-check reads to exact student identity
+
+- Replaced root-Prisma reads in `/api/quick-check` with a read-only transaction carrying the exact selected school, normalized Student ID and normalized email as transaction-local capability markers.
+- Profile/removal/account checks and published enrollment/grade reads now use the scoped transaction client. OTP consumption remains a separate write transaction under the exact opaque challenge ID + HMAC binding-hash capability.
+- After OTP consumption, the endpoint re-resolves the profile/account and requires the HMAC identity binding to remain unchanged before returning grades.
+- Added a forced-RLS PostgreSQL fixture for exact-tuple visibility, wrong-email denial, and transaction-setting cleanup on pooled connection reuse, plus a source regression forbidding root-Prisma model queries in the route.
+- These are application context hooks and synthetic RLS tests only. No Production policies, grants, migrations or database roles were changed; do not claim Production RLS enforcement.
+
+## 2026-12-26 — Scope public student-directory requests to exact student identity
+
+- Pre-verification School, StudentDirectory, User and pending-request checks now run through a read-only transaction carrying the selected school, normalized Student ID and normalized email.
+- Final OTP verification, conflict rechecks and StudentDirectoryRequest insertion execute inside one writable transaction with the same three markers. OTP consumption additionally installs its separate exact opaque challenge ID + HMAC binding-hash capability.
+- The forced-RLS fixture models conflict reads by exact Student ID OR email inside the selected school, pending-request reads by exact Student ID and school, and request insertion by the exact school/Student ID/email triple.
+- These are source and disposable forced-RLS fixtures only. No Production RLS policy, grant, role, migration or data change was made.
+
+## 2026-12-26 — Scope public student-directory request identity
+
+- The endpoint now performs school readiness and duplicate-conflict checks through a read-only transaction carrying exact school, normalized Student ID and email selectors.
+- Final OTP verification, conflict rechecks and pending-request insertion share one writable transaction with those selectors; exact challenge ID and HMAC binding remain separately scoped.
+- Forced-RLS fixtures cover School/teacher readiness, Student ID OR email conflict visibility within the selected school, pending request visibility by school + Student ID, exact insert success, mismatched-email insert denial, and transaction setting cleanup.
+- No Production policy, database grant, migration or row write changed. The helper is a future RLS policy input, not a Production enforcement claim.
+
+## 2026-12-26 — Scope public account registration and new-tenant creation
+
+- Registration prechecks now use a read-only transaction carrying school ID, role, email, and the role-specific student/faculty identifier. New-school teacher prechecks additionally bind the normalized proposed school name and candidate slug.
+- The final account-creation transaction reuses the same selectors. Email OTP consumption retains its exact challenge ID + HMAC binding context; tenant invitation claim retains its exact invitation-token-hash context.
+- Existing-school teacher and student flows revalidate school readiness in the final transaction. StudentDirectory is row-locked before the email is rechecked, then User creation and existing Enrollment linking remain in the same transaction.
+- New-school creation retains the advisory lock by normalized school name and adds a second advisory lock for the chosen slug. The chosen slug is bound into the transaction context before create; a concurrent slug collision fails closed with a retryable 409 instead of creating under an unbound slug.
+- Post-registration Google Chat synchronization runs only after commit. Student follow-on reads and class invitation enrollment revalidate the new session generation through the locked principal helper.
+- These are application transaction-context changes and source tests only. No Production policy, grant, migration, tenant row, secret, external grant, or deployment was changed.
+
+## 2026-12-26 — Bind registration Enrollment linking to exact new User ID
+
+- Added the eighth public-registration context selector for the newly created User ID.
+- Student registration now installs that selector before linking any unclaimed Enrollment rows. The intended future RLS policy can require exact school + Student ID + newly created User ID.
+- Added a forced-RLS PostgreSQL fixture proving the exact new User ID link succeeds and a mismatched User ID fails the policy check. The pool-reuse assertion now includes this eighth setting.
+- No Production policies, grants, migrations or data were changed.
+
+## 2026-12-26 — Preserve one-time tenant invitation claim in scoped registration
+
+- Restored the original atomic `TenantInvitation.updateMany` claim inside the same account-creation transaction after OTP consumption. The update is constrained by exact invitation ID, token hash, school ID, unaccepted state and expiry.
+- The claim executes under `withPublicTenantInvitationContextInTransaction` and failure aborts the surrounding account transaction.
+- The forced-RLS invitation fixture now allows only the exact token-hash row to be read/updated and proves a first claim succeeds while a second claim does not.
+- No invitation data, Production database, or policy was changed.
+
+## 2026-12-26 — Scope Google Chat membership synchronization database phases
+
+- `syncGoogleChatEnrollment` now reads the school-owned Enrollment, student/teacher principals, verified Google identity and teacher connection through one school-scoped transaction, and reserves its membership-sync row there.
+- Google token refresh and Google Chat API calls occur after that transaction closes. Refreshed credentials and membership status/result writes use separate school-scoped transactions.
+- Membership removal and subject-wide removal now use school-scoped transactions for their reads and status writes. Deleted-Space cleanup also clears only the matching school/class/teacher link inside school context.
+- Added source regressions that ensure these helper paths contain no root-Prisma model access and keep external API operations outside database transactions.
+- This scopes the shared helper paths; other Google Chat provisioning/API modules still require the broader line-by-line tenant access review. No Production RLS, grant, credential, provider grant or deployment changed.
+
+## 2026-12-26 — Scope Google Chat provisioning database phases
+
+- Roster inventory, teacher/student readiness, eligibility counts, pending membership selection and remaining counts now use `withSchoolContextTransaction`.
+- New class Space provisioning reads the subject, teacher and provider connection inside a school-scoped transaction, closes it before token refresh and Google Chat API calls, then persists the returned Space in a separate school-scoped transaction.
+- Student Google-identity retry selection is also school-scoped; each membership API request continues through the independently scoped enrollment-sync helper.
+- Added source tests that prohibit root-Prisma model access in the three provisioning helpers and assert that Space API creation precedes the database insert.
+- Other teacher-facing Google Chat API routes and the full Google Drive ownership surface still need line-by-line transaction/tenant review. No Production RLS, role/grant, provider credential, external grant or deployment changed.
+
+## 2026-12-26 — Lock teacher-managed Google Chat Space routes to session generation
+
+- Teacher Space status/replacement and manual roster-sync route database reads and writes now execute through `withSchoolPrincipalContextTransaction` using the authenticated teacher's exact `sessionVersion`.
+- Space lookup, connection reads, stale-link removal, membership reset, duplicate Space checks, and saved Space creation are all performed by the supplied transaction client.
+- Google token refresh and Google Chat API operations remain outside DB transactions; their token-persistence and deleted-Space cleanup writes use separate school-scoped transactions.
+- Added source regression coverage forbidding root-Prisma model access in the two teacher routes. No provider grants, credentials, Production RLS policies, database grants or deployments changed.
+
+## 2026-12-26 — Scope teacher Chat Space listing and class-chat directory
+
+- Teacher Google Chat Space listing now reads the teacher connection under `withSchoolPrincipalContextTransaction` with the exact signed `sessionVersion`.
+- The shared class-chat directory route now scopes teacher class/Space reads, student Enrollment/Space reads, teacher connection lookup, and legacy Space URI repair writes through the same row-locked school principal.
+- Google token refresh and remote Chat API requests remain outside database transactions; token persistence is independently school-scoped.
+- Added source regressions to prohibit root-Prisma model access in both routes. Other Google Chat administrative routes remain part of the ongoing line-by-line review. No Production policies, grants, provider permissions, credentials, or deployments changed.
+
+## 2026-12-26 — Lock Google Chat connection status and disconnect
+
+- Teacher connection status reads and disconnect writes now use `withSchoolPrincipalContextTransaction` with the signed teacher `sessionVersion`.
+- The entire teacher-facing Google Chat route set reviewed in this pass now uses the locked tenant principal for connection status, Space listing, Space replacement/persistence, manual roster sync, and class-chat directory reads/Space URI repair.
+- OAuth initiation remains a server-signed, session-version-bound redirect; actual Google network calls remain outside DB transactions.
+- Added source coverage for the connection status/disconnect route. Other platform/Google integration routes still require the line-by-line access inventory; this does not imply all Google APIs are RLS-enforced.
+
+## 2026-12-26 — Lock Class Chat messages and attachment ownership checks
+
+- Class Chat message history now reads its cursor, messages and read receipt in one school-scoped transaction protected by the sender's signed `sessionVersion`.
+- Message creation and read-receipt upsert occur atomically under the same locked principal context after any R2 object verification has completed.
+- Attachment download and discard authorization checks read the exact Class Chat message/file reference through the row-locked school principal. R2 signing/deletion remain outside database transactions.
+- Added source regression coverage to the existing `test:classes` suite. This remains application-level row locking and synthetic source evidence, not Production RLS enforcement.
+
 
 ## 2026-12-26 — Tenant database posture audit tooling refreshed (source/CI only)
 
@@ -3325,3 +3466,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added the audit regression test to the tenant test suite and restored the `audit:tenant-db:readonly` npm script. No package dependency was added.
 - This audit has **not** been run against Production or Neon. Database capacity/quota and a designated restricted runtime credential must be confirmed before any future read-only inspection. No migration, RLS policy, role/grant, environment, Neon branch, Production data, or deployment change was made.
 - The merged transaction-local context remains only a foundation for selected paths. Public registration, full endpoint/action/raw-SQL/worker inventory, remaining composite ownership chains, Drive/storage ownership, restricted-role negative tests, Production RLS design, and runtime grant reduction remain outstanding.
+
+
+## 2026-12-26 — Tenant-scope password change and security OTP operations (source/CI only)
+
+- Migrated profile password verification and password-change OTP issuance to the session-generation row-locked school principal context.
+- Password change now updates the password and increments `sessionVersion`, claims the exact one-time OTP, invalidates outstanding reset tokens and sibling OTPs, and writes the audit event in the same transaction. This aligns password-change invalidation with the account-session generation used by Sign out all devices.
+- OTP email delivery and password-change notification remain outside database transactions. Failed-delivery cleanup is bounded to the exact OTP row ID created by the request; no global expired-OTP cleanup was introduced.
+- Added source regression assertions to the existing account-session security test file. No Production RLS, database role/grant, Neon resource, secret or deployment was changed. Exact-head validation remains pending.

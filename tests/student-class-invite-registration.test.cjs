@@ -13,16 +13,26 @@ test("public invitation preview validates hashed, active draft invitations and e
  assert.match(route,/Cache-Control.*private, no-store/);
  assert.doesNotMatch(route,/enrollment\.findMany|studentDirectory|fullName/);
 });
-test("registration binds the class code hash to email verification and rechecks tenant and enrollment conditions", () => {
- const route=read("src/app/api/auth/register/route.ts");
- assert.match(route,/classInviteCode: z\.string\(\)\.trim\(\)\.max\(32\)\.optional\(\)/);
- assert.match(route,/const classInviteHash = normalizedClassInviteCode \? hashClassJoinCode\(normalizedClassInviteCode\) : ""/);
- assert.match(route,/invitation\?\.tokenHash \|\| "", classInviteHash/);
- assert.match(route,/schoolId: user\.schoolId/); assert.match(route,/joinCodeExpiresAt: \{ gt: new Date\(\) \}/);
- assert.match(route,/gradeStatus: "DRAFT"/); assert.match(route,/enrollVerifiedStudent\(invitedSubject\.id, user\.schoolId, user, user\.id, classInviteHash\)/);
- assert.match(route,/classEnrollmentError\(error\)\.error/); assert.match(route,/classInviteMessage/);
- assert.match(route,/studentDirectory\.findUnique/); assert.match(route,/studentProfile\.email\.toLowerCase\(\) !== normalizedEmail/);
+test("registration binds the class code hash to email verification and row-locks follow-on enrollment", () => {
+ const route = read("src/app/api/auth/register/route.ts");
+ const context = read("src/lib/tenant-context.ts");
+ assert.ok(route.includes("classInviteCode: z.string().trim().max(32).optional()"));
+ assert.ok(route.includes('const classInviteHash = normalizedClassInviteCode ? hashClassJoinCode(normalizedClassInviteCode) : ""'));
+ assert.ok(route.includes('invitation?.tokenHash || "", classInviteHash'));
+ assert.ok(route.includes("findPublicClassInvitation(classInviteHash)"));
+ assert.ok(route.includes("withPublicAccountRegistrationContextInTransaction"));
+ assert.ok(route.includes("sessionVersion: user.sessionVersion"));
+ assert.ok(route.includes("enrollVerifiedStudentInTransaction("));
+ assert.ok(route.includes('invitedSubject.school.subscriptionStatus !== "ACTIVE"'));
+ assert.ok(!route.includes("enrollVerifiedStudent(invitedSubject.id"));
+ assert.ok(route.includes("classEnrollmentError(error).error"));
+ assert.ok(route.includes("classInviteMessage"));
+ assert.ok(route.includes("studentDirectory.findUnique"));
+ assert.ok(route.includes("studentProfile.email.toLowerCase() !== normalizedEmail"));
+ assert.ok(context.includes("joinCodeExpiresAt: { gt: new Date() }"));
+ assert.ok(context.includes('gradeStatus: "DRAFT"'));
 });
+
 test("student registration preserves invitation state and never treats the invitation as directory approval", () => {
  const page=read("src/app/register/page.tsx");
  assert.match(page,/params\.get\("classInvite"\)/); assert.match(page,/saga:pending-class-invite/);

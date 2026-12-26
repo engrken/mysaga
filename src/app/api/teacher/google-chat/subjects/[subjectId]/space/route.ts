@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
+import { withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { getLiveGoogleChatSpace, googleChatAccessToken, googleChatRequest } from "@/lib/google-chat";
 import { GOOGLE_CHAT_SCOPE, hasGoogleChatScopes, hasApprovedGoogleChatScopes } from "@/lib/google-chat-scopes";
 import { syncGoogleChatSubjectRoster } from "@/lib/google-chat-provisioning";
@@ -13,20 +14,25 @@ const schema = z.object({ displayName: z.string().trim().min(1).max(100).optiona
 export async function GET(_request: Request, context: Context) {
   const teacher = await requireRole("TEACHER");
   if (!teacher || teacher.isDemo) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const withTeacherContext = <T>(operation: (transaction: Prisma.TransactionClient) => Promise<T>) =>
+    withSchoolPrincipalContextTransaction(
+      { id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER", sessionVersion: teacher.sessionVersion },
+      operation
+    );
   const { subjectId } = await context.params;
-  const subject = await prisma.subject.findFirst({
+  const subject = await withTeacherContext(transaction => transaction.subject.findFirst({
     where: { id: subjectId, schoolId: teacher.schoolId, teacherId: teacher.id },
     select: { googleChatSpace: { select: { spaceName: true, displayName: true, spaceUri: true, externalUserAllowed: true, createdAt: true } } }
-  });
+  }));
   if (!subject) return NextResponse.json({ error: "Class not found." }, { status: 404 });
   const linkedSpace = subject.googleChatSpace;
   if (!linkedSpace) {
     return NextResponse.json({ space: null, checked: true }, { headers: { "Cache-Control": "private, no-store" } });
   }
 
-  const connection = await prisma.googleChatConnection.findUnique({
+  const connection = await withTeacherContext(transaction => transaction.googleChatConnection.findUnique({
     where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
-  });
+  }));
   // Keep the saved link visible while disconnected. It cannot be reconciled
   // against Google until the teacher reconnects the account.
   if (!connection) {
@@ -82,17 +88,22 @@ export async function GET(_request: Request, context: Context) {
 export async function POST(request: Request, context: Context) {
   const teacher = await requireRole("TEACHER");
   if (!teacher || teacher.isDemo) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const withTeacherContext = <T>(operation: (transaction: Prisma.TransactionClient) => Promise<T>) =>
+    withSchoolPrincipalContextTransaction(
+      { id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER", sessionVersion: teacher.sessionVersion },
+      operation
+    );
   const { subjectId } = await context.params;
   const parsed = schema.safeParse(await request.json().catch(() => ({})));
   if (!parsed.success) return NextResponse.json({ error: "Enter a valid Google Chat Space name." }, { status: 400 });
-  const subject = await prisma.subject.findFirst({
+  const subject = await withTeacherContext(transaction => transaction.subject.findFirst({
     where: { id: subjectId, schoolId: teacher.schoolId, teacherId: teacher.id },
     select: { id: true, title: true, code: true, googleChatSpace: { select: { spaceName: true } } }
-  });
+  }));
   if (!subject) return NextResponse.json({ error: "Class not found." }, { status: 404 });
-  const connection = await prisma.googleChatConnection.findUnique({
+  const connection = await withTeacherContext(transaction => transaction.googleChatConnection.findUnique({
     where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
-  });
+  }));
   if (!connection) return NextResponse.json({ error: "Connect your Google account first." }, { status: 409 });
   const requiredActionScopes = subject.googleChatSpace && parsed.data.spaceName
     ? [GOOGLE_CHAT_SCOPE.spacesReadonly, GOOGLE_CHAT_SCOPE.memberships]
@@ -139,7 +150,7 @@ export async function POST(request: Request, context: Context) {
           }, { status: 409 });
         }
 
-        await prisma.$transaction(async transaction => {
+        await withTeacherContext(async transaction => {
           const removed = await transaction.googleChatSpace.deleteMany({
             where: {
               schoolId: teacher.schoolId,
@@ -155,10 +166,12 @@ export async function POST(request: Request, context: Context) {
             });
           }
         });
-        const remainingLink = await prisma.googleChatSpace.findUnique({
-          where: { subjectId },
-          select: { spaceName: true }
-        });
+        const remainingLink = await withTeacherContext(transaction =>
+          transaction.googleChatSpace.findUnique({
+            where: { subjectId },
+            select: { spaceName: true }
+          })
+        );
         if (remainingLink) {
           return NextResponse.json(
             { error: "The class Space link changed while you were replacing it. Refresh the page and try again." },
@@ -210,7 +223,9 @@ export async function POST(request: Request, context: Context) {
       if ((existingMemberships.members || []).length > 1) {
         return NextResponse.json({ error: "Only link an empty Space (with you as its sole member). Create a new Space if this one already has other participants, so SAGA can enforce the class roster." }, { status: 409 });
       }
-      const alreadyLinked = await prisma.googleChatSpace.findUnique({ where: { spaceName: space.name }, select: { id: true } });
+      const alreadyLinked = await withTeacherContext(transaction =>
+        transaction.googleChatSpace.findUnique({ where: { spaceName: space.name }, select: { id: true } })
+      );
       if (alreadyLinked) return NextResponse.json({ error: "This Google Chat Space is already linked to another SAGA class." }, { status: 409 });
     }
     const externalUserAllowed = space.externalUserAllowed === true ||
@@ -219,13 +234,13 @@ export async function POST(request: Request, context: Context) {
       return NextResponse.json({ error: "Choose a Space that allows external users, so students using Gmail or another Workspace can be invited when school policies permit." }, { status: 400 });
     }
     actionStage = "save-saga-link";
-    const saved = await prisma.googleChatSpace.create({
+    const saved = await withTeacherContext(transaction => transaction.googleChatSpace.create({
       data: {
         schoolId: teacher.schoolId, subjectId, teacherId: teacher.id,
         spaceName: space.name, displayName: space.displayName || parsed.data.displayName || defaultName, spaceUri: space.spaceUri || null, externalUserAllowed
       },
       select: { spaceName: true, displayName: true, spaceUri: true, externalUserAllowed: true, createdAt: true }
-    });
+    }));
     let rosterSync = null;
     try {
       rosterSync = await syncGoogleChatSubjectRoster(subjectId, teacher.schoolId);

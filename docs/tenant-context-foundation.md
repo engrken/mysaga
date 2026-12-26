@@ -64,4 +64,32 @@ The generic pre-session `EmailVerificationChallenge` table remains a global iden
 
 The disposable PostgreSQL 16 integration suite adds a synthetic challenge table with forced RLS and the restricted fixture role. It verifies visibility and mutation with the exact ID/hash pair, denial when the ID is paired with another challenge's hash, denial without either setting, and cleanup of both transaction-local values on pooled connection reuse. The existing `live-quiz-postgres-integration.yml` already runs this tenant-context integration test on its local PostgreSQL service.
 
-**Remaining identity boundaries:** this does not complete the entire account-registration/tenant-creation transaction, Google-first invitation callback, Google identity-link bootstrap, public recovery mechanisms not yet moved to their own exact capability, or restricted Production-role grant design. These must remain separately reviewed before RLS is enabled. This tranche changes no schema, Production database policy, database grant or tenant data.
+**Remaining identity boundaries:** the final account-registration/tenant-creation transaction still needs a dedicated end-to-end pre-session context across the existing-school, invitation, and newly created-school branches. The normal Google-first class-invitation callback now has its own four-selector pre-session capability, while Google identity linking and pending Google Drive/Chat credential callbacks bind the initiating signed session generation and revalidate the exact User before credential persistence. Password recovery/reset uses its own school/email/User/token-scoped helpers. The remaining table-by-table RLS policy and restricted Production-role grant design are not complete. These must remain separately reviewed before RLS is enabled. This tranche changes no schema, Production database policy, database grant or tenant data.
+
+## 15. Public quick-check and student-directory request scopes (2026-12-26; source/CI only)
+
+The public student grade quick-check now uses three transaction-local selectors: selected school, normalized Student ID and normalized email. Removal/profile/account reads and published Enrollment/grade reads use a read-only transaction client. OTP consumption remains a separate writable transaction carrying the exact opaque challenge ID and HMAC binding hash. After consuming the OTP, the route re-resolves the profile/account and compares the HMAC identity binding before returning grades.
+
+The public student-directory request endpoint now uses the same class of exact three-selector capability. Pre-verification School/teacher-readiness, StudentDirectory/User conflict and pending-request checks use a read-only transaction. Conflict RLS is intended to reveal only rows in the selected school matching the exact Student ID OR exact email; pending-request RLS is intended to reveal only the selected school/Student ID. After the email OTP is consumed inside the request's write transaction, the same scope governs conflict rechecks and the StudentDirectoryRequest insert. The future insert `WITH CHECK` must require the exact school + Student ID + email tuple.
+
+The disposable PostgreSQL fixture exercises these selectors under a restricted test role with forced RLS, including the active-school/teacher-readiness precondition, wrong-school/wrong-email conflict denial, exact pending-request visibility, exact insert success, mismatched-email insert denial, and transaction-local setting cleanup. The application helpers are future policy inputs only; no Production RLS policy or grant has been installed.
+
+## 16. Public account registration and new-school creation (2026-12-26; source/fixture only)
+
+Public teacher/student registration now installs a transaction-local identity scope containing selected/prospective School ID, role, normalized email, role-specific Student ID or Faculty ID, and for a new-school teacher the normalized proposed school name and chosen final slug.
+
+- Existing-school and StudentDirectory/removal/faculty prechecks use a read-only scoped transaction.
+- Final OTP consumption and account creation reuse the same writable transaction and registration scope. The email challenge remains separately scoped by exact opaque challenge ID + HMAC binding hash.
+- Tenant invitations are claimed atomically inside this transaction under the exact invitation-token hash. The claim still requires the matching invitation ID, school, unaccepted state and unexpired timestamp; failure aborts account creation.
+- New-school creation retains the normalized-name advisory lock, adds a candidate-slug advisory lock, and creates only with the exact candidate School ID/name/slug present in the scope. A late slug collision fails closed rather than changing to an unbound slug.
+- Student roster linking adds a nested eighth selector for the exact newly created User ID. The child Enrollment update therefore has scope inputs for School, Student ID and target User ID.
+- Post-registration class invitation enrollment and follow-on student Enrollment reads use the normal session-generation row-locked school principal helper.
+
+The disposable PostgreSQL fixture models the intended forced-RLS read and write boundaries, including same-school teacher/faculty checks, new School and first Teacher inserts, exact student create and Enrollment link, exact invitation-token visibility/one-time claim, mismatched target User-ID rejection, and transaction-local setting cleanup. The fixture is synthetic only. No Production RLS policy or database grant is installed by this work.
+
+## 16. Remaining release gates
+
+- Review and validate the new public account-registration scope against the full route and all schema relations; the source path now carries exact school/role/email/student/faculty/name/slug selectors and a nested new-User-ID selector for existing Enrollment linking, but no Production RLS policies or grants have been enabled.
+- Finish table-by-table RLS policies and their grants under restricted Production runtime roles; do not rely on synthetic fixtures as proof of Production enforcement.
+- Finish the line-by-line review of API routes, inline Server Actions, jobs, raw SQL, nested writes and object-storage ownership.
+- Rehearse backup restoration in an isolated environment and prove that the intended application restore path works before any Production enforcement.

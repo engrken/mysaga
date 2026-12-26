@@ -52,6 +52,7 @@ export async function POST(
     id: actor.id,
     schoolId: actor.schoolId,
     role,
+    sessionVersion: actor.sessionVersion,
     isDemo: actor.isDemo
   } as const;
   const actorId = actor.id;
@@ -203,7 +204,7 @@ export async function GET(
   );
   if (!throttle.allowed) return error("Too many feedback review requests. Try again later.", 429);
 
-  const principal = { id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER" as const, isDemo: teacher.isDemo };
+  const principal = { id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER" as const, sessionVersion: teacher.sessionVersion, isDemo: teacher.isDemo };
 
   const { sessionId } = await context.params;
   if (!sessionId || sessionId.length > 128) return error("Choose a valid Live Quiz session.", 400);
