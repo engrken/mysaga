@@ -524,7 +524,12 @@ export async function removeGoogleChatEnrollment(enrollmentId: string, schoolId:
       const connection = await tx.googleChatConnection.findUnique({
         where: { schoolId_teacherId: { schoolId, teacherId } }
       });
-      return { kind: "ready" as const, sync, connection };
+      return {
+        kind: "ready" as const,
+        sync,
+        connection,
+        spaceName: sync.subject.googleChatSpace.spaceName
+      };
     }
   );
 
@@ -559,7 +564,7 @@ export async function removeGoogleChatEnrollment(enrollmentId: string, schoolId:
       try {
         const existing = await googleChatRequest<{ name?: string }>(
           token,
-          prepared.sync.subject.googleChatSpace.spaceName + "/members/" + encodeURIComponent(prepared.sync.studentEmail)
+          prepared.spaceName + "/members/" + encodeURIComponent(prepared.sync.studentEmail)
         );
         membershipName = existing.name ?? null;
       } catch (error) {
