@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/prisma";
+import { withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { googleDriveAccessToken, googleDriveRequest } from "@/lib/google-drive";
 
 type PermissionPurpose = "CLASS_MATERIAL" | "STUDENT_SUBMISSION";
@@ -98,6 +98,69 @@ async function ensureDirectReaderPermission(
   return { permissionId: created.id, managedBySaga: true };
 }
 
+function permissionOwnerPrincipal(input: GrantRecordInput) {
+  return {
+    id: input.ownerUserId,
+    schoolId: input.schoolId,
+    role: input.purpose === "CLASS_MATERIAL" ? "TEACHER" as const : "STUDENT" as const
+  };
+}
+
+async function verifyPermissionOwnerScope(
+  tx: import("@/generated/prisma/client").Prisma.TransactionClient,
+  input: GrantRecordInput
+) {
+  if (input.purpose === "CLASS_MATERIAL") {
+    const [subject, connection] = await Promise.all([
+      tx.subject.findFirst({
+        where: { id: input.subjectId, schoolId: input.schoolId, teacherId: input.ownerUserId },
+        select: { id: true }
+      }),
+      tx.googleDriveConnection.findUnique({
+        where: { schoolId_teacherId: { schoolId: input.schoolId, teacherId: input.ownerUserId } },
+        select: { googleSubject: true }
+      })
+    ]);
+    if (!subject || !connection || connection.googleSubject !== input.ownerGoogleSubject) {
+      throw new Error("The class owner Google Drive connection changed. Reconnect Drive and retry.");
+    }
+    return;
+  }
+
+  const connection = await tx.googleDriveStudentConnection.findUnique({
+    where: { schoolId_studentId: { schoolId: input.schoolId, studentId: input.ownerUserId } },
+    select: { googleSubject: true }
+  });
+  if (!connection || connection.googleSubject !== input.ownerGoogleSubject) {
+    throw new Error("The student Google Drive connection changed. Reconnect Drive and retry.");
+  }
+  if (input.submissionId) {
+    const submission = await tx.activitySubmission.findFirst({
+      where: {
+        id: input.submissionId,
+        ...(input.activityId ? { activityId: input.activityId } : {}),
+        activity: { subjectId: input.subjectId, subject: { schoolId: input.schoolId } },
+        enrollment: { subjectId: input.subjectId, studentUserId: input.ownerUserId }
+      },
+      select: { id: true }
+    });
+    if (!submission) throw new Error("The student submission no longer belongs to this class account.");
+  } else {
+    const enrollment = await tx.enrollment.findFirst({
+      where: { subjectId: input.subjectId, studentUserId: input.ownerUserId, subject: { schoolId: input.schoolId } },
+      select: { id: true }
+    });
+    if (!enrollment) throw new Error("The student is no longer enrolled in this class.");
+  }
+}
+
+async function withPermissionOwnerTransaction<TResult>(
+  input: GrantRecordInput,
+  operation: (tx: import("@/generated/prisma/client").Prisma.TransactionClient) => Promise<TResult>
+) {
+  return withSchoolPrincipalContextTransaction(permissionOwnerPrincipal(input), operation);
+}
+
 async function recordDrivePermission(input: GrantRecordInput, accessToken: string) {
   const entitlementKey = buildEntitlementKey(input);
   const unique = {
@@ -108,16 +171,19 @@ async function recordDrivePermission(input: GrantRecordInput, accessToken: strin
       entitlementKey
     }
   };
-  const previouslyManagedPermissions = await prisma.googleDriveFilePermission.findMany({
-    where: {
-      schoolId: input.schoolId,
-      fileId: input.fileId,
-      googleSubject: input.recipientGoogleSubject,
-      managedBySaga: true,
-      ownerGoogleSubject: input.ownerGoogleSubject,
-      permissionId: { not: null }
-    },
-    select: { permissionId: true }
+  const previouslyManagedPermissions = await withPermissionOwnerTransaction(input, async tx => {
+    await verifyPermissionOwnerScope(tx, input);
+    return tx.googleDriveFilePermission.findMany({
+      where: {
+        schoolId: input.schoolId,
+        fileId: input.fileId,
+        googleSubject: input.recipientGoogleSubject,
+        managedBySaga: true,
+        ownerGoogleSubject: input.ownerGoogleSubject,
+        permissionId: { not: null }
+      },
+      select: { permissionId: true }
+    });
   });
 
   try {
@@ -131,77 +197,91 @@ async function recordDrivePermission(input: GrantRecordInput, accessToken: strin
     // matches a permission previously created by SAGA for this file and recipient.
     const managedBySaga = permission.managedBySaga ||
       previouslyManagedPermissions.some(record => record.permissionId === permission.permissionId);
-    return await prisma.googleDriveFilePermission.upsert({
-      where: unique,
-      create: {
-        schoolId: input.schoolId,
-        fileId: input.fileId,
-        permissionId: permission.permissionId,
-        googleSubject: input.recipientGoogleSubject,
-        googleEmail: normalizedEmail(input.recipientGoogleEmail),
-        entitlementKey,
-        ownerUserId: input.ownerUserId,
-        ownerGoogleSubject: input.ownerGoogleSubject,
-        recipientUserId: input.recipientUserId,
-        subjectId: input.subjectId,
-        activityId: input.activityId ?? null,
-        lmsActivityId: input.lmsActivityId ?? null,
-        submissionId: input.submissionId ?? null,
-        purpose: input.purpose,
-        status: "ACTIVE",
-        managedBySaga,
-        grantedAt: new Date(),
-        revokedAt: null,
-        lastVerifiedAt: new Date(),
-        lastError: null
-      },
-      update: {
-        permissionId: permission.permissionId,
-        googleEmail: normalizedEmail(input.recipientGoogleEmail),
-        ownerUserId: input.ownerUserId,
-        ownerGoogleSubject: input.ownerGoogleSubject,
-        recipientUserId: input.recipientUserId,
-        subjectId: input.subjectId,
-        activityId: input.activityId ?? null,
-        lmsActivityId: input.lmsActivityId ?? null,
-        submissionId: input.submissionId ?? null,
-        purpose: input.purpose,
-        status: "ACTIVE",
-        managedBySaga,
-        grantedAt: new Date(),
-        revokedAt: null,
-        lastVerifiedAt: new Date(),
-        lastError: null
-      }
+
+    // Revalidate the exact owner and class/submission before persisting provider results.
+    return await withPermissionOwnerTransaction(input, async tx => {
+      await verifyPermissionOwnerScope(tx, input);
+      return tx.googleDriveFilePermission.upsert({
+        where: unique,
+        create: {
+          schoolId: input.schoolId,
+          fileId: input.fileId,
+          permissionId: permission.permissionId,
+          googleSubject: input.recipientGoogleSubject,
+          googleEmail: normalizedEmail(input.recipientGoogleEmail),
+          entitlementKey,
+          ownerUserId: input.ownerUserId,
+          ownerGoogleSubject: input.ownerGoogleSubject,
+          recipientUserId: input.recipientUserId,
+          subjectId: input.subjectId,
+          activityId: input.activityId ?? null,
+          lmsActivityId: input.lmsActivityId ?? null,
+          submissionId: input.submissionId ?? null,
+          purpose: input.purpose,
+          status: "ACTIVE",
+          managedBySaga,
+          grantedAt: new Date(),
+          revokedAt: null,
+          lastVerifiedAt: new Date(),
+          lastError: null
+        },
+        update: {
+          permissionId: permission.permissionId,
+          googleEmail: normalizedEmail(input.recipientGoogleEmail),
+          ownerUserId: input.ownerUserId,
+          ownerGoogleSubject: input.ownerGoogleSubject,
+          recipientUserId: input.recipientUserId,
+          subjectId: input.subjectId,
+          activityId: input.activityId ?? null,
+          lmsActivityId: input.lmsActivityId ?? null,
+          submissionId: input.submissionId ?? null,
+          purpose: input.purpose,
+          status: "ACTIVE",
+          managedBySaga,
+          grantedAt: new Date(),
+          revokedAt: null,
+          lastVerifiedAt: new Date(),
+          lastError: null
+        }
+      });
     });
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : "Google Drive permission could not be provisioned.";
-    await prisma.googleDriveFilePermission.upsert({
-      where: unique,
-      create: {
-        schoolId: input.schoolId,
-        fileId: input.fileId,
-        googleSubject: input.recipientGoogleSubject,
-        googleEmail: normalizedEmail(input.recipientGoogleEmail),
-        entitlementKey,
-        ownerUserId: input.ownerUserId,
-        ownerGoogleSubject: input.ownerGoogleSubject,
-        recipientUserId: input.recipientUserId,
-        subjectId: input.subjectId,
-        activityId: input.activityId ?? null,
-        lmsActivityId: input.lmsActivityId ?? null,
-        submissionId: input.submissionId ?? null,
-        purpose: input.purpose,
-        status: "FAILED",
-        managedBySaga: false,
-        lastError: message.slice(0, 1000)
-      },
-      update: {
-        status: "FAILED",
-        lastError: message.slice(0, 1000),
-        lastVerifiedAt: new Date()
-      }
-    });
+    // A failed permission row is useful only while the original owner remains valid.
+    // Do not bypass the principal check just to write failure telemetry for a stale owner.
+    try {
+      await withPermissionOwnerTransaction(input, async tx => {
+        await verifyPermissionOwnerScope(tx, input);
+        return tx.googleDriveFilePermission.upsert({
+          where: unique,
+          create: {
+            schoolId: input.schoolId,
+            fileId: input.fileId,
+            googleSubject: input.recipientGoogleSubject,
+            googleEmail: normalizedEmail(input.recipientGoogleEmail),
+            entitlementKey,
+            ownerUserId: input.ownerUserId,
+            ownerGoogleSubject: input.ownerGoogleSubject,
+            recipientUserId: input.recipientUserId,
+            subjectId: input.subjectId,
+            activityId: input.activityId ?? null,
+            lmsActivityId: input.lmsActivityId ?? null,
+            submissionId: input.submissionId ?? null,
+            purpose: input.purpose,
+            status: "FAILED",
+            managedBySaga: false,
+            lastError: message.slice(0, 1000)
+          },
+          update: {
+            status: "FAILED",
+            lastError: message.slice(0, 1000),
+            lastVerifiedAt: new Date()
+          }
+        });
+      });
+    } catch {
+      // Preserve the original provider/database failure if the owner principal expired.
+    }
     throw cause;
   }
 }
