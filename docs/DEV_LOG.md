@@ -3325,3 +3325,25 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added the audit regression test to the tenant test suite and restored the `audit:tenant-db:readonly` npm script. No package dependency was added.
 - This audit has **not** been run against Production or Neon. Database capacity/quota and a designated restricted runtime credential must be confirmed before any future read-only inspection. No migration, RLS policy, role/grant, environment, Neon branch, Production data, or deployment change was made.
 - The merged transaction-local context remains only a foundation for selected paths. Public registration, full endpoint/action/raw-SQL/worker inventory, remaining composite ownership chains, Drive/storage ownership, restricted-role negative tests, Production RLS design, and runtime grant reduction remain outstanding.
+
+
+## 2026-12-26 — Scope ISO grading-sheet export to teacher tenant context
+
+**Branch:** `security/saga-iso-export-tenant-context-20261226`  
+**Status:** source migration and regression contracts committed; execution/build validation pending.
+
+- Migrated `src/app/api/teacher/subjects/[subjectId]/iso-export/route.ts` database reads to `withSchoolPrincipalContextTransaction`.
+- The Subject lookup requires `subjectId + teacherId + schoolId` and loads categories, grade bands, assessments, enrollments and nested scores through the transaction client.
+- Student Directory names used for roster display-name ordering are loaded in the same transaction and constrained to the Subject's school.
+- Workbook rows, grade calculations, document header, HMAC payload and internal Python XLSX function call occur after the read transaction closes; no database connection is held across workbook generation or HTTP.
+- Student numbers remain an internal lookup/sort key and are not included in the exported student rows. Existing grade calculation, INC/DROPPED numeric masking, configured header, and signed internal export protocol remain.
+- Added explicit read-only-demo denial and stale-principal 401 handling.
+- Added `tests/iso-export-tenant-context.test.mjs` with three source contracts for tenant ownership, transaction closure before the Python request, and Student Directory privacy.
+- No schema/migration change and no change to the Python export service or secrets.
+
+### Validation and operating boundaries
+
+- New branch based on current `main` commit `1de27d7a9b5b79ced4dc7fd0e05da10af85c6b72`.
+- Local checkout unavailable because this runtime cannot resolve `github.com`; no test, TypeScript, lint or build result is claimed.
+- No GitHub Actions dispatch/rerun; no PR opened.
+- No Neon/Production database operation, migration, RLS policy, DB role/grant, environment/secret, provider permission, Vercel change, merge or deployment.
