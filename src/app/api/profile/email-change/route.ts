@@ -75,7 +75,7 @@ export async function POST(request: Request) {
   try {
     let changed: boolean;
     try {
-    const changed = await withSchoolPrincipalContextTransaction({
+    changed = await withSchoolPrincipalContextTransaction({
       id: user.id,
       schoolId: user.schoolId,
       role: user.role,
