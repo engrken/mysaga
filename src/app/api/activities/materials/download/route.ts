@@ -73,7 +73,7 @@ export async function GET(request: Request) {
           }
         }
       });
-      if (!attachment?.fileKey || attachment.fileKey.includes("..") || attachment.fileKey.includes("\\\\")) {
+      if (!attachment?.fileKey || attachment.fileKey.includes("..") || attachment.fileKey.includes("\\")) {
         return { kind: "not-found" as const };
       }
 
@@ -95,8 +95,12 @@ export async function GET(request: Request) {
         if (!enrollment) return { kind: "not-found" as const };
       }
       return { kind: "file" as const, attachment };
+    }).catch(cause => {
+      if (cause instanceof SchoolPrincipalContextError) return { kind: "unauthorized" as const };
+      throw cause;
     })
   );
+  if (loaded.kind === "unauthorized") return json("Sign in to access this class material.", 401);
   if (loaded.kind === "not-found") return json("File not found.", 404);
   const attachment = loaded.attachment;
 
