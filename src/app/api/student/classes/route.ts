@@ -12,8 +12,8 @@ import {
 
 const joinSchema = z.object({ code: z.string().trim().min(12).max(32) });
 
-function principalForStudent(student: { id: string; schoolId: string; sessionVersion?: number; isDemo?: boolean }) {
-  return { id: student.id, schoolId: student.schoolId, role: "STUDENT" as const, sessionVersion: student.sessionVersion, isDemo: Boolean(student.isDemo) };
+function principalForStudent(student: { id: string; schoolId: string; isDemo?: boolean }) {
+  return { id: student.id, schoolId: student.schoolId, role: "STUDENT" as const, isDemo: Boolean(student.isDemo) };
 }
 
 function failure(error: unknown) {

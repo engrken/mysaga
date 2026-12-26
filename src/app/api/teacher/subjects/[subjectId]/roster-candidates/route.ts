@@ -11,8 +11,8 @@ import {
 type Context = { params: Promise<{ subjectId: string }> };
 const studentSchema = z.object({ studentUserId: z.string().min(1).max(128) });
 
-function principalForTeacher(teacher: { id: string; schoolId: string; sessionVersion?: number; isDemo?: boolean }) {
-  return { id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER" as const, sessionVersion: teacher.sessionVersion, isDemo: Boolean(teacher.isDemo) };
+function principalForTeacher(teacher: { id: string; schoolId: string; isDemo?: boolean }) {
+  return { id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER" as const, isDemo: Boolean(teacher.isDemo) };
 }
 
 function failure(error: unknown) {
