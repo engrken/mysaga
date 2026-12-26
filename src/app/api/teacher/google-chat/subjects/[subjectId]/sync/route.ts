@@ -22,14 +22,19 @@ export async function POST(_request: Request, context: Context) {
     const connection = await tx.googleChatConnection.findUnique({
       where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
     });
-    return { kind: "ready" as const, subject, connection };
+    return {
+      kind: "ready" as const,
+      subjectId: subject.id,
+      spaceName: subject.googleChatSpace.spaceName,
+      connection
+    };
   }).catch(cause => {
     if (cause instanceof SchoolPrincipalContextError) return { kind: "unauthorized" as const };
     throw cause;
   });
   if (preflight.kind === "unauthorized") return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (preflight.kind === "not-found") return NextResponse.json({ error: "Class or linked Google Chat Space not found." }, { status: 404 });
-  const { subject, connection } = preflight;
+  const { subjectId: verifiedSubjectId, spaceName, connection } = preflight;
   if (!connection) return NextResponse.json({ error: "Reconnect your Google account before syncing Chat members." }, { status: 409 });
   if (!hasApprovedGoogleChatScopes(connection.scopes) || !hasGoogleChatScopes(connection.scopes, [GOOGLE_CHAT_SCOPE.spacesReadonly, GOOGLE_CHAT_SCOPE.memberships])) {
     return NextResponse.json({ error: "Reconnect Google Chat and approve the Space-viewing and membership permissions before syncing class members.", reconnectRequired: true }, { status: 409 });
@@ -40,9 +45,9 @@ export async function POST(_request: Request, context: Context) {
     const live = await getLiveGoogleChatSpace({
       accessToken,
       schoolId: teacher.schoolId,
-      subjectId,
+      subjectId: verifiedSubjectId,
       teacherId: teacher.id,
-      spaceName: subject.googleChatSpace.spaceName
+      spaceName
     });
     if (live.deleted) {
       return NextResponse.json({
