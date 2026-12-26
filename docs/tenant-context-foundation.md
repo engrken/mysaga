@@ -16,6 +16,7 @@ This PR is **not foundation-only**. The partial migration includes:
 - Student assignment submission and legacy activity/quiz start-and-submit flows, retaining in-transaction enrollment and activity rechecks and keeping object-storage work outside the database transaction.
 - LMS quiz access, attempts and responses, with same-school checks through the quiz/activity/module/Subject/student/enrollment chain.
 - Class-chat membership/access lookups using the transaction client.
+- Google Drive teacher/student OAuth callback revalidation, connection persistence and token refresh now use verified role-specific principal transactions; student Drive connection/unlink and Google identity status endpoints also use the student principal. Google token exchange and userinfo calls remain outside database transactions. Drive permission grant/revocation lifecycle remains a separate high-risk audit area.
 - Live Quiz student join/leave/answers/heartbeat and teacher control/session creation or recovery, preserving existing session locks, ownership checks, idempotency and state transitions.
 - Live Quiz event replay/SSE, leaderboard and feedback read/write endpoints, with short school-principal transactions for each request and each later SSE database poll.
 - Live Quiz participants carry their school identity and are constrained to the same-school session and User by composite foreign keys; each answer is constrained to a participant in that exact session.
