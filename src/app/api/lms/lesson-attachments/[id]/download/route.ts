@@ -87,7 +87,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
           }
         }
       });
-      if (!attachment?.fileKey || attachment.fileKey.includes("..") || attachment.fileKey.includes("\\\\")) {
+      if (!attachment?.fileKey || attachment.fileKey.includes("..") || attachment.fileKey.includes("\\")) {
         return { kind: "not-found" as const };
       }
       if (user.role === "TEACHER" && attachment.lesson.activity.module.subject.teacherId !== user.id) {
