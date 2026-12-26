@@ -35,33 +35,33 @@ export async function GET(request: Request) {
     role: user.role,
     isDemo: user.isDemo
   }, async tx => {
-    const attempt = await tx.lmsQuizAttempt.findFirst({
-      where: {
-        id: attemptId,
-        ...(user.role === "STUDENT" ? { studentId: user.id } : {}),
-        quiz: {
-          activity: {
-            module: {
-              subject: {
-                schoolId: user.schoolId,
-                ...(user.role === "TEACHER" ? { teacherId: user.id } : {})
+      const attempt = await tx.lmsQuizAttempt.findFirst({
+        where: {
+          id: attemptId,
+          ...(user.role === "STUDENT" ? { studentId: user.id } : {}),
+          quiz: {
+            activity: {
+              module: {
+                subject: {
+                  schoolId: user.schoolId,
+                  ...(user.role === "TEACHER" ? { teacherId: user.id } : {})
+                }
               }
             }
           }
+        },
+        select: {
+          id: true,
+          quizId: true,
+          studentId: true,
+          responses: {
+            where: { questionId },
+            select: { studentAnswerJson: true }
+          }
         }
-      },
-      select: {
-        id: true,
-        quizId: true,
-        studentId: true,
-        responses: {
-          where: { questionId },
-          select: { studentAnswerJson: true }
-        }
-      }
-    
-    });
-    return attempt;
+
+      });
+      return attempt;
   }).then(attempt => ({ kind: "data" as const, attempt })).catch(cause => {
     if (cause instanceof SchoolPrincipalContextError) {
       return { kind: "response" as const, response: reply("Sign in to access this quiz response file.", 401) };
