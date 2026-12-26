@@ -136,3 +136,53 @@ test("student class workspace exposes only enrolled class announcements and nati
   assert.match(feed, /subject: \{ enrollments: \{ some:/);
 });
 
+
+
+test("teacher class announcement list and create use one verified school-principal transaction", () => {
+  const route = read("src/app/api/teacher/subjects/[subjectId]/announcements/route.ts");
+  assert.match(route, /withSchoolPrincipalContextTransaction\(principal, async tx/);
+  assert.match(route, /tx\.subject\.findFirst/);
+  assert.match(route, /tx\.announcement\.findMany/);
+  assert.match(route, /tx\.announcement\.create/);
+  assert.match(route, /schoolId: teacher\.schoolId, teacherId: teacher\.id/);
+  assert.match(route, /schoolId: teacher\.schoolId, subjectId, authorId: teacher\.id/);
+  assert.doesNotMatch(route, /\bprisma\./);
+});
+
+test("teacher class announcement update and delete keep resource authorization inside the tenant transaction", () => {
+  const route = read("src/app/api/teacher/announcements/[announcementId]/route.ts");
+  assert.equal((route.match(/withSchoolPrincipalContextTransaction\(principal/g) || []).length, 2);
+  assert.match(route, /tx\.announcement\.findFirst/);
+  assert.match(route, /tx\.announcement\.updateMany/);
+  assert.match(route, /tx\.announcement\.deleteMany/);
+  assert.match(route, /schoolId: teacher\.schoolId/);
+  assert.match(route, /authorId: teacher\.id/);
+  assert.match(route, /subject: \{ schoolId: teacher\.schoolId, teacherId: teacher\.id \}/);
+  assert.doesNotMatch(route, /\bprisma\./);
+});
+
+test("school-wide announcement reads and creation use the verified same-school transaction", () => {
+  const route = read("src/app/api/school-announcements/route.ts");
+  assert.match(route, /withSchoolPrincipalContextTransaction\(principal, async tx/);
+  assert.match(route, /tx\.schoolAnnouncement\.findMany/);
+  assert.match(route, /tx\.user\.findFirst/);
+  assert.match(route, /schoolId: user\.schoolId/);
+  assert.match(route, /account\.isSchoolAdmin \|\| user\.isTenantManager/);
+  assert.match(route, /tx\.schoolAnnouncement\.create/);
+  assert.match(route, /tx\.auditEvent\.create/);
+  assert.doesNotMatch(route, /\bprisma\./);
+});
+
+test("school-wide announcement management keeps author/admin checks, updates and audit writes in one transaction", () => {
+  const route = read("src/app/api/teacher/school-announcements/[announcementId]/route.ts");
+  assert.equal((route.match(/withSchoolPrincipalContextTransaction\(principal/g) || []).length, 2);
+  assert.match(route, /tx\.user\.findFirst/);
+  assert.match(route, /select: \{ isSchoolAdmin: true \}/);
+  assert.match(route, /canManage\(manager, existing\.authorId\)/);
+  assert.match(route, /manager\.isSchoolAdmin \|\| manager\.isTenantManager/);
+  assert.match(route, /tx\.schoolAnnouncement\.updateMany/);
+  assert.match(route, /tx\.schoolAnnouncement\.deleteMany/);
+  assert.equal((route.match(/tx\.auditEvent\.create/g) || []).length, 2);
+  assert.doesNotMatch(route, /\bprisma\./);
+});
+
