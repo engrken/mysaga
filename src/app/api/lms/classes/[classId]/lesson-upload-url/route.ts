@@ -40,23 +40,21 @@ export async function POST(request: Request, context: { params: Promise<{ classI
       if (!parsed.success) {
         return { kind: "response" as const, response: error("Cloudflare R2 is limited to files up to 3 MB. Connect Google Drive to upload larger files.") };
       }
-      let subject;
-      try {
-        subject = await withSchoolPrincipalContextTransaction({
-          id: teacher.id,
-          schoolId: teacher.schoolId,
-          role: "TEACHER"
-        }, tx => tx.subject.findFirst({
-          where: { id: classId, teacherId: teacher.id, schoolId: teacher.schoolId },
-          select: { id: true, gradeStatus: true }
-        }));
-      } catch (cause) {
-        if (cause instanceof SchoolPrincipalContextError) {
-          return { kind: "response" as const, response: error("Unauthorized.", 401) };
-        }
+      const subjectResult = await withSchoolPrincipalContextTransaction({
+        id: teacher.id,
+        schoolId: teacher.schoolId,
+        role: "TEACHER"
+      }, tx => tx.subject.findFirst({
+        where: { id: classId, teacherId: teacher.id, schoolId: teacher.schoolId },
+        select: { id: true, gradeStatus: true }
+      })).then(subject => ({ kind: "data" as const, subject })).catch(cause => {
+        if (cause instanceof SchoolPrincipalContextError) return { kind: "unauthorized" as const };
         throw cause;
+      });
+      if (subjectResult.kind === "unauthorized") {
+        return { kind: "response" as const, response: error("Unauthorized.", 401) };
       }
-      if (!subject) return { kind: "response" as const, response: error("Class not found.", 404) };
+      const subject = subjectResult.subject;      if (!subject) return { kind: "response" as const, response: error("Class not found.", 404) };
       if (subject.gradeStatus !== "DRAFT") {
         return { kind: "response" as const, response: error("Recall the class record to Draft before uploading lesson files.", 409) };
       }
