@@ -218,3 +218,18 @@ The transaction-context foundation is now used by the following protected applic
 - `feedback` POST validates the completed session, participant/enrollment membership and feedback upsert through one verified school-principal transaction. Feedback review GET checks the host session and loads anonymized feedback inside one such transaction.
 - SSE keeps its existing short stream lifetime and PostgreSQL fallback poll. Its initial session authorization runs in a school context; each later session/count poll independently opens a short principal-validated school transaction, so no interactive transaction remains open during streaming or provider subscription.
 - Source regression asserts all three routes use the verified context client and do not reference root Prisma. Production RLS, restricted DB roles, and the remaining quiz-to-subject parent-key chain are still open.
+
+
+## 2026-12-26 — Grade-verification email notification access-path migration
+
+The following paths now use the verified school-principal transaction boundary on `security/saga-grade-email-tenant-context-20261226`:
+
+| Path | Transaction / external-effect boundary |
+|---|---|
+| `src/lib/grade-verification-email.ts` | Subject verification, Enrollment/outbox backfill, delivery/recipient resolution, claims, outcome persistence, pending count and audit writes use the teacher principal transaction. |
+| `src/app/api/teacher/subjects/[subjectId]/email-verified/route.ts` | GET/POST now delegate authorization-sensitive reads/selection validation to the helper; no root-Prisma Subject or Enrollment preflight remains. |
+| `src/app/api/teacher/subjects/[subjectId]/route.ts` | Automatic post-verification call passes the authenticated session's demo flag to the helper. |
+
+SMTP remains outside DB transactions. The helper claims a five-record batch, closes the transaction, sends mail, then records outcomes in a later tenant transaction. The ten-minute stale SENDING retry and status deduplication contract remain. Email content still contains only the verification notice and canonical portal link, not grades. The helper refuses demo principals.
+
+Existing and new static assertions have been updated; execution is pending. No Production mail credentials or database settings were changed.
