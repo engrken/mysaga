@@ -79,6 +79,7 @@ export type PublicClassInvitationStudent = {
   id: string;
   schoolId: string;
   role: Role;
+  sessionVersion: number;
   fullName: string;
   studentNumber: string | null;
   email: string;
@@ -96,11 +97,9 @@ export type PublicGoogleClassInvitationScope = {
 };
 
 /**
- * Pre-session Google class-invitation capability. The signed OAuth state
- * supplies the opaque invite hash and student number; Google's verified ID
- * token supplies the email. All four selectors are bound in one transaction
- * before the callback can inspect the school, Subject, StudentDirectory or
- * candidate User.
+ * Pre-session Google class-invitation scope. The signed OAuth state supplies
+ * invitation hash/student number; the verified Google ID token supplies email.
+ * All exact selectors are installed before protected directory or account reads.
  */
 export function withPublicGoogleClassInvitationContextTransaction<TResult>(
   scope: PublicGoogleClassInvitationScope,
@@ -111,7 +110,7 @@ export function withPublicGoogleClassInvitationContextTransaction<TResult>(
   const email = typeof scope?.email === "string" ? scope.email.trim().toLowerCase() : "";
   const studentNumber = typeof scope?.studentNumber === "string" ? scope.studentNumber.trim().toUpperCase() : "";
   if (!/^[a-f0-9]{64}$/.test(invitationHash) || !schoolId || schoolId.length > 255 ||
-      !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
       !studentNumber || studentNumber.length > 40) {
     throw new Error("A verified Google class-invitation identity scope is required.");
   }
@@ -120,19 +119,19 @@ export function withPublicGoogleClassInvitationContextTransaction<TResult>(
     callback: (transaction: Prisma.TransactionClient) => Promise<T>
   ) => prisma.$transaction(callback, TENANT_TRANSACTION_OPTIONS);
 
-  return withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+  return withTransactionLocalTenantContext(
     runTransaction,
     invitationHash,
     TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationHash,
-    async invitationTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+    async invitationTx => withTransactionLocalTenantContext(
       async callback => callback(invitationTx),
       schoolId,
       TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationSchoolId,
-      async schoolTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+      async schoolTx => withTransactionLocalTenantContext(
         async callback => callback(schoolTx),
         email,
         TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationEmail,
-        async emailTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+        async emailTx => withTransactionLocalTenantContext(
           async callback => callback(emailTx),
           studentNumber,
           TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationStudentNumber,
@@ -143,7 +142,7 @@ export function withPublicGoogleClassInvitationContextTransaction<TResult>(
   );
 }
 
-/** Adds the exact server-generated or already-resolved User ID to an active Google invitation transaction. */
+/** Add the exact server-resolved or generated User ID inside an active invitation transaction. */
 export function withPublicClassInvitationUserContextInTransaction<TResult>(
   transaction: Prisma.TransactionClient,
   userId: string,
@@ -227,7 +226,7 @@ export async function findPublicClassInvitationStudent(
         async emailTx => emailTx.user.findUnique({
           where: { schoolId_email: { schoolId: normalizedSchoolId, email: normalizedEmail } },
           select: {
-            id: true, schoolId: true, role: true, fullName: true,
+            id: true, schoolId: true, role: true, sessionVersion: true, fullName: true,
             studentNumber: true, email: true, passwordHash: true,
             disabledAt: true, emailVerifiedAt: true, emailIdentityChangedAt: true
           }
@@ -602,6 +601,296 @@ export function withPublicLoginSchoolContextTransaction<TResult>(
   );
 }
 
+export type PublicQuickCheckStudentScope = {
+  schoolId: string;
+  studentNumber: string;
+  email: string;
+};
+
+/**
+ * Read-only pre-session capability for public student grade quick-check.
+ * All profile and grade queries must use this transaction client. The scope
+ * binds the exact selected school, normalized Student ID and email.
+ */
+export function withPublicQuickCheckStudentContextTransaction<TResult>(
+  scope: PublicQuickCheckStudentScope,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  const schoolId = typeof scope?.schoolId === "string" ? scope.schoolId.trim() : "";
+  const studentNumber = typeof scope?.studentNumber === "string" ? scope.studentNumber.trim().toUpperCase() : "";
+  const email = typeof scope?.email === "string" ? scope.email.trim().toLowerCase() : "";
+  if (!schoolId || schoolId.length > 255 ||
+      !studentNumber || studentNumber.length > 40 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) {
+    throw new Error("A verified public quick-check student scope is required.");
+  }
+
+  const runReadOnlyTransaction = <T>(
+    callback: (transaction: Prisma.TransactionClient) => Promise<T>
+  ) => prisma.$transaction(async transaction => {
+    // This must precede every other statement in the interactive transaction.
+    await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+    return callback(transaction);
+  }, TENANT_TRANSACTION_OPTIONS);
+
+  return withTransactionLocalTenantContext(
+    runReadOnlyTransaction,
+    schoolId,
+    TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckSchoolId,
+    async schoolTx => withTransactionLocalTenantContext(
+      async callback => callback(schoolTx),
+      studentNumber,
+      TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckStudentNumber,
+      async studentTx => withTransactionLocalTenantContext(
+        async callback => callback(studentTx),
+        email,
+        TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckEmail,
+        operation
+      )
+    )
+  );
+}
+
+export type PublicStudentDirectoryRequestScope = {
+  schoolId: string;
+  studentNumber: string;
+  email: string;
+};
+
+function normalizePublicStudentDirectoryRequestScope(scope: PublicStudentDirectoryRequestScope) {
+  const schoolId = typeof scope?.schoolId === "string" ? scope.schoolId.trim() : "";
+  const studentNumber = typeof scope?.studentNumber === "string" ? scope.studentNumber.trim().toUpperCase() : "";
+  const email = typeof scope?.email === "string" ? scope.email.trim().toLowerCase() : "";
+  if (!schoolId || schoolId.length > 255 ||
+      !studentNumber || studentNumber.length > 40 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) {
+    throw new Error("A verified public student-directory request scope is required.");
+  }
+  return { schoolId, studentNumber, email };
+}
+
+/**
+ * Read-only pre-session capability for checking whether a school, Student ID
+ * and email can submit a directory request. Future RLS policies should expose
+ * the selected School and a limited teacher-existence check, existing
+ * User/StudentDirectory conflicts matching this Student ID OR this email in
+ * that school, and pending requests for this Student ID only.
+ */
+export function withPublicStudentDirectoryRequestReadContextTransaction<TResult>(
+  scope: PublicStudentDirectoryRequestScope,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  const normalized = normalizePublicStudentDirectoryRequestScope(scope);
+  const runReadOnlyTransaction = <T>(
+    callback: (transaction: Prisma.TransactionClient) => Promise<T>
+  ) => prisma.$transaction(async transaction => {
+    await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+    return callback(transaction);
+  }, TENANT_TRANSACTION_OPTIONS);
+
+  return withTransactionLocalTenantContext(
+    runReadOnlyTransaction,
+    normalized.schoolId,
+    TENANT_CONTEXT_SETTING_NAMES.publicStudentDirectoryRequestSchoolId,
+    async schoolTx => withTransactionLocalTenantContext(
+      async callback => callback(schoolTx),
+      normalized.studentNumber,
+      TENANT_CONTEXT_SETTING_NAMES.publicStudentDirectoryRequestStudentNumber,
+      async studentTx => withTransactionLocalTenantContext(
+        async callback => callback(studentTx),
+        normalized.email,
+        TENANT_CONTEXT_SETTING_NAMES.publicStudentDirectoryRequestEmail,
+        operation
+      )
+    )
+  );
+}
+
+/**
+ * Adds the same exact public student-directory capability to an existing
+ * writable transaction. Use this for final conflict rechecks and request
+ * insertion; OTP consumption also keeps its separate exact challenge scope.
+ */
+export function withPublicStudentDirectoryRequestContextInTransaction<TResult>(
+  transaction: Prisma.TransactionClient,
+  scope: PublicStudentDirectoryRequestScope,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  const normalized = normalizePublicStudentDirectoryRequestScope(scope);
+  return withTransactionLocalTenantContext(
+    async callback => callback(transaction),
+    normalized.schoolId,
+    TENANT_CONTEXT_SETTING_NAMES.publicStudentDirectoryRequestSchoolId,
+    async schoolTx => withTransactionLocalTenantContext(
+      async callback => callback(schoolTx),
+      normalized.studentNumber,
+      TENANT_CONTEXT_SETTING_NAMES.publicStudentDirectoryRequestStudentNumber,
+      async studentTx => withTransactionLocalTenantContext(
+        async callback => callback(studentTx),
+        normalized.email,
+        operation
+      )
+    )
+  );
+}
+
+export type PublicAccountRegistrationScope = {
+  schoolId: string;
+  role: "TEACHER" | "STUDENT";
+  email: string;
+  studentNumber?: string | null;
+  facultyId?: string | null;
+  newSchoolName?: string | null;
+  newSchoolSlug?: string | null;
+};
+
+type NormalizedPublicAccountRegistrationScope = {
+  schoolId: string;
+  role: "TEACHER" | "STUDENT";
+  email: string;
+  studentNumber: string;
+  facultyId: string;
+  schoolName: string;
+  schoolSlug: string;
+};
+
+function normalizePublicAccountRegistrationScope(
+  scope: PublicAccountRegistrationScope
+): NormalizedPublicAccountRegistrationScope {
+  const schoolId = typeof scope?.schoolId === "string" ? scope.schoolId.trim() : "";
+  const role = scope?.role;
+  const email = typeof scope?.email === "string" ? scope.email.trim().toLowerCase() : "";
+  const normalizedStudentNumber = role === "STUDENT" && typeof scope?.studentNumber === "string"
+    ? scope.studentNumber.trim().toUpperCase()
+    : "";
+  const studentNumber = normalizedStudentNumber || "-";
+  const facultyId = role === "TEACHER" && typeof scope?.facultyId === "string"
+    ? scope.facultyId.trim().toUpperCase()
+    : "-";
+  const schoolName = role === "TEACHER" && typeof scope?.newSchoolName === "string"
+    ? scope.newSchoolName.trim().toLowerCase().replace(/\s+/g, " ")
+    : "-";
+  const schoolSlug = role === "TEACHER" && typeof scope?.newSchoolSlug === "string"
+    ? scope.newSchoolSlug.trim().toLowerCase()
+    : "-";
+
+  if (!schoolId || schoolId.length > 255 ||
+      (role !== "TEACHER" && role !== "STUDENT") ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200 ||
+      (role === "STUDENT" && (!normalizedStudentNumber || normalizedStudentNumber.length > 40 || facultyId !== "-")) ||
+      (role === "TEACHER" && (!facultyId || facultyId === "-" || facultyId.length > 40 || studentNumber !== "-")) ||
+      ((schoolName === "-") !== (schoolSlug === "-")) ||
+      (schoolName !== "-" && (schoolName.length < 2 || schoolName.length > 160 || schoolSlug.length > 80))) {
+    throw new Error("A valid public account-registration identity scope is required.");
+  }
+
+  return { schoolId, role, email, studentNumber, facultyId, schoolName, schoolSlug };
+}
+
+function withPublicAccountRegistrationScope<TResult>(
+  transaction: Prisma.TransactionClient,
+  scope: NormalizedPublicAccountRegistrationScope,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  return withTransactionLocalTenantContext(
+    async callback => callback(transaction),
+    scope.schoolId,
+    TENANT_CONTEXT_SETTING_NAMES.publicAccountRegistrationSchoolId,
+    async schoolTx => withTransactionLocalTenantContext(
+      async callback => callback(schoolTx),
+      scope.role,
+      TENANT_CONTEXT_SETTING_NAMES.publicAccountRegistrationRole,
+      async roleTx => withTransactionLocalTenantContext(
+        async callback => callback(roleTx),
+        scope.email,
+        TENANT_CONTEXT_SETTING_NAMES.publicAccountRegistrationEmail,
+        async emailTx => withTransactionLocalTenantContext(
+          async callback => callback(emailTx),
+          scope.studentNumber,
+          TENANT_CONTEXT_SETTING_NAMES.publicAccountRegistrationStudentNumber,
+          async studentTx => withTransactionLocalTenantContext(
+            async callback => callback(studentTx),
+            scope.facultyId,
+            TENANT_CONTEXT_SETTING_NAMES.publicAccountRegistrationFacultyId,
+            async facultyTx => withTransactionLocalTenantContext(
+              async callback => callback(facultyTx),
+              scope.schoolName,
+              TENANT_CONTEXT_SETTING_NAMES.publicAccountRegistrationSchoolName,
+              async nameTx => withTransactionLocalTenantContext(
+                async callback => callback(nameTx),
+                scope.schoolSlug,
+                TENANT_CONTEXT_SETTING_NAMES.publicAccountRegistrationSchoolSlug,
+                operation
+              )
+            )
+          )
+        )
+      )
+    )
+  );
+}
+
+/** Exact read-only pre-session identity scope for public teacher/student registration prechecks. */
+export function withPublicAccountRegistrationReadContextTransaction<TResult>(
+  scope: PublicAccountRegistrationScope,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  const normalized = normalizePublicAccountRegistrationScope(scope);
+  return prisma.$transaction(async transaction => {
+    await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+    return withPublicAccountRegistrationScope(transaction, normalized, operation);
+  }, TENANT_TRANSACTION_OPTIONS);
+}
+
+/** Installs the same registration capability on the final existing transaction. */
+export function withPublicAccountRegistrationContextInTransaction<TResult>(
+  transaction: Prisma.TransactionClient,
+  scope: PublicAccountRegistrationScope,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  return withPublicAccountRegistrationScope(
+    transaction,
+    normalizePublicAccountRegistrationScope(scope),
+    operation
+  );
+}
+
+/** Adds the exact tenant-invitation token hash to an existing registration transaction. */
+export function withPublicTenantInvitationContextInTransaction<TResult>(
+  transaction: Prisma.TransactionClient,
+  tokenHash: string,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  const normalizedHash = typeof tokenHash === "string" ? tokenHash.trim().toLowerCase() : "";
+  if (!/^[a-f0-9]{64}$/.test(normalizedHash)) {
+    throw new Error("A valid tenant invitation digest is required.");
+  }
+  return withTransactionLocalTenantContext(
+    async callback => callback(transaction),
+    normalizedHash,
+    TENANT_CONTEXT_SETTING_NAMES.publicTenantInvitationHash,
+    operation
+  );
+}
+
+/** Adds the exact newly-created User ID to a registration transaction before child-row linking. */
+export function withPublicAccountRegistrationUserContextInTransaction<TResult>(
+  transaction: Prisma.TransactionClient,
+  userId: string,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  const normalizedUserId = typeof userId === "string" ? userId.trim() : "";
+  if (!normalizedUserId || normalizedUserId.length > 255) {
+    throw new Error("An exact registration User ID is required.");
+  }
+  return withTransactionLocalTenantContext(
+    async callback => callback(transaction),
+    normalizedUserId,
+    TENANT_CONTEXT_SETTING_NAMES.publicAccountRegistrationUserId,
+    operation
+  );
+}
+
 export type PublicLoginIdentity = {
   type: "EMAIL" | "STUDENT_ID";
   value: string;
@@ -655,6 +944,7 @@ export async function findPublicLoginCandidate(
           role: true,
           email: true,
           passwordHash: true,
+          sessionVersion: true,
           disabledAt: true,
           emailVerifiedAt: true,
           emailIdentityChangedAt: true,

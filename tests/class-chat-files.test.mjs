@@ -40,3 +40,28 @@ test("Class Chat attachment type falls back to known file extensions when browse
   assert.equal(resolveClassChatMimeType("malware.exe", "application/octet-stream"), null);
   assert.equal(resolveClassChatMimeType("renamed.exe", "application/pdf"), null);
 });
+
+test("Class Chat message and attachment handlers keep DB work under the session-version principal lock", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const read = async path => readFile(new URL("../" + path, import.meta.url), "utf8");
+  const messages = await read("src/app/api/class-chats/[subjectId]/messages/route.ts");
+  const discard = await read("src/app/api/class-chats/[subjectId]/attachments/discard/route.ts");
+  const download = await read("src/app/api/class-chats/[subjectId]/messages/[messageId]/attachment/route.ts");
+
+  for (const [name, source] of [
+    ["messages", messages], ["attachment discard", discard], ["attachment download", download]
+  ]) {
+    assert.ok(source.includes("withSchoolPrincipalContextTransaction"), name);
+    assert.ok(source.includes("sessionVersion: access.user.sessionVersion"), name);
+    for (const model of ["classChatMessage", "classChatReadReceipt"]) {
+      assert.equal(source.includes("prisma." + model + "."), false,
+        name + " must not bypass the authenticated tenant transaction for " + model + ".");
+    }
+  }
+
+  assert.ok(messages.includes("transaction.classChatMessage.findMany"));
+  assert.ok(messages.includes("transaction.classChatMessage.create"));
+  assert.ok(messages.includes("transaction.classChatReadReceipt.upsert"));
+  assert.ok(discard.includes("transaction.classChatMessage.findFirst"));
+  assert.ok(download.includes("transaction.classChatMessage.findFirst"));
+});

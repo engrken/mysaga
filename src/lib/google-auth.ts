@@ -1,13 +1,18 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createRemoteJWKSet, SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
+import {
+  withPublicGoogleClassInvitationContextTransaction,
+  withPublicClassInvitationUserContextInTransaction
+} from "@/lib/tenant-context";
 import { createSession, getSession, tenantManagerIdentity } from "@/lib/auth";
 import { syncStudentClassMaterialDrivePermissions } from "@/lib/google-drive-permissions";
 import { syncGoogleChatEnrollment } from "@/lib/google-chat";
 import { syncGoogleChatMembershipsForStudent } from "@/lib/google-chat-provisioning";
 import { ClassEnrollmentError, enrollVerifiedStudentInTransaction } from "@/lib/class-enrollment";
 import bcrypt from "bcryptjs";
+import { withGoogleOAuthPrincipalTransaction } from "@/lib/google-oauth-principal";
 
 const NONCE_COOKIE = "saga_google_login_nonce";
 const VERIFIER_COOKIE = "saga_google_login_verifier";
@@ -196,80 +201,23 @@ async function completeGoogleClassInvitationOAuth(
   const email = identity.email.trim().toLowerCase();
   const studentNumber = invitation.studentNumber.trim().toUpperCase();
   const now = new Date();
-  // Google-created accounts receive a random, undisclosed password hash.
-  // Students can establish a SAGA password through the existing reset flow.
   const generatedPasswordHash = await bcrypt.hash(randomBytes(32).toString("base64url"), 12);
 
   let completed: {
-    user: { id: string; role: "STUDENT"; schoolId: string; emailIdentityChangedAt: Date | null };
+    user: { id: string; role: "STUDENT"; schoolId: string; emailIdentityChangedAt: Date | null; sessionVersion: number };
     schoolSlug: string;
     enrollmentId: string;
   };
   try {
-    completed = await prisma.$transaction(async tx => {
-      const subject = await tx.subject.findFirst({
-        where: {
-          schoolId,
-          joinCodeHash: invitation.inviteHash,
-          joinCodeExpiresAt: { gt: now },
-          gradeStatus: "DRAFT"
-        },
-        select: {
-          id: true,
-          school: {
-            select: {
-              slug: true,
-              isActive: true,
-              subscriptionStatus: true,
-              subscriptionExpiresAt: true
-            }
-          }
-        }
-      });
-      if (!subject || !subject.school.isActive ||
-          subject.school.subscriptionStatus !== "ACTIVE" ||
-          (subject.school.subscriptionExpiresAt && subject.school.subscriptionExpiresAt <= now)) {
-        throw new GoogleSignInError(
-          "class-invitation-invalid",
-          "This class invitation is invalid, expired, or no longer accepting students."
-        );
-      }
-
-      const removed = await tx.studentSchoolRemoval.findFirst({
-        where: { schoolId, studentNumber, restoredAt: null },
-        select: { id: true }
-      });
-      if (removed) {
-        throw new GoogleSignInError(
-          "student-removed",
-          "This student record was removed from the active school roster. Contact the school administrator."
-        );
-      }
-
-      // Lock the approved directory row so its registered email cannot change
-      // between verification and the account/identity/enrollment transaction.
-      const directoryRows = await tx.$queryRaw<Array<{
-        schoolId: string;
-        studentNumber: string;
-        fullName: string;
-        email: string;
-        courseProgram: string;
-        yearLevel: string;
-        section: string | null;
-      }>>`
-        SELECT "schoolId", "studentNumber", "fullName", "email", "courseProgram", "yearLevel", "section"
-        FROM "StudentDirectory"
-        WHERE "schoolId" = ${schoolId} AND "studentNumber" = ${studentNumber}
-        FOR UPDATE
-      `;
-      const directoryProfile = directoryRows[0] ?? null;
-      if (directoryProfile && directoryProfile.email.trim().toLowerCase() !== email) {
-        throw new GoogleSignInError(
-          "student-directory-mismatch",
-          "Use the Google account with the exact email address listed in your school's Student Directory."
-        );
-      }
-
+    completed = await withPublicGoogleClassInvitationContextTransaction({
+      invitationHash: invitation.inviteHash,
+      schoolId,
+      email,
+      studentNumber
+    }, async tx => {
+      // Resolve the candidate account using only the signed invite, selected
+      // school, verified Google email and Student Number. If a User exists,
+      // lock it before School to match the normal User -> School lock order.
       const matchingUsers = await tx.user.findMany({
         where: {
           schoolId,
@@ -278,17 +226,7 @@ async function completeGoogleClassInvitationOAuth(
             { email: { equals: email, mode: "insensitive" } }
           ]
         },
-        select: {
-          id: true,
-          role: true,
-          schoolId: true,
-          studentNumber: true,
-          fullName: true,
-          email: true,
-          emailVerifiedAt: true,
-          emailIdentityChangedAt: true,
-          disabledAt: true
-        },
+        select: { id: true },
         take: 3
       });
       if (matchingUsers.length > 1) {
@@ -298,47 +236,195 @@ async function completeGoogleClassInvitationOAuth(
         );
       }
 
-      let user = matchingUsers[0] ?? null;
-      if (user) {
-        if (user.role !== "STUDENT" || user.schoolId !== schoolId ||
-            user.studentNumber?.trim().toUpperCase() !== studentNumber ||
-            user.email.trim().toLowerCase() !== email) {
+      const candidateUserId = matchingUsers[0]?.id ?? randomUUID();
+      return withPublicClassInvitationUserContextInTransaction(tx, candidateUserId, async userTx => {
+        type LockedUser = {
+          id: string;
+          role: string;
+          schoolId: string;
+          studentNumber: string | null;
+          fullName: string;
+          email: string;
+          emailVerifiedAt: Date | null;
+          emailIdentityChangedAt: Date | null;
+          disabledAt: Date | null;
+        };
+
+        let user: LockedUser | null = null;
+        if (matchingUsers[0]) {
+          const lockedUsers = await userTx.$queryRaw<LockedUser[]>`
+            SELECT "id", "role", "schoolId", "studentNumber", "fullName", "email",
+                   "emailVerifiedAt", "emailIdentityChangedAt", "disabledAt"
+            FROM "User"
+            WHERE "id" = ${candidateUserId} AND "schoolId" = ${schoolId}
+            FOR UPDATE
+          `;
+          user = lockedUsers[0] ?? null;
+          if (!user || user.role !== "STUDENT" || user.schoolId !== schoolId ||
+              user.studentNumber?.trim().toUpperCase() !== studentNumber ||
+              user.email.trim().toLowerCase() !== email) {
+            throw new GoogleSignInError(
+              "student-account-conflict",
+              "The Student ID or email does not match the existing student account. Contact your school administrator."
+            );
+          }
+          if (user.disabledAt) {
+            throw new GoogleSignInError(
+              "account-disabled",
+              "This student account is disabled. Contact your school administrator."
+            );
+          }
+        }
+
+        // The exact User row is locked first when one exists. Hold the School
+        // lifecycle row through enrollment and Google identity persistence.
+        const schoolRows = await userTx.$queryRaw<Array<{
+          slug: string;
+          isActive: boolean;
+          subscriptionStatus: string;
+          subscriptionExpiresAt: Date | null;
+        }>>`
+          SELECT "slug", "isActive", "subscriptionStatus", "subscriptionExpiresAt"
+          FROM "School"
+          WHERE "id" = ${schoolId}
+          FOR SHARE
+        `;
+        const school = schoolRows[0];
+        if (!school || !school.isActive || school.subscriptionStatus !== "ACTIVE" ||
+            (school.subscriptionExpiresAt && school.subscriptionExpiresAt <= now)) {
           throw new GoogleSignInError(
-            "student-account-conflict",
-            "The Student ID or email does not match the existing student account. Contact your school administrator."
+            "class-invitation-invalid",
+            "This class invitation is invalid, expired, or no longer accepting students."
           );
         }
-        if (user.disabledAt) {
+
+        const subjectRows = await userTx.$queryRaw<Array<{ id: string }>>`
+          SELECT "id"
+          FROM "Subject"
+          WHERE "schoolId" = ${schoolId}
+            AND "joinCodeHash" = ${invitation.inviteHash}
+            AND "joinCodeExpiresAt" > ${now}
+            AND "gradeStatus" = 'DRAFT'
+          FOR SHARE
+        `;
+        const subjectId = subjectRows[0]?.id;
+        if (!subjectId) {
           throw new GoogleSignInError(
-            "account-disabled",
-            "This student account is disabled. Contact your school administrator."
+            "class-invitation-invalid",
+            "This class invitation is invalid, expired, or no longer accepting students."
           );
         }
-        if (!directoryProfile && !user.emailVerifiedAt) {
+
+        const removed = await userTx.studentSchoolRemoval.findFirst({
+          where: { schoolId, studentNumber, restoredAt: null },
+          select: { id: true }
+        });
+        if (removed) {
+          throw new GoogleSignInError(
+            "student-removed",
+            "This student record was removed from the active school roster. Contact the school administrator."
+          );
+        }
+
+        // Lock the exact approved directory row so its registered email cannot
+        // change between Google verification and account/enrollment commit.
+        const directoryRows = await userTx.$queryRaw<Array<{
+          schoolId: string;
+          studentNumber: string;
+          fullName: string;
+          email: string;
+          courseProgram: string;
+          yearLevel: string;
+          section: string | null;
+        }>>`
+          SELECT "schoolId", "studentNumber", "fullName", "email", "courseProgram", "yearLevel", "section"
+          FROM "StudentDirectory"
+          WHERE "schoolId" = ${schoolId} AND "studentNumber" = ${studentNumber}
+          FOR UPDATE
+        `;
+        const directoryProfile = directoryRows[0] ?? null;
+        if (directoryProfile && directoryProfile.email.trim().toLowerCase() !== email) {
+          throw new GoogleSignInError(
+            "student-directory-mismatch",
+            "Use the Google account with the exact email address listed in your school's Student Directory."
+          );
+        }
+
+        if (user && !directoryProfile && !user.emailVerifiedAt) {
           throw new GoogleSignInError(
             "email-not-verified",
             "Verify the email address on your existing SAGA account before linking Google."
           );
         }
-      } else {
-        if (!directoryProfile) {
+        if (!user) {
+          if (!directoryProfile) {
+            throw new GoogleSignInError(
+              "student-directory-required",
+              "This Student ID is not yet approved in the school's Student Directory. Use the registration fallback to request approval."
+            );
+          }
+          user = await userTx.user.create({
+            data: {
+              id: candidateUserId,
+              schoolId,
+              fullName: directoryProfile.fullName,
+              email,
+              passwordHash: generatedPasswordHash,
+              role: "STUDENT",
+              studentNumber: directoryProfile.studentNumber,
+              courseProgram: directoryProfile.courseProgram,
+              yearLevel: directoryProfile.yearLevel,
+              section: directoryProfile.section ?? "A",
+              emailVerifiedAt: now,
+              privacyNoticeAcceptedAt: now,
+              termsAcceptedAt: now,
+              termsOfServiceVersion: invitation.termsVersion
+            },
+            select: {
+              id: true,
+              role: true,
+              schoolId: true,
+              studentNumber: true,
+              fullName: true,
+              email: true,
+              emailVerifiedAt: true,
+              emailIdentityChangedAt: true,
+              disabledAt: true
+            }
+          });
+        }
+
+        const bySubject = await userTx.googleIdentity.findUnique({
+          where: { schoolId_googleSubject: { schoolId, googleSubject: identity.sub } },
+          select: { userId: true }
+        });
+        if (bySubject && bySubject.userId !== user.id) {
           throw new GoogleSignInError(
-            "student-directory-required",
-            "This Student ID is not yet approved in the school's Student Directory. Use the registration fallback to request approval."
+            "identity-conflict",
+            "This Google account is already linked to a different SAGA account at this school."
           );
         }
-        user = await tx.user.create({
+        const byUser = await userTx.googleIdentity.findUnique({
+          where: { userId: user.id },
+          select: { schoolId: true, googleSubject: true }
+        });
+        if (byUser && byUser.schoolId !== schoolId) {
+          throw new GoogleSignInError(
+            "identity-conflict",
+            "This SAGA account is linked to a different school identity."
+          );
+        }
+        if (byUser && byUser.googleSubject !== identity.sub) {
+          throw new GoogleSignInError(
+            "identity-already-linked",
+            "This SAGA account is already linked to a different Google account."
+          );
+        }
+
+        const verifiedUser = await userTx.user.update({
+          where: { id: user.id },
           data: {
-            schoolId,
-            fullName: directoryProfile.fullName,
-            email,
-            passwordHash: generatedPasswordHash,
-            role: "STUDENT",
-            studentNumber: directoryProfile.studentNumber,
-            courseProgram: directoryProfile.courseProgram,
-            yearLevel: directoryProfile.yearLevel,
-            section: directoryProfile.section ?? "A",
-            emailVerifiedAt: now,
+            emailVerifiedAt: user.emailVerifiedAt ?? now,
             privacyNoticeAcceptedAt: now,
             termsAcceptedAt: now,
             termsOfServiceVersion: invitation.termsVersion
@@ -352,87 +438,40 @@ async function completeGoogleClassInvitationOAuth(
             email: true,
             emailVerifiedAt: true,
             emailIdentityChangedAt: true,
-            disabledAt: true
+            sessionVersion: true
           }
         });
-      }
+        await userTx.googleIdentity.upsert({
+          where: { userId: user.id },
+          create: {
+            schoolId,
+            userId: user.id,
+            googleSubject: identity.sub,
+            googleEmail: email,
+            emailVerifiedAt: now,
+            lastSeenAt: now
+          },
+          update: {
+            googleEmail: email,
+            emailVerifiedAt: now,
+            lastSeenAt: now
+          }
+        });
 
-      const bySubject = await tx.googleIdentity.findUnique({
-        where: { schoolId_googleSubject: { schoolId, googleSubject: identity.sub } },
-        select: { userId: true }
-      });
-      if (bySubject && bySubject.userId !== user.id) {
-        throw new GoogleSignInError(
-          "identity-conflict",
-          "This Google account is already linked to a different SAGA account at this school."
-        );
-      }
-      const byUser = await tx.googleIdentity.findUnique({
-        where: { userId: user.id },
-        select: { schoolId: true, googleSubject: true }
-      });
-      if (byUser && byUser.schoolId !== schoolId) {
-        throw new GoogleSignInError(
-          "identity-conflict",
-          "This SAGA account is linked to a different school identity."
-        );
-      }
-      if (byUser && byUser.googleSubject !== identity.sub) {
-        throw new GoogleSignInError(
-          "identity-already-linked",
-          "This SAGA account is already linked to a different Google account."
-        );
-      }
-
-      const verifiedUser = await tx.user.update({
-        where: { id: user.id },
-        data: {
-          emailVerifiedAt: user.emailVerifiedAt ?? now,
-          privacyNoticeAcceptedAt: now,
-          termsAcceptedAt: now,
-          termsOfServiceVersion: invitation.termsVersion
-        },
-        select: {
-          id: true,
-          role: true,
-          schoolId: true,
-          studentNumber: true,
-          fullName: true,
-          email: true,
-          emailVerifiedAt: true,
-          emailIdentityChangedAt: true
-        }
-      });
-      await tx.googleIdentity.upsert({
-        where: { userId: user.id },
-        create: {
+        const enrollment = await enrollVerifiedStudentInTransaction(
+          userTx,
+          subjectId,
           schoolId,
-          userId: user.id,
-          googleSubject: identity.sub,
-          googleEmail: email,
-          emailVerifiedAt: now,
-          lastSeenAt: now
-        },
-        update: {
-          googleEmail: email,
-          emailVerifiedAt: now,
-          lastSeenAt: now
-        }
+          verifiedUser,
+          verifiedUser.id,
+          invitation.inviteHash
+        );
+        return {
+          user: { ...verifiedUser, role: "STUDENT" as const },
+          schoolSlug: school.slug,
+          enrollmentId: enrollment.enrollmentId
+        };
       });
-
-      const enrollment = await enrollVerifiedStudentInTransaction(
-        tx,
-        subject.id,
-        schoolId,
-        verifiedUser,
-        verifiedUser.id,
-        invitation.inviteHash
-      );
-      return {
-        user: { ...verifiedUser, role: "STUDENT" as const },
-        schoolSlug: subject.school.slug,
-        enrollmentId: enrollment.enrollmentId
-      };
     });
   } catch (cause) {
     if (cause instanceof GoogleSignInError) throw cause;
@@ -464,7 +503,8 @@ async function completeGoogleClassInvitationOAuth(
     id: completed.user.id,
     role: completed.user.role,
     schoolId: completed.user.schoolId,
-    emailIdentityChangedAt: completed.user.emailIdentityChangedAt
+    emailIdentityChangedAt: completed.user.emailIdentityChangedAt,
+    sessionVersion: completed.user.sessionVersion
   }, false, false);
 
   const profileValue = profileDisplayValue(identity);
@@ -587,6 +627,7 @@ export async function completeGoogleSignInOAuth(code: string, state: string) {
       email: true,
       emailVerifiedAt: true,
       emailIdentityChangedAt: true,
+      sessionVersion: true,
       disabledAt: true,
       tenantManagerEmail: true,
       school: {
@@ -714,7 +755,8 @@ export async function completeGoogleSignInOAuth(code: string, state: string) {
     id: user.id,
     role: user.role,
     schoolId: user.schoolId,
-    emailIdentityChangedAt: user.emailIdentityChangedAt
+    emailIdentityChangedAt: user.emailIdentityChangedAt,
+    sessionVersion: user.sessionVersion
   }, managerVerified, false);
 
   // userinfo.profile: show the Google name/picture once after sign-in.
@@ -764,6 +806,7 @@ export async function createGoogleIdentityLinkOAuthUrl() {
     purpose: "google-identity-link",
     userId: student.id,
     schoolId: student.schoolId,
+    sessionVersion: student.sessionVersion,
     nonce,
     redirectUri
   })
@@ -826,6 +869,9 @@ export async function completeGoogleIdentityLinkOAuth(code: string, state: strin
     statePayload.purpose !== "google-identity-link" ||
     typeof statePayload.userId !== "string" ||
     typeof statePayload.schoolId !== "string" ||
+    typeof statePayload.sessionVersion !== "number" ||
+    !Number.isSafeInteger(statePayload.sessionVersion) ||
+    statePayload.sessionVersion < 0 ||
     typeof statePayload.nonce !== "string" ||
     statePayload.redirectUri !== expectedRedirectUri ||
     !nonceCookie ||
@@ -835,99 +881,148 @@ export async function completeGoogleIdentityLinkOAuth(code: string, state: strin
     throw new GoogleIdentityLinkError("invalid-state", "This Google identity-link request expired. Please try again.");
   }
 
-  const clientId = requiredGoogleEnv("GOOGLE_CLIENT_ID");
-  const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      code,
-      client_id: clientId,
-      client_secret: requiredGoogleEnv("GOOGLE_CLIENT_SECRET"),
-      redirect_uri: expectedRedirectUri,
-      grant_type: "authorization_code",
-      code_verifier: verifierCookie
-    }),
-    cache: "no-store"
-  });
-  const tokens = await tokenResponse.json().catch(() => null) as null | { id_token?: string };
-  if (!tokenResponse.ok || !tokens?.id_token) {
-    throw new GoogleIdentityLinkError("token-exchange-failed", "Google could not complete identity verification. Please try again.");
-  }
+  const stateUserId = statePayload.userId as string;
+  const stateSchoolId = statePayload.schoolId as string;
+  const stateSessionVersion = statePayload.sessionVersion as number;
+  const principal = {
+    id: stateUserId,
+    schoolId: stateSchoolId,
+    role: "STUDENT" as const,
+    sessionVersion: stateSessionVersion
+  };
 
-  let identity: { sub?: string; email?: string; email_verified?: boolean; nonce?: string };
-  try {
-    const verifiedToken = await jwtVerify(tokens.id_token, GOOGLE_JWKS, {
-      algorithms: ["RS256"],
-      issuer: ["accounts.google.com", "https://accounts.google.com"],
-      audience: clientId
-    });
-    identity = verifiedToken.payload as typeof identity;
-  } catch {
-    throw new GoogleIdentityLinkError("identity-unverified", "Google could not verify this account. Please try again.");
-  }
-
-  if (
-    identity.nonce !== nonceCookie ||
-    typeof identity.sub !== "string" ||
-    !identity.sub ||
-    typeof identity.email !== "string" ||
-    identity.email_verified !== true
-  ) {
-    throw new GoogleIdentityLinkError("identity-unverified", "Google must provide a verified email address for this account.");
-  }
-
-  // The student must still be signed into the exact SAGA account that began
-  // the link. Never infer account ownership from an email supplied by the browser.
+  // Bind this callback to both the signed state generation and the current
+  // browser session. Signing in again after a revoke must not revive old state.
   const sessionStudent = await getSession();
   if (
     !sessionStudent ||
     sessionStudent.role !== "STUDENT" ||
     sessionStudent.isDemo ||
-    sessionStudent.id !== statePayload.userId ||
-    sessionStudent.schoolId !== statePayload.schoolId ||
+    sessionStudent.id !== principal.id ||
+    sessionStudent.schoolId !== principal.schoolId ||
+    sessionStudent.sessionVersion !== principal.sessionVersion ||
     !sessionStudent.emailVerifiedAt
   ) {
-    throw new GoogleIdentityLinkError("session-required", "Sign in to the same verified student account and try again.");
+    throw new GoogleIdentityLinkError("session-required", "Sign in to the same verified student account and restart Google identity linking.");
   }
 
-  const email = identity.email.trim().toLowerCase();
-  const student = await prisma.user.findFirst({
-    where: {
-      id: statePayload.userId,
-      schoolId: statePayload.schoolId,
-      role: "STUDENT",
-      disabledAt: null,
-      emailVerifiedAt: { not: null }
-    },
-    select: {
-      id: true,
-      schoolId: true,
-      email: true,
-      school: { select: { slug: true, isActive: true, subscriptionStatus: true, subscriptionExpiresAt: true } }
-    }
-  });
+  const preflight = await withGoogleOAuthPrincipalTransaction(principal, async transaction =>
+    await transaction.user.findFirst({
+      where: {
+        id: principal.id,
+        schoolId: principal.schoolId,
+        role: "STUDENT",
+        disabledAt: null,
+        emailVerifiedAt: { not: null },
+        sessionVersion: principal.sessionVersion
+      },
+      select: {
+        id: true,
+        schoolId: true,
+        email: true,
+        school: { select: { slug: true, isActive: true, subscriptionStatus: true, subscriptionExpiresAt: true } }
+      }
+    })
+  );
   if (
-    !student ||
-    !student.school.isActive ||
-    student.school.subscriptionStatus !== "ACTIVE" ||
-    (student.school.subscriptionExpiresAt && student.school.subscriptionExpiresAt <= new Date())
+    !preflight ||
+    !preflight.school.isActive ||
+    preflight.school.subscriptionStatus !== "ACTIVE" ||
+    (preflight.school.subscriptionExpiresAt && preflight.school.subscriptionExpiresAt <= new Date())
   ) {
     throw new GoogleIdentityLinkError("account-unavailable", "This verified student account is no longer available.");
   }
-  if (
-    student.email.trim().toLowerCase() !== email ||
-    sessionStudent.email.trim().toLowerCase() !== email
-  ) {
-    throw new GoogleIdentityLinkError(
-      "email-mismatch",
-      "Choose the Google account with the exact same verified email address as your SAGA student account."
-    );
-  }
 
+  const identityData = await (async () => {
+    const clientId = requiredGoogleEnv("GOOGLE_CLIENT_ID");
+    const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        code,
+        client_id: clientId,
+        client_secret: requiredGoogleEnv("GOOGLE_CLIENT_SECRET"),
+        redirect_uri: expectedRedirectUri,
+        grant_type: "authorization_code",
+        code_verifier: verifierCookie
+      }),
+      cache: "no-store"
+    });
+    const tokens = await tokenResponse.json().catch(() => null) as null | { id_token?: string };
+    if (!tokenResponse.ok || !tokens?.id_token) {
+      throw new GoogleIdentityLinkError("token-exchange-failed", "Google could not complete identity verification. Please try again.");
+    }
+
+    let identity: { sub?: string; email?: string; email_verified?: boolean; nonce?: string };
+    try {
+      const verifiedToken = await jwtVerify(tokens.id_token, GOOGLE_JWKS, {
+        algorithms: ["RS256"],
+        issuer: ["accounts.google.com", "https://accounts.google.com"],
+        audience: clientId
+      });
+      identity = verifiedToken.payload as typeof identity;
+    } catch {
+      throw new GoogleIdentityLinkError("identity-unverified", "Google could not verify this account. Please try again.");
+    }
+
+    if (
+      identity.nonce !== nonceCookie ||
+      typeof identity.sub !== "string" ||
+      !identity.sub ||
+      typeof identity.email !== "string" ||
+      identity.email_verified !== true
+    ) {
+      throw new GoogleIdentityLinkError("identity-unverified", "Google must provide a verified email address for this account.");
+    }
+    if (
+      identity.email.trim().toLowerCase() !== preflight.email.trim().toLowerCase() ||
+      identity.email.trim().toLowerCase() !== sessionStudent.email.trim().toLowerCase()
+    ) {
+      throw new GoogleIdentityLinkError(
+        "email-mismatch",
+        "Choose the Google account with the exact same verified email address as your SAGA student account."
+      );
+    }
+    return { email: identity.email.trim().toLowerCase(), googleSubject: identity.sub };
+  })();
+  const email = identityData.email;
+
+  // Repeat the authority/generation check and hold the same User row lock while
+  // persisting the identity and its audit record. Account revocation and this
+  // connection write therefore have a deterministic transaction order.
+  let linkedSchoolSlug: string;
   try {
-    await prisma.$transaction(async tx => {
-      const bySubject = await tx.googleIdentity.findUnique({
-        where: { schoolId_googleSubject: { schoolId: student.schoolId, googleSubject: identity.sub! } },
+    linkedSchoolSlug = await withGoogleOAuthPrincipalTransaction(principal, async transaction => {
+      const student = await transaction.user.findFirst({
+        where: {
+          id: principal.id,
+          schoolId: principal.schoolId,
+          role: "STUDENT",
+          disabledAt: null,
+          emailVerifiedAt: { not: null },
+          sessionVersion: principal.sessionVersion
+        },
+        select: {
+          id: true,
+          schoolId: true,
+          email: true,
+          school: { select: { slug: true, isActive: true, subscriptionStatus: true, subscriptionExpiresAt: true } }
+        }
+      });
+      if (
+        !student ||
+        !student.school.isActive ||
+        student.school.subscriptionStatus !== "ACTIVE" ||
+        (student.school.subscriptionExpiresAt && student.school.subscriptionExpiresAt <= new Date())
+      ) {
+        throw new GoogleIdentityLinkError("account-unavailable", "This verified student account is no longer available.");
+      }
+      if (student.email.trim().toLowerCase() !== email) {
+        throw new GoogleIdentityLinkError("email-mismatch", "The SAGA account email changed. Restart Google identity linking.");
+      }
+
+      const bySubject = await transaction.googleIdentity.findUnique({
+        where: { schoolId_googleSubject: { schoolId: student.schoolId, googleSubject: identityData.googleSubject } },
         select: { userId: true }
       });
       if (bySubject && bySubject.userId !== student.id) {
@@ -937,23 +1032,23 @@ export async function completeGoogleIdentityLinkOAuth(code: string, state: strin
         );
       }
 
-      const byUser = await tx.googleIdentity.findUnique({
+      const byUser = await transaction.googleIdentity.findUnique({
         where: { userId: student.id },
         select: { schoolId: true, googleSubject: true }
       });
-      if (byUser && (byUser.schoolId !== student.schoolId || byUser.googleSubject !== identity.sub)) {
+      if (byUser && (byUser.schoolId !== student.schoolId || byUser.googleSubject !== identityData.googleSubject)) {
         throw new GoogleIdentityLinkError(
           "identity-already-linked",
           "This SAGA account is already linked to a different Google account. Contact your school administrator."
         );
       }
 
-      await tx.googleIdentity.upsert({
+      await transaction.googleIdentity.upsert({
         where: { userId: student.id },
         create: {
           schoolId: student.schoolId,
           userId: student.id,
-          googleSubject: identity.sub!,
+          googleSubject: identityData.googleSubject,
           googleEmail: email,
           emailVerifiedAt: new Date(),
           lastSeenAt: new Date()
@@ -965,7 +1060,7 @@ export async function completeGoogleIdentityLinkOAuth(code: string, state: strin
         }
       });
 
-      await tx.auditEvent.create({
+      await transaction.auditEvent.create({
         data: {
           actorId: student.id,
           action: "linked verified Google sign-in identity",
@@ -973,6 +1068,7 @@ export async function completeGoogleIdentityLinkOAuth(code: string, state: strin
           entityId: student.id
         }
       });
+      return student.school.slug;
     });
   } catch (cause) {
     if (cause instanceof GoogleIdentityLinkError) throw cause;
@@ -987,12 +1083,12 @@ export async function completeGoogleIdentityLinkOAuth(code: string, state: strin
   // membership invites are separate and are safe to retry for already-enrolled
   // classes that have a teacher-linked Space.
   try {
-    await syncGoogleChatMembershipsForStudent({ studentId: student.id, schoolId: student.schoolId });
+    await syncGoogleChatMembershipsForStudent({ studentId: principal.id, schoolId: principal.schoolId });
   } catch (cause) {
     console.warn("Student Google Chat membership synchronization deferred after identity linking:", cause);
   }
 
   return {
-    redirectTo: `/${encodeURIComponent(student.school.slug)}/profile?googleIdentityLink=success`
+    redirectTo: `/${encodeURIComponent(linkedSchoolSlug)}/profile?googleIdentityLink=success`
   };
 }

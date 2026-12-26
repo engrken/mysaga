@@ -11,14 +11,15 @@ function key() {
   return new TextEncoder().encode(secret);
 }
 
-export async function createSession(user: { id: string; role: string; schoolId: string; emailIdentityChangedAt?: Date | null }, managerVerified = false, demo = false) {
+export async function createSession(user: { id: string; role: string; schoolId: string; emailIdentityChangedAt?: Date | null; sessionVersion: number }, managerVerified = false, demo = false) {
   const token = await new SignJWT({
     role: user.role,
     schoolId: user.schoolId,
     emailVerified: true,
     managerVerified: demo ? false : managerVerified,
     demo,
-    emailIdentityChangedAt: user.emailIdentityChangedAt?.getTime() ?? null
+    emailIdentityChangedAt: user.emailIdentityChangedAt?.getTime() ?? null,
+    sessionVersion: user.sessionVersion
   }).setProtectedHeader({ alg: "HS256" })
     .setSubject(user.id).setIssuedAt().setExpirationTime(demo ? "45m" : "7d").sign(key());
   (await cookies()).set(COOKIE, token, {
@@ -39,6 +40,10 @@ export async function getSession() {
     const userId = typeof payload.sub === "string" ? payload.sub : "";
     const issuedAt = typeof payload.iat === "number" ? payload.iat : null;
     const tokenEmailIdentityChangedAt = payload.emailIdentityChangedAt ?? null;
+    const tokenSessionVersion = typeof payload.sessionVersion === "number" &&
+      Number.isSafeInteger(payload.sessionVersion) && payload.sessionVersion >= 0
+      ? payload.sessionVersion
+      : 0;
     if (!userId || payload.emailVerified !== true) return null;
 
     // The signed cookie is the narrow bootstrap selector. Resolve the full
@@ -75,6 +80,7 @@ export async function getSession() {
           passwordChangedAt: true,
           emailVerifiedAt: true,
           emailIdentityChangedAt: true,
+          sessionVersion: true,
           tenantManagerEmail: true,
           isSchoolAdmin: true,
           school: {
@@ -102,7 +108,7 @@ export async function getSession() {
           }
         }
       });
-      if (!candidate) return null;
+      if (!candidate || candidate.sessionVersion !== tokenSessionVersion) return null;
 
       if (isDemo) {
         if (candidate.school.slug !== DEMO_SCHOOL_SLUG || !isDemoIdentity(candidate)) return null;
@@ -130,6 +136,11 @@ export async function getSession() {
       tenantManagerEmail: _tenantManagerEmail,
       ...sessionUser
     } = user;
+    // These sensitive fields are deliberately excluded from the returned
+    // session object after their values have been checked above.
+    void _passwordChangedAt;
+    void _emailIdentityChangedAt;
+    void _tenantManagerEmail;
 
     // A verified tenant-manager session requires a separate platform-scope
     // uniqueness check because the configured manager identity can be linked

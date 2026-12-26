@@ -36,7 +36,7 @@ export async function POST(
 
   const now = new Date();
   try {
-    const result = await withSchoolPrincipalContextTransaction({ id: student.id, schoolId: student.schoolId, role: "STUDENT", isDemo: student.isDemo }, async tx => {
+    const result = await withSchoolPrincipalContextTransaction({ id: student.id, schoolId: student.schoolId, role: "STUDENT", sessionVersion: student.sessionVersion, isDemo: student.isDemo }, async tx => {
       await tx.$queryRawUnsafe<Array<{ id: string }>>(
         'SELECT "id" FROM "LmsLiveQuizSession" WHERE "id" = $1 AND "schoolId" = $2 FOR UPDATE',
         sessionId,
@@ -115,7 +115,7 @@ export async function POST(
     });
 
     if ("failure" in result && typeof result.failure === "string") return error(result.failure, result.status);
-    await dispatchPendingLiveQuizOutboxForSchool({ id: student.id, schoolId: student.schoolId, role: "STUDENT", isDemo: student.isDemo }).catch(() => undefined);
+    await dispatchPendingLiveQuizOutboxForSchool({ id: student.id, schoolId: student.schoolId, role: "STUDENT", sessionVersion: student.sessionVersion, isDemo: student.isDemo }).catch(() => undefined);
     return reply(result);
   } catch (cause) {
     if (cause instanceof SchoolPrincipalContextError) return error("Unauthorized.", 401);

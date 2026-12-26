@@ -218,3 +218,16 @@ The transaction-context foundation is now used by the following protected applic
 - `feedback` POST validates the completed session, participant/enrollment membership and feedback upsert through one verified school-principal transaction. Feedback review GET checks the host session and loads anonymized feedback inside one such transaction.
 - SSE keeps its existing short stream lifetime and PostgreSQL fallback poll. Its initial session authorization runs in a school context; each later session/count poll independently opens a short principal-validated school transaction, so no interactive transaction remains open during streaming or provider subscription.
 - Source regression asserts all three routes use the verified context client and do not reference root Prisma. Production RLS, restricted DB roles, and the remaining quiz-to-subject parent-key chain are still open.
+
+
+## 2026-12-26 public identity-path update
+
+The public quick-check and public student-directory request paths now have explicit transaction-local scope helpers on the stacked security branch. Quick-check is read-only for profile and published-grade reads (with separate exact OTP consumption). Student-directory request uses a read-only precheck and a scoped write transaction for final conflict checks and request insertion. These are partial source migrations and synthetic forced-RLS test inputs only; they do not establish Production RLS enforcement. Public account registration/tenant creation remains a separate bootstrap review item.
+
+## 2026-12-26 public account-registration update
+
+The public registration route now uses read-only registration identity scope for school/StudentDirectory/removal/faculty checks and a matching writable transaction for OTP consumption, invitation claim, School creation, User creation and Enrollment linking. New-school teacher registration binds both normalized proposed name and selected final slug, retaining name and slug advisory locks before creation. Enrollment linking adds a nested exact newly-created User-ID selector. These remain source-level selectors and synthetic forced-RLS test inputs; Production RLS policies and grants are still unimplemented.
+
+## 2026-12-26 public account-registration scope detail
+
+The registration path carries seven initial selectors (School, role, email, Student ID, Faculty ID, proposed school name and chosen slug) across read-only prechecks and the final writable transaction. The final teacher invitation claim additionally has the exact token-hash capability. After User creation, student Enrollment linking nests an eighth selector for the new User ID. The intended policy boundaries are school-scoped prechecks, role/identity-limited duplicate reads, School insert by exact proposed ID/name/slug, User insert by exact school/role/email/identifier tuple, and Enrollment update by school/Student ID/new User ID. This remains source plus synthetic forced-RLS test coverage only, not Production enforcement.

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { findClassChatAccess } from "@/lib/class-chat-access";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
-import { prisma } from "@/lib/prisma";
+import { withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,10 +28,19 @@ export async function POST(request: Request, context: { params: Promise<{ subjec
     return reply({ error: "The attachment does not belong to this class conversation." }, 404);
   }
 
-  const linkedMessage = await prisma.classChatMessage.findFirst({
-    where: { subjectId, fileKey },
-    select: { id: true }
-  });
+  const linkedMessage = await withSchoolPrincipalContextTransaction(
+    {
+      id: access.user.id,
+      schoolId: access.user.schoolId,
+      role: access.user.role,
+      sessionVersion: access.user.sessionVersion,
+      isDemo: access.user.isDemo
+    },
+    transaction => transaction.classChatMessage.findFirst({
+      where: { subjectId, fileKey },
+      select: { id: true }
+    })
+  );
   if (linkedMessage) return reply({ error: "This attachment is already part of a sent message." }, 409);
 
   try {

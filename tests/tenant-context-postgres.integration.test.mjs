@@ -280,20 +280,21 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
     }
 
     await pool.query(
-      "CREATE TEMP TABLE tenant_invitation_probe (token_hash text PRIMARY KEY, email text NOT NULL) ON COMMIT PRESERVE ROWS"
+      "CREATE TEMP TABLE tenant_invitation_probe (token_hash text PRIMARY KEY, email text NOT NULL, accepted boolean NOT NULL DEFAULT false) ON COMMIT PRESERVE ROWS"
     );
     const invitationHashA = "a".repeat(64);
     const invitationHashB = "b".repeat(64);
     await pool.query(
-      "INSERT INTO pg_temp.tenant_invitation_probe (token_hash, email) VALUES ($1, $2), ($3, $4)",
+      "INSERT INTO pg_temp.tenant_invitation_probe (token_hash, email, accepted) VALUES ($1, $2, false), ($3, $4, false)",
       [invitationHashA, "teacher-a@example.invalid", invitationHashB, "teacher-b@example.invalid"]
     );
-    await pool.query("GRANT SELECT ON tenant_invitation_probe TO " + runtimeRole);
+    await pool.query("GRANT SELECT, UPDATE ON tenant_invitation_probe TO " + runtimeRole);
     await pool.query("ALTER TABLE tenant_invitation_probe ENABLE ROW LEVEL SECURITY");
     await pool.query("ALTER TABLE tenant_invitation_probe FORCE ROW LEVEL SECURITY");
     await pool.query(
       "CREATE POLICY tenant_invitation_probe_isolation ON tenant_invitation_probe " +
-      "USING (token_hash = NULLIF(current_setting('app.current_public_tenant_invitation_hash', true), ''))"
+      "USING (token_hash = NULLIF(current_setting('app.current_public_tenant_invitation_hash', true), '')) " +
+      "WITH CHECK (token_hash = NULLIF(current_setting('app.current_public_tenant_invitation_hash', true), ''))"
     );
 
     const invitationRows = await runTransaction(async transaction => {
@@ -312,6 +313,40 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
     });
     assert.deepEqual(invitationRows, [{ token_hash: invitationHashA, email: "teacher-a@example.invalid" }],
       "Public invitation lookup must reveal only the exact token-hash row.");
+    const invitationClaim = await runTransaction(async transaction =>
+      withTransactionLocalTenantContext(
+        async callback => callback(transaction),
+        invitationHashA,
+        TENANT_CONTEXT_SETTING_NAMES.publicTenantInvitationHash,
+        async contextualTransaction => {
+          await contextualTransaction.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+          return contextualTransaction.$executeRawUnsafe(
+            "UPDATE pg_temp.tenant_invitation_probe SET accepted = true WHERE token_hash = $1 AND accepted = false",
+            invitationHashA
+          );
+        }
+      )
+    );
+    assert.equal(invitationClaim, 1,
+      "Only the exact invitation token may be claimed under its capability.");
+
+    const secondInvitationClaim = await runTransaction(async transaction =>
+      withTransactionLocalTenantContext(
+        async callback => callback(transaction),
+        invitationHashA,
+        TENANT_CONTEXT_SETTING_NAMES.publicTenantInvitationHash,
+        async contextualTransaction => {
+          await contextualTransaction.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+          return contextualTransaction.$executeRawUnsafe(
+            "UPDATE pg_temp.tenant_invitation_probe SET accepted = true WHERE token_hash = $1 AND accepted = false",
+            invitationHashA
+          );
+        }
+      )
+    );
+    assert.equal(secondInvitationClaim, 0,
+      "An invitation must not be claimable a second time after its accepted state is set.");
+
 
     const invitationRowsWithoutCapability = await runTransaction(async transaction => {
       await transaction.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
@@ -452,6 +487,628 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
     assert.ok(unscopedChallengeRows.challengeId === null || unscopedChallengeRows.challengeId === "");
     assert.ok(unscopedChallengeRows.bindingHash === null || unscopedChallengeRows.bindingHash === "",
       "Both transaction-local challenge settings must clear before pooled connection reuse.");
+
+    await pool.query(
+      "CREATE TEMP TABLE public_quick_check_probe (school_id text NOT NULL, student_number text NOT NULL, email text NOT NULL, label text NOT NULL) ON COMMIT PRESERVE ROWS"
+    );
+    await pool.query(
+      "INSERT INTO pg_temp.public_quick_check_probe (school_id, student_number, email, label) VALUES " +
+      "('school-a', 'STU-A', 'student-a@example.invalid', 'A'), " +
+      "('school-a', 'STU-B', 'student-b@example.invalid', 'B'), " +
+      "('school-b', 'STU-A', 'student-a@example.invalid', 'C'), " +
+      "('school-a', 'STU-A', 'other@example.invalid', 'D')"
+    );
+    await pool.query("GRANT SELECT ON public_quick_check_probe TO " + runtimeRole);
+    await pool.query("ALTER TABLE public_quick_check_probe ENABLE ROW LEVEL SECURITY");
+    await pool.query("ALTER TABLE public_quick_check_probe FORCE ROW LEVEL SECURITY");
+    await pool.query(
+      "CREATE POLICY public_quick_check_probe_isolation ON public_quick_check_probe " +
+      "USING (school_id = NULLIF(current_setting('app.current_public_quick_check_school_id', true), '') " +
+      "AND student_number = NULLIF(current_setting('app.current_public_quick_check_student_number', true), '') " +
+      "AND email = NULLIF(current_setting('app.current_public_quick_check_email', true), ''))"
+    );
+
+    const withQuickCheckScope = (transaction, schoolId, studentNumber, email, operation) =>
+      withTransactionLocalTenantContext(
+        async callback => callback(transaction),
+        schoolId,
+        TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckSchoolId,
+        async schoolTx => withTransactionLocalTenantContext(
+          async callback => callback(schoolTx),
+          studentNumber,
+          TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckStudentNumber,
+          async studentTx => withTransactionLocalTenantContext(
+            async callback => callback(studentTx),
+            email,
+            TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckEmail,
+            operation
+          )
+        )
+      );
+
+    const quickCheckRows = await runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+      return withQuickCheckScope(
+        transaction,
+        "school-a",
+        "STU-A",
+        "student-a@example.invalid",
+        async quickCheckTx => {
+          await quickCheckTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+          return quickCheckTx.$queryRawUnsafe(
+            "SELECT school_id, student_number, email, label FROM pg_temp.public_quick_check_probe ORDER BY label"
+          );
+        }
+      );
+    });
+    assert.deepEqual(quickCheckRows, [{
+      school_id: "school-a",
+      student_number: "STU-A",
+      email: "student-a@example.invalid",
+      label: "A"
+    }], "The public quick-check capability may read only the exact school, Student ID and email tuple.");
+
+    const wrongEmailRows = await runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+      return withQuickCheckScope(
+        transaction,
+        "school-a",
+        "STU-A",
+        "other@example.invalid",
+        async quickCheckTx => {
+          await quickCheckTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+          return quickCheckTx.$queryRawUnsafe(
+            "SELECT school_id, student_number, email FROM pg_temp.public_quick_check_probe"
+          );
+        }
+      );
+    });
+    assert.deepEqual(wrongEmailRows, [],
+      "A matching school and Student ID with a different email must reveal no row.");
+
+    const unscopedQuickCheckRows = await runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+      const rows = await transaction.$queryRawUnsafe(
+        "SELECT school_id, student_number, email FROM pg_temp.public_quick_check_probe"
+      );
+      const settings = await transaction.$queryRawUnsafe(
+        "SELECT current_setting($1, true) AS school_id, current_setting($2, true) AS student_number, current_setting($3, true) AS email",
+        TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckSchoolId,
+        TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckStudentNumber,
+        TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckEmail
+      );
+      return { rows, settings: settings[0] };
+    });
+    assert.deepEqual(unscopedQuickCheckRows.rows, [],
+      "The quick-check scope must not leak to the next transaction.");
+    for (const value of Object.values(unscopedQuickCheckRows.settings)) {
+      assert.ok(value === null || value === "",
+        "All three quick-check settings must clear before pooled connection reuse.");
+    }
+
+    await pool.query(
+      "CREATE TEMP TABLE public_student_directory_school_probe (school_id text PRIMARY KEY, is_active boolean NOT NULL) ON COMMIT PRESERVE ROWS"
+    );
+    await pool.query(
+      "INSERT INTO pg_temp.public_student_directory_school_probe (school_id, is_active) VALUES ('school-a', true), ('school-b', true), ('school-c', false), ('school-d', true)"
+    );
+    await pool.query(
+      "CREATE TEMP TABLE public_student_directory_teacher_probe (school_id text NOT NULL, role text NOT NULL) ON COMMIT PRESERVE ROWS"
+    );
+    await pool.query(
+      "INSERT INTO pg_temp.public_student_directory_teacher_probe (school_id, role) VALUES ('school-a', 'TEACHER'), ('school-b', 'TEACHER')"
+    );
+    await pool.query("GRANT SELECT ON public_student_directory_school_probe TO " + runtimeRole);
+    await pool.query("GRANT SELECT ON public_student_directory_teacher_probe TO " + runtimeRole);
+    await pool.query("ALTER TABLE public_student_directory_school_probe ENABLE ROW LEVEL SECURITY");
+    await pool.query("ALTER TABLE public_student_directory_school_probe FORCE ROW LEVEL SECURITY");
+    await pool.query("ALTER TABLE public_student_directory_teacher_probe ENABLE ROW LEVEL SECURITY");
+    await pool.query("ALTER TABLE public_student_directory_teacher_probe FORCE ROW LEVEL SECURITY");
+    await pool.query(
+      "CREATE POLICY public_student_directory_school_probe_isolation ON public_student_directory_school_probe " +
+      "USING (school_id = NULLIF(current_setting('app.current_public_student_directory_request_school_id', true), ''))"
+    );
+    await pool.query(
+      "CREATE POLICY public_student_directory_teacher_probe_isolation ON public_student_directory_teacher_probe " +
+      "USING (school_id = NULLIF(current_setting('app.current_public_student_directory_request_school_id', true), '') AND role = 'TEACHER')"
+    );
+
+    await pool.query(
+      "CREATE TEMP TABLE public_student_directory_conflict_probe (school_id text NOT NULL, student_number text NOT NULL, email text NOT NULL, kind text NOT NULL) ON COMMIT PRESERVE ROWS"
+    );
+    await pool.query(
+      "INSERT INTO pg_temp.public_student_directory_conflict_probe (school_id, student_number, email, kind) VALUES " +
+      "('school-a', 'STU-A', 'other-a@example.invalid', 'directory-student-number'), " +
+      "('school-a', 'OTHER', 'student-a@example.invalid', 'account-email'), " +
+      "('school-b', 'STU-A', 'student-a@example.invalid', 'other-school'), " +
+      "('school-a', 'OTHER', 'other@example.invalid', 'unrelated')"
+    );
+    await pool.query(
+      "CREATE TEMP TABLE public_student_directory_pending_probe (school_id text NOT NULL, student_number text NOT NULL, status text NOT NULL) ON COMMIT PRESERVE ROWS"
+    );
+    await pool.query(
+      "INSERT INTO pg_temp.public_student_directory_pending_probe (school_id, student_number, status) VALUES " +
+      "('school-a', 'STU-A', 'PENDING'), ('school-a', 'STU-B', 'PENDING'), ('school-b', 'STU-A', 'PENDING')"
+    );
+    await pool.query(
+      "CREATE TEMP TABLE public_student_directory_request_insert_probe (school_id text NOT NULL, student_number text NOT NULL, email text NOT NULL, status text NOT NULL) ON COMMIT PRESERVE ROWS"
+    );
+    await pool.query("GRANT SELECT ON public_student_directory_conflict_probe TO " + runtimeRole);
+    await pool.query("GRANT SELECT ON public_student_directory_pending_probe TO " + runtimeRole);
+    await pool.query("GRANT SELECT, INSERT ON public_student_directory_request_insert_probe TO " + runtimeRole);
+    for (const table of [
+      "public_student_directory_conflict_probe",
+      "public_student_directory_pending_probe",
+      "public_student_directory_request_insert_probe"
+    ]) {
+      await pool.query("ALTER TABLE " + table + " ENABLE ROW LEVEL SECURITY");
+      await pool.query("ALTER TABLE " + table + " FORCE ROW LEVEL SECURITY");
+    }
+    await pool.query(
+      "CREATE POLICY public_student_directory_conflict_probe_isolation ON public_student_directory_conflict_probe " +
+      "USING (school_id = NULLIF(current_setting('app.current_public_student_directory_request_school_id', true), '') " +
+      "AND (student_number = NULLIF(current_setting('app.current_public_student_directory_request_student_number', true), '') " +
+      "OR email = NULLIF(current_setting('app.current_public_student_directory_request_email', true), '')))"
+    );
+    await pool.query(
+      "CREATE POLICY public_student_directory_pending_probe_isolation ON public_student_directory_pending_probe " +
+      "USING (school_id = NULLIF(current_setting('app.current_public_student_directory_request_school_id', true), '') " +
+      "AND student_number = NULLIF(current_setting('app.current_public_student_directory_request_student_number', true), ''))"
+    );
+    await pool.query(
+      "CREATE POLICY public_student_directory_request_insert_probe_isolation ON public_student_directory_request_insert_probe " +
+      "USING (school_id = NULLIF(current_setting('app.current_public_student_directory_request_school_id', true), '') " +
+      "AND student_number = NULLIF(current_setting('app.current_public_student_directory_request_student_number', true), '') " +
+      "AND email = NULLIF(current_setting('app.current_public_student_directory_request_email', true), '')) " +
+      "WITH CHECK (school_id = NULLIF(current_setting('app.current_public_student_directory_request_school_id', true), '') " +
+      "AND student_number = NULLIF(current_setting('app.current_public_student_directory_request_student_number', true), '') " +
+      "AND email = NULLIF(current_setting('app.current_public_student_directory_request_email', true), ''))"
+    );
+
+    const withDirectoryScope = (transaction, schoolId, studentNumber, email, operation) =>
+      withTransactionLocalTenantContext(
+        async callback => callback(transaction),
+        schoolId,
+        TENANT_CONTEXT_SETTING_NAMES.publicStudentDirectoryRequestSchoolId,
+        async schoolTx => withTransactionLocalTenantContext(
+          async callback => callback(schoolTx),
+          studentNumber,
+          TENANT_CONTEXT_SETTING_NAMES.publicStudentDirectoryRequestStudentNumber,
+          async studentTx => withTransactionLocalTenantContext(
+            async callback => callback(studentTx),
+            email,
+            TENANT_CONTEXT_SETTING_NAMES.publicStudentDirectoryRequestEmail,
+            operation
+          )
+        )
+      );
+
+    const readySchoolRows = await runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+      return withDirectoryScope(
+        transaction, "school-a", "STU-A", "student-a@example.invalid",
+        async scopedTx => {
+          await scopedTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+          return scopedTx.$queryRawUnsafe(
+            "SELECT school_id FROM pg_temp.public_student_directory_school_probe s " +
+            "WHERE s.is_active = true AND EXISTS (" +
+            "SELECT 1 FROM pg_temp.public_student_directory_teacher_probe t " +
+            "WHERE t.school_id = s.school_id AND t.role = 'TEACHER')"
+          );
+        }
+      );
+    });
+    assert.deepEqual(readySchoolRows, [{ school_id: "school-a" }],
+      "The selected school is available only when its scoped School row is active and it has a visible teacher.");
+
+    const noTeacherSchoolRows = await runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+      return withDirectoryScope(
+        transaction, "school-d", "STU-A", "student-a@example.invalid",
+        async scopedTx => {
+          await scopedTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+          return scopedTx.$queryRawUnsafe(
+            "SELECT school_id FROM pg_temp.public_student_directory_school_probe s " +
+            "WHERE s.is_active = true AND EXISTS (" +
+            "SELECT 1 FROM pg_temp.public_student_directory_teacher_probe t " +
+            "WHERE t.school_id = s.school_id AND t.role = 'TEACHER')"
+          );
+        }
+      );
+    });
+    assert.deepEqual(noTeacherSchoolRows, [],
+      "An active school without a teacher must not accept a public student-directory request.");
+
+    const directoryConflictRows = await runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+      return withDirectoryScope(
+        transaction, "school-a", "STU-A", "student-a@example.invalid",
+        async scopedTx => {
+          await scopedTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+          return scopedTx.$queryRawUnsafe(
+            "SELECT kind FROM pg_temp.public_student_directory_conflict_probe ORDER BY kind"
+          );
+        }
+      );
+    });
+    assert.deepEqual(directoryConflictRows.map(row => row.kind), [
+      "account-email", "directory-student-number"
+    ], "Conflict checks may see matching Student ID OR email only within the selected school.");
+
+    const pendingRows = await runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+      return withDirectoryScope(
+        transaction, "school-a", "STU-A", "student-a@example.invalid",
+        async scopedTx => {
+          await scopedTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+          return scopedTx.$queryRawUnsafe(
+            "SELECT school_id, student_number FROM pg_temp.public_student_directory_pending_probe"
+          );
+        }
+      );
+    });
+    assert.deepEqual(pendingRows, [{ school_id: "school-a", student_number: "STU-A" }],
+      "Pending request lookup sees only the exact school and Student ID.");
+
+    const ownRequestInsert = await runTransaction(async transaction =>
+      withDirectoryScope(
+        transaction, "school-a", "STU-A", "student-a@example.invalid",
+        async scopedTx => {
+          await scopedTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+          return scopedTx.$executeRawUnsafe(
+            "INSERT INTO pg_temp.public_student_directory_request_insert_probe (school_id, student_number, email, status) VALUES ($1, $2, $3, $4)",
+            "school-a", "STU-A", "student-a@example.invalid", "PENDING"
+          );
+        }
+      )
+    );
+    assert.equal(ownRequestInsert, 1,
+      "An exact school/Student ID/email request may be inserted.");
+
+    await assert.rejects(runTransaction(async transaction =>
+      withDirectoryScope(
+        transaction, "school-a", "STU-A", "student-a@example.invalid",
+        async scopedTx => {
+          await scopedTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+          return scopedTx.$executeRawUnsafe(
+            "INSERT INTO pg_temp.public_student_directory_request_insert_probe (school_id, student_number, email, status) VALUES ($1, $2, $3, $4)",
+            "school-a", "STU-A", "other@example.invalid", "PENDING"
+          );
+        }
+      )
+    ), /row-level security/i);
+
+    const unscopedDirectoryRows = await runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+      const conflicts = await transaction.$queryRawUnsafe(
+        "SELECT kind FROM pg_temp.public_student_directory_conflict_probe"
+      );
+      const pending = await transaction.$queryRawUnsafe(
+        "SELECT school_id, student_number FROM pg_temp.public_student_directory_pending_probe"
+      );
+      const inserted = await transaction.$queryRawUnsafe(
+        "SELECT school_id, student_number, email FROM pg_temp.public_student_directory_request_insert_probe"
+      );
+      return { conflicts, pending, inserted };
+    });
+    assert.deepEqual(unscopedDirectoryRows, { conflicts: [], pending: [], inserted: [] },
+      "Student-directory capabilities must not survive transaction completion.");
+
+    await pool.query(
+      "CREATE TEMP TABLE public_registration_school_probe (id text PRIMARY KEY, name text NOT NULL, slug text NOT NULL, is_active boolean NOT NULL) ON COMMIT PRESERVE ROWS"
+    );
+    await pool.query(
+      "INSERT INTO pg_temp.public_registration_school_probe (id, name, slug, is_active) VALUES " +
+      "('school-a', 'Existing School', 'exs', true), " +
+      "('school-b', 'Other School', 'oth', true), " +
+      "('school-slug', 'Other Institute', 'fcu', true)"
+    );
+    await pool.query(
+      "CREATE TEMP TABLE public_registration_user_probe (school_id text NOT NULL, role text NOT NULL, email text NOT NULL, student_number text NULL, faculty_id text NULL) ON COMMIT PRESERVE ROWS"
+    );
+    await pool.query(
+      "INSERT INTO pg_temp.public_registration_user_probe (school_id, role, email, student_number, faculty_id) VALUES " +
+      "('school-a', 'TEACHER', 'existing-teacher@example.invalid', NULL, 'FAC-1'), " +
+      "('school-a', 'TEACHER', 'school-teacher@example.invalid', NULL, 'FAC-2'), " +
+      "('school-b', 'TEACHER', 'other-school-teacher@example.invalid', NULL, 'FAC-1')"
+    );
+    await pool.query("GRANT SELECT, INSERT ON public_registration_school_probe TO " + runtimeRole);
+    await pool.query("GRANT SELECT, INSERT ON public_registration_user_probe TO " + runtimeRole);
+    await pool.query("ALTER TABLE public_registration_school_probe ENABLE ROW LEVEL SECURITY");
+    await pool.query("ALTER TABLE public_registration_school_probe FORCE ROW LEVEL SECURITY");
+    await pool.query("ALTER TABLE public_registration_user_probe ENABLE ROW LEVEL SECURITY");
+    await pool.query("ALTER TABLE public_registration_user_probe FORCE ROW LEVEL SECURITY");
+    await pool.query(
+      "CREATE POLICY public_registration_school_probe_scope ON public_registration_school_probe " +
+      "USING (id = NULLIF(current_setting('app.current_public_account_registration_school_id', true), '') " +
+      "OR lower(name) = NULLIF(current_setting('app.current_public_account_registration_school_name', true), '-') " +
+      "OR lower(slug) = NULLIF(current_setting('app.current_public_account_registration_school_slug', true), '-')) " +
+      "WITH CHECK (id = NULLIF(current_setting('app.current_public_account_registration_school_id', true), '') " +
+      "AND lower(name) = NULLIF(current_setting('app.current_public_account_registration_school_name', true), '-') " +
+      "AND lower(slug) = NULLIF(current_setting('app.current_public_account_registration_school_slug', true), '-'))"
+    );
+    await pool.query(
+      "CREATE POLICY public_registration_user_probe_scope ON public_registration_user_probe " +
+      "USING (school_id = NULLIF(current_setting('app.current_public_account_registration_school_id', true), '') " +
+      "AND (email = NULLIF(current_setting('app.current_public_account_registration_email', true), '') " +
+      "OR (student_number = NULLIF(current_setting('app.current_public_account_registration_student_number', true), '-') " +
+      "AND current_setting('app.current_public_account_registration_student_number', true) <> '-') " +
+      "OR (faculty_id = NULLIF(current_setting('app.current_public_account_registration_faculty_id', true), '-') " +
+      "AND current_setting('app.current_public_account_registration_faculty_id', true) <> '-') " +
+      "OR role = 'TEACHER')) " +
+      "WITH CHECK (school_id = NULLIF(current_setting('app.current_public_account_registration_school_id', true), '') " +
+      "AND role = NULLIF(current_setting('app.current_public_account_registration_role', true), '') " +
+      "AND email = NULLIF(current_setting('app.current_public_account_registration_email', true), '') " +
+      "AND coalesce(student_number, '-') = NULLIF(current_setting('app.current_public_account_registration_student_number', true), '-') " +
+      "AND coalesce(faculty_id, '-') = NULLIF(current_setting('app.current_public_account_registration_faculty_id', true), '-'))"
+    );
+
+    const withAccountRegistrationUserScope = (transaction, userId, operation) =>
+      withTransactionLocalTenantContext(
+        async callback => callback(transaction),
+        userId,
+        TENANT_CONTEXT_SETTING_NAMES.publicAccountRegistrationUserId,
+        operation
+      );
+
+    await pool.query(
+      "CREATE TEMP TABLE public_registration_enrollment_probe (school_id text NOT NULL, student_number text NOT NULL, student_user_id text NULL) ON COMMIT PRESERVE ROWS"
+    );
+    await pool.query(
+      "INSERT INTO pg_temp.public_registration_enrollment_probe (school_id, student_number, student_user_id) VALUES " +
+      "('school-a', 'STU-A', NULL), ('school-b', 'STU-A', NULL)"
+    );
+    await pool.query("GRANT SELECT, UPDATE ON public_registration_enrollment_probe TO " + runtimeRole);
+    await pool.query("ALTER TABLE public_registration_enrollment_probe ENABLE ROW LEVEL SECURITY");
+    await pool.query("ALTER TABLE public_registration_enrollment_probe FORCE ROW LEVEL SECURITY");
+    await pool.query(
+      "CREATE POLICY public_registration_enrollment_probe_scope ON public_registration_enrollment_probe " +
+      "USING (school_id = NULLIF(current_setting('app.current_public_account_registration_school_id', true), '') " +
+      "AND student_number = NULLIF(current_setting('app.current_public_account_registration_student_number', true), '-') " +
+      "AND (student_user_id IS NULL OR student_user_id = NULLIF(current_setting('app.current_public_account_registration_user_id', true), ''))) " +
+      "WITH CHECK (school_id = NULLIF(current_setting('app.current_public_account_registration_school_id', true), '') " +
+      "AND student_number = NULLIF(current_setting('app.current_public_account_registration_student_number', true), '-') " +
+      "AND student_user_id = NULLIF(current_setting('app.current_public_account_registration_user_id', true), ''))"
+    );
+
+    const withAccountRegistrationScope = (transaction, scope, operation) =>
+      withTransactionLocalTenantContext(
+        async callback => callback(transaction),
+        scope.schoolId,
+        TENANT_CONTEXT_SETTING_NAMES.publicAccountRegistrationSchoolId,
+        async schoolTx => withTransactionLocalTenantContext(
+          async callback => callback(schoolTx),
+          scope.role,
+          TENANT_CONTEXT_SETTING_NAMES.publicAccountRegistrationRole,
+          async roleTx => withTransactionLocalTenantContext(
+            async callback => callback(roleTx),
+            scope.email,
+            TENANT_CONTEXT_SETTING_NAMES.publicAccountRegistrationEmail,
+            async emailTx => withTransactionLocalTenantContext(
+              async callback => callback(emailTx),
+              scope.studentNumber,
+              TENANT_CONTEXT_SETTING_NAMES.publicAccountRegistrationStudentNumber,
+              async studentTx => withTransactionLocalTenantContext(
+                async callback => callback(studentTx),
+                scope.facultyId,
+                TENANT_CONTEXT_SETTING_NAMES.publicAccountRegistrationFacultyId,
+                async facultyTx => withTransactionLocalTenantContext(
+                  async callback => callback(facultyTx),
+                  scope.schoolName,
+                  TENANT_CONTEXT_SETTING_NAMES.publicAccountRegistrationSchoolName,
+                  async nameTx => withTransactionLocalTenantContext(
+                    async callback => callback(nameTx),
+                    scope.schoolSlug,
+                    TENANT_CONTEXT_SETTING_NAMES.publicAccountRegistrationSchoolSlug,
+                    operation
+                  )
+                )
+              )
+            )
+          )
+        )
+      );
+
+    const teacherFacultyConflict = await runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+      return withAccountRegistrationScope(
+        transaction,
+        {
+          schoolId: "school-a",
+          role: "TEACHER",
+          email: "new-teacher@example.invalid",
+          studentNumber: "-",
+          facultyId: "FAC-1",
+          schoolName: "-",
+          schoolSlug: "-"
+        },
+        async scopedTx => {
+          await scopedTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+          return scopedTx.$queryRawUnsafe(
+            "SELECT school_id, faculty_id FROM pg_temp.public_registration_user_probe WHERE school_id = $1 AND faculty_id = $2",
+            "school-a", "FAC-1"
+          );
+        }
+      );
+    });
+    assert.deepEqual(teacherFacultyConflict, [{ school_id: "school-a", faculty_id: "FAC-1" }],
+      "A teacher registration may see the exact same-school Faculty ID conflict but not another school's row.");
+
+    const studentSchoolReadiness = await runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+      return withAccountRegistrationScope(
+        transaction,
+        {
+          schoolId: "school-a",
+          role: "STUDENT",
+          email: "student-a@example.invalid",
+          studentNumber: "STU-A",
+          facultyId: "-",
+          schoolName: "-",
+          schoolSlug: "-"
+        },
+        async scopedTx => {
+          await scopedTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+          const teachers = await scopedTx.$queryRawUnsafe(
+            "SELECT school_id, role FROM pg_temp.public_registration_user_probe WHERE role = 'TEACHER'"
+          );
+          const selectedSchool = await scopedTx.$queryRawUnsafe(
+            "SELECT id FROM pg_temp.public_registration_school_probe WHERE id = $1 AND is_active = true",
+            "school-a"
+          );
+          return { teachers, selectedSchool };
+        }
+      );
+    });
+    assert.deepEqual(studentSchoolReadiness.teachers.map(row => row.school_id), ["school-a", "school-a"],
+      "Student registration readiness can see teachers only within its selected school.");
+    assert.deepEqual(studentSchoolReadiness.selectedSchool, [{ id: "school-a" }],
+      "Student registration can resolve only its selected active school.");
+
+    const newSchoolScope = {
+      schoolId: "new-school-candidate-123",
+      role: "TEACHER",
+      email: "new-teacher@example.invalid",
+      studentNumber: "-",
+      facultyId: "FAC-NEW",
+      schoolName: "filamer christian university",
+      schoolSlug: "fcu"
+    };
+    const existingSlugCollision = await runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+      return withAccountRegistrationScope(
+        transaction,
+        newSchoolScope,
+        async scopedTx => {
+          await scopedTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+          return scopedTx.$queryRawUnsafe(
+            "SELECT id, slug FROM pg_temp.public_registration_school_probe WHERE slug = $1",
+            "fcu"
+          );
+        }
+      );
+    });
+    assert.deepEqual(existingSlugCollision, [{ id: "school-slug", slug: "fcu" }],
+      "A new-school request may see an existing row that collides with its exact proposed slug.");
+
+    const chosenSlug = "fcu-newsch01";
+    const createNewSchoolAndTeacher = await runTransaction(async transaction =>
+      withAccountRegistrationScope(
+        transaction,
+        { ...newSchoolScope, schoolSlug: chosenSlug },
+        async scopedTx => {
+          await scopedTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+          const schoolRows = await scopedTx.$executeRawUnsafe(
+            "INSERT INTO pg_temp.public_registration_school_probe (id, name, slug, is_active) VALUES ($1, $2, $3, true)",
+            "new-school-candidate-123", "Filamer Christian University", chosenSlug
+          );
+          const userRows = await scopedTx.$executeRawUnsafe(
+            "INSERT INTO pg_temp.public_registration_user_probe (school_id, role, email, student_number, faculty_id) VALUES ($1, $2, $3, NULL, $4)",
+            "new-school-candidate-123", "TEACHER", "new-teacher@example.invalid", "FAC-NEW"
+          );
+          return { schoolRows, userRows };
+        }
+      )
+    );
+    assert.deepEqual(createNewSchoolAndTeacher, { schoolRows: 1, userRows: 1 },
+      "New School and first Teacher inserts pass only for the bound ID/name/slug/role/email/faculty tuple.");
+
+    await assert.rejects(runTransaction(async transaction =>
+      withAccountRegistrationScope(
+        transaction,
+        {
+          schoolId: "school-a",
+          role: "STUDENT",
+          email: "student-a@example.invalid",
+          studentNumber: "STU-A",
+          facultyId: "-",
+          schoolName: "-",
+          schoolSlug: "-"
+        },
+        async scopedTx => {
+          await scopedTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+          return scopedTx.$executeRawUnsafe(
+            "INSERT INTO pg_temp.public_registration_user_probe (school_id, role, email, student_number, faculty_id) VALUES ($1, $2, $3, $4, NULL)",
+            "school-a", "STUDENT", "other-email@example.invalid", "STU-A"
+          );
+        }
+      )
+    ), /row-level security/i,
+    "User creation must reject a Student account whose email differs from the scoped identity.");
+
+    const linkedEnrollment = await runTransaction(async transaction =>
+      withAccountRegistrationScope(
+        transaction,
+        {
+          schoolId: "school-a",
+          role: "STUDENT",
+          email: "student-a@example.invalid",
+          studentNumber: "STU-A",
+          facultyId: "-",
+          schoolName: "-",
+          schoolSlug: "-"
+        },
+        scopedTx => withAccountRegistrationUserScope(
+          scopedTx,
+          "student-user-new",
+          async enrollmentTx => {
+            await enrollmentTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+            return enrollmentTx.$executeRawUnsafe(
+              "UPDATE pg_temp.public_registration_enrollment_probe SET student_user_id = $1 WHERE school_id = $2 AND student_number = $3 AND student_user_id IS NULL",
+              "student-user-new", "school-a", "STU-A"
+            );
+          }
+        )
+      )
+    );
+    assert.equal(linkedEnrollment, 1,
+      "Student registration may link only the exact school/Student ID to the exact newly created User ID.");
+
+    await assert.rejects(runTransaction(async transaction =>
+      withAccountRegistrationScope(
+        transaction,
+        {
+          schoolId: "school-a",
+          role: "STUDENT",
+          email: "student-a@example.invalid",
+          studentNumber: "STU-A",
+          facultyId: "-",
+          schoolName: "-",
+          schoolSlug: "-"
+        },
+        scopedTx => withAccountRegistrationUserScope(
+          scopedTx,
+          "student-user-new",
+          async enrollmentTx => {
+            await enrollmentTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+            return enrollmentTx.$executeRawUnsafe(
+              "UPDATE pg_temp.public_registration_enrollment_probe SET student_user_id = $1 WHERE school_id = $2 AND student_number = $3",
+              "different-user", "school-a", "STU-A"
+            );
+          }
+        )
+      )
+    ), /row-level security/i,
+    "Enrollment linking must reject a User ID that differs from the exact registration principal.");
+
+    const registrationSettingsAfterPoolReuse = await runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+      return transaction.$queryRawUnsafe(
+        "SELECT " +
+        "current_setting('app.current_public_account_registration_school_id', true) AS school_id, " +
+        "current_setting('app.current_public_account_registration_role', true) AS role, " +
+        "current_setting('app.current_public_account_registration_email', true) AS email, " +
+        "current_setting('app.current_public_account_registration_student_number', true) AS student_number, " +
+        "current_setting('app.current_public_account_registration_faculty_id', true) AS faculty_id, " +
+        "current_setting('app.current_public_account_registration_school_name', true) AS school_name, " +
+        "current_setting('app.current_public_account_registration_school_slug', true) AS school_slug, " +
+        "current_setting('app.current_public_account_registration_user_id', true) AS user_id"
+      );
+    });
+    for (const value of Object.values(registrationSettingsAfterPoolReuse[0])) {
+      assert.ok(value === null || value === "",
+        "All eight account-registration selectors must clear before pooled connection reuse.");
+    }
 
     await pool.query(
       "CREATE TEMP TABLE password_reset_token_probe (token_hash text PRIMARY KEY, user_id text NOT NULL, used boolean NOT NULL DEFAULT false) ON COMMIT PRESERVE ROWS"

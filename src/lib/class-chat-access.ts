@@ -18,6 +18,7 @@ export async function findClassChatAccess(subjectId: string) {
       id: user.id,
       schoolId: user.schoolId,
       role: user.role,
+      sessionVersion: user.sessionVersion,
       isDemo: user.isDemo
     }, async tx => user.role === "TEACHER"
       ? tx.subject.findFirst({

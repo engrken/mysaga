@@ -31,8 +31,8 @@ export async function GET(
 
   const actorId = teacher?.id ?? student!.id;
   const principal = teacher
-    ? { id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER" as const, isDemo: teacher.isDemo }
-    : { id: student!.id, schoolId: student!.schoolId, role: "STUDENT" as const, isDemo: student!.isDemo };
+    ? { id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER" as const, sessionVersion: teacher.sessionVersion, isDemo: teacher.isDemo }
+    : { id: student!.id, schoolId: student!.schoolId, role: "STUDENT" as const, sessionVersion: student!.sessionVersion, isDemo: student!.isDemo };
   const throttle = await checkAuthThrottle(
     request,
     "live-quiz-leaderboard:" + actorId,
