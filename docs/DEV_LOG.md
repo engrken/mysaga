@@ -3328,9 +3328,9 @@ The all-user rollout remains the release target: all regular authenticated teach
 
 ## 2026-12-26 — Student assignment file authorization tenant scope (source/CI only)
 
-- Moved R2 assignment upload-URL authorization, shared student/teacher R2 submission download authorization, Google Drive resumable-upload session setup authorization, and Google Drive attachment ownership preflight into verified school-principal transactions.
+- Moved private Vercel Blob activity-file download authorization, R2 assignment upload-URL authorization, shared student/teacher R2 submission download authorization, Google Drive resumable-upload session setup authorization, and Google Drive attachment ownership preflight into verified school-principal transactions.
 - All protected database lookups now use the transaction client: assignment/class publication and availability, enrollment identity, grade-record lock, offline-submission state, student Drive connection, and the exact submission/attachment download ownership relation.
 - Preserved existing R2 file-size/signature constraints, private no-store download behavior, student/teacher ownership checks, and Google Drive appProperties verification. R2 signing, Google token retrieval and Google API calls remain after commit.
 - Explicitly reject demo accounts for student upload and shared file-download paths; the Google Drive submission routes already retain their verified-student/demo guards.
-- Added source regression tests for all four endpoints and wired them into Learning Workspace regression CI. These static contracts verify the absence of root Prisma access and the provider-after-commit boundary; exact-head CI is still required.
+- Added source regression tests for all five endpoints and wired them into Learning Workspace regression CI. These static contracts verify the absence of root Prisma access and the provider-after-commit boundary; exact-head CI is still required.
 - No Production database, RLS policy, grant, migration, Neon resource, Drive permission, provider grant, secret/environment, merge or deployment change was performed.
