@@ -807,7 +807,7 @@ test("submitted and verified grade records are immutable outside the audited cor
     const latestStatus = handler.indexOf("tx.subject.findFirst", lock);
     const write = Math.max(handler.indexOf("tx.assessment.create", lock), handler.indexOf('INSERT INTO "Score"', lock));
     assert.ok(lock >= 0 && latestStatus > lock && write > latestStatus);
-    assert.match(handler, /currentSubject\.gradeStatus !== "DRAFT"/);
+    assert.match(handler, /subject\.gradeStatus !== "DRAFT"/);
   }
 
   const saveScoreStart = portal.indexOf("function saveScore(");
