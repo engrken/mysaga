@@ -65,3 +65,16 @@ The generic pre-session `EmailVerificationChallenge` table remains a global iden
 The disposable PostgreSQL 16 integration suite adds a synthetic challenge table with forced RLS and the restricted fixture role. It verifies visibility and mutation with the exact ID/hash pair, denial when the ID is paired with another challenge's hash, denial without either setting, and cleanup of both transaction-local values on pooled connection reuse. The existing `live-quiz-postgres-integration.yml` already runs this tenant-context integration test on its local PostgreSQL service.
 
 **Remaining identity boundaries:** this does not complete the entire account-registration/tenant-creation transaction, Google-first invitation callback, Google identity-link bootstrap, public recovery mechanisms not yet moved to their own exact capability, or restricted Production-role grant design. These must remain separately reviewed before RLS is enabled. This tranche changes no schema, Production database policy, database grant or tenant data.
+
+
+## 2026-12-26 — Announcement API tenant-context adoption (source-only branch)
+
+The next route group now has a source-level migration on `security/saga-announcement-routes-tenant-context-20261226`:
+
+- Class announcement GET/POST uses a single verified teacher-principal transaction for Subject ownership, recipient count, and announcement rows.
+- Class announcement PATCH/DELETE repeats the teacher + school + Subject + author predicates inside the mutation transaction; the separate preflight/root-client pattern has been removed.
+- School-wide announcement GET/POST uses the verified school principal context. Current school-admin status is re-read in the transaction before allowing the expanded draft/archive visibility.
+- School-wide announcement PATCH/DELETE resolves actor rights and the target record inside one transaction; author, school-admin and Tenant Manager rules remain, and AuditEvent writes are atomic with create/update/delete.
+- Four source assertions were added to the existing announcement test file. Execution and full validation are still pending.
+
+This closes only these four announcement API handlers. It does not close the 128-route inventory, Tenant Manager/platform database authority, Drive/object ownership, identity/bootstrap, worker, raw-SQL, composite-relationship or Production RLS gates. No RLS policy or restricted role was enabled.
