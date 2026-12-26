@@ -394,6 +394,44 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
     assert.deepEqual(scopedChallengeMutation, { own: 1, foreign: 0 },
       "The challenge capability may mutate only the exact challenge row.");
 
+    const challengeIdC = "9".repeat(48);
+    const challengeBindingC = "8".repeat(64);
+    const insertedChallenge = await runTransaction(async transaction =>
+      withEmailChallenge(transaction, challengeIdC, challengeBindingC, async challengeTx => {
+        await challengeTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+        return challengeTx.$executeRawUnsafe(
+          "INSERT INTO pg_temp.email_challenge_context_probe (challenge_id, binding_hash, code_hash) VALUES ($1, $2, $3)",
+          challengeIdC, challengeBindingC, "7".repeat(64)
+        );
+      })
+    );
+    assert.equal(insertedChallenge, 1,
+      "An email challenge may be created only for the exact ID and binding hash installed in its transaction.");
+
+    const foreignChallengeDelete = await runTransaction(async transaction =>
+      withEmailChallenge(transaction, challengeIdA, challengeBindingA, async challengeTx => {
+        await challengeTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+        return challengeTx.$executeRawUnsafe(
+          "DELETE FROM pg_temp.email_challenge_context_probe WHERE challenge_id = $1",
+          challengeIdB
+        );
+      })
+    );
+    assert.equal(foreignChallengeDelete, 0,
+      "Failed-delivery cleanup with one challenge capability must not delete another challenge.");
+
+    const ownChallengeDelete = await runTransaction(async transaction =>
+      withEmailChallenge(transaction, challengeIdC, challengeBindingC, async challengeTx => {
+        await challengeTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+        return challengeTx.$executeRawUnsafe(
+          "DELETE FROM pg_temp.email_challenge_context_probe WHERE challenge_id = $1",
+          challengeIdC
+        );
+      })
+    );
+    assert.equal(ownChallengeDelete, 1,
+      "Failed-delivery cleanup may delete the exact challenge that it issued.");
+
     const unscopedChallengeRows = await runTransaction(async transaction => {
       await transaction.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
       const rows = await transaction.$queryRawUnsafe(
