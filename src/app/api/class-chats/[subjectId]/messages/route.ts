@@ -1,11 +1,11 @@
 import { DeleteObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { findClassChatAccess } from "@/lib/class-chat-access";
+import { findClassChatAccess, findClassChatSubjectInTransaction } from "@/lib/class-chat-access";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { isAllowedClassChatMimeType, resolveClassChatMimeType } from "@/lib/class-chat-files";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -51,50 +51,79 @@ export async function GET(request: Request, context: Context) {
   if (!throttle.allowed) return reply({ error: "You are refreshing messages too frequently. Please try again shortly." }, 429);
 
   const beforeId = new URL(request.url).searchParams.get("before");
-  let cursor: { id: string } | undefined;
-  if (beforeId) {
-    if (beforeId.length > 64) return reply({ error: "The message history cursor is invalid." }, 400);
-    const cursorMessage = await prisma.classChatMessage.findFirst({
-      where: { id: beforeId, subjectId },
-      select: { id: true }
-    });
-    if (!cursorMessage) return reply({ error: "This message history position is no longer available. Refresh the conversation." }, 400);
-    cursor = { id: cursorMessage.id };
+  if (beforeId && beforeId.length > 64) {
+    return reply({ error: "The message history cursor is invalid." }, 400);
   }
 
   // Only the latest page advances the read receipt. Older-history requests must not
   // mark messages arriving while someone is browsing the history as read.
   const readBoundary = new Date();
-  const rows = await prisma.classChatMessage.findMany({
-    where: { subjectId },
-    ...(cursor ? { cursor, skip: 1 } : {}),
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    take: PAGE_SIZE + 1,
-    select: {
-      id: true, text: true, createdAt: true, fileName: true, fileSize: true, mimeType: true,
-      author: { select: { id: true, fullName: true, role: true } }
-    }
-  });
-  const hasMore = rows.length > PAGE_SIZE;
-  const pageRows = rows.slice(0, PAGE_SIZE);
+  const loaded = await withSchoolPrincipalContextTransaction({
+    id: access.user.id,
+    schoolId: access.user.schoolId,
+    role: access.user.role,
+    isDemo: access.user.isDemo
+  }, async tx => {
+    const subject = await findClassChatSubjectInTransaction(tx, access.user, subjectId);
+    if (!subject) return { kind: "unavailable" as const };
 
-  if (!cursor) {
-    await prisma.classChatReadReceipt.upsert({
-      where: { subjectId_userId: { subjectId, userId: access.user.id } },
-      create: { subjectId, userId: access.user.id, lastReadAt: readBoundary },
-      update: { lastReadAt: readBoundary }
+    let cursor: { id: string } | undefined;
+    if (beforeId) {
+      const cursorMessage = await tx.classChatMessage.findFirst({
+        where: { id: beforeId, subjectId: subject.id },
+        select: { id: true }
+      });
+      if (!cursorMessage) return { kind: "cursor-invalid" as const };
+      cursor = { id: cursorMessage.id };
+    }
+
+    const rows = await tx.classChatMessage.findMany({
+      where: { subjectId: subject.id },
+      ...(cursor ? { cursor, skip: 1 } : {}),
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: PAGE_SIZE + 1,
+      select: {
+        id: true, text: true, createdAt: true, fileName: true, fileSize: true, mimeType: true,
+        author: { select: { id: true, fullName: true, role: true } }
+      }
     });
+    const hasMore = rows.length > PAGE_SIZE;
+    const pageRows = rows.slice(0, PAGE_SIZE);
+
+    if (!cursor) {
+      await tx.classChatReadReceipt.upsert({
+        where: { subjectId_userId: { subjectId: subject.id, userId: access.user.id } },
+        create: { subjectId: subject.id, userId: access.user.id, lastReadAt: readBoundary },
+        update: { lastReadAt: readBoundary }
+      });
+    }
+
+    return {
+      kind: "data" as const,
+      messages: pageRows.reverse().map(serializeMessage),
+      hasMore,
+      nextCursor: hasMore ? pageRows[pageRows.length - 1]?.id ?? null : null
+    };
+  }).then(result => ({ kind: "data" as const, result })).catch(cause => {
+    if (cause instanceof SchoolPrincipalContextError) return { kind: "unauthorized" as const };
+    throw cause;
+  });
+
+  if (loaded.kind === "unauthorized" || loaded.result.kind === "unavailable") {
+    return reply({ error: "This class conversation is not available to your account." }, 404);
+  }
+  if (loaded.result.kind === "cursor-invalid") {
+    return reply({ error: "This message history position is no longer available. Refresh the conversation." }, 400);
   }
 
   return reply({
-    messages: pageRows.reverse().map(serializeMessage),
+    messages: loaded.result.messages,
     currentUser: { id: access.user.id, role: access.user.role, fullName: access.user.fullName },
     limit: PAGE_SIZE,
-    hasMore,
-    nextCursor: hasMore ? pageRows[pageRows.length - 1]?.id ?? null : null
+    hasMore: loaded.result.hasMore,
+    nextCursor: loaded.result.nextCursor
   });
 }
-
 export async function POST(request: Request, context: Context) {
   const { subjectId } = await context.params;
   const access = await findClassChatAccess(subjectId);
@@ -131,27 +160,43 @@ export async function POST(request: Request, context: Context) {
   }
 
   const readBoundary = new Date();
-  const created = await prisma.classChatMessage.create({
-    data: {
-      subjectId,
-      authorId: access.user.id,
-      text,
-      ...(attachment ? {
-        fileKey: attachment.fileKey,
-        fileName: attachment.fileName,
-        fileSize: BigInt(attachment.fileSize),
-        mimeType: attachment.mimeType
-      } : {})
-    },
-    select: {
-      id: true, text: true, createdAt: true, fileName: true, fileSize: true, mimeType: true,
-      author: { select: { id: true, fullName: true, role: true } }
-    }
+  const created = await withSchoolPrincipalContextTransaction({
+    id: access.user.id,
+    schoolId: access.user.schoolId,
+    role: access.user.role,
+    isDemo: access.user.isDemo
+  }, async tx => {
+    const subject = await findClassChatSubjectInTransaction(tx, access.user, subjectId);
+    if (!subject) return { kind: "unavailable" as const };
+    const message = await tx.classChatMessage.create({
+      data: {
+        subjectId: subject.id,
+        authorId: access.user.id,
+        text,
+        ...(attachment ? {
+          fileKey: attachment.fileKey,
+          fileName: attachment.fileName,
+          fileSize: BigInt(attachment.fileSize),
+          mimeType: attachment.mimeType
+        } : {})
+      },
+      select: {
+        id: true, text: true, createdAt: true, fileName: true, fileSize: true, mimeType: true,
+        author: { select: { id: true, fullName: true, role: true } }
+      }
+    });
+    await tx.classChatReadReceipt.upsert({
+      where: { subjectId_userId: { subjectId: subject.id, userId: access.user.id } },
+      create: { subjectId: subject.id, userId: access.user.id, lastReadAt: readBoundary },
+      update: { lastReadAt: readBoundary }
+    });
+    return { kind: "created" as const, message };
+  }).then(result => ({ kind: "data" as const, result })).catch(cause => {
+    if (cause instanceof SchoolPrincipalContextError) return { kind: "unauthorized" as const };
+    throw cause;
   });
-  await prisma.classChatReadReceipt.upsert({
-    where: { subjectId_userId: { subjectId, userId: access.user.id } },
-    create: { subjectId, userId: access.user.id, lastReadAt: readBoundary },
-    update: { lastReadAt: readBoundary }
-  });
-  return reply({ message: serializeMessage(created) }, 201);
+  if (created.kind === "unauthorized" || created.result.kind === "unavailable") {
+    return reply({ error: "This class conversation is not available to your account." }, 404);
+  }
+  return reply({ message: serializeMessage(created.result.message) }, 201);
 }
