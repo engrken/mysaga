@@ -794,7 +794,7 @@ test("submitted and verified grade records are immutable outside the audited cor
   const bulkStatusRead = bulk.indexOf("tx.subject.findFirst", bulkLock);
   const bulkWrite = bulk.indexOf('INSERT INTO "Score"', bulkLock);
   assert.ok(bulkStart >= 0 && bulkLock > bulkStart && bulkStatusRead > bulkLock && bulkWrite > bulkStatusRead);
-  assert.match(bulk, /currentSubject\.gradeStatus !== "DRAFT"/);
+  assert.match(bulk, /subject\.gradeStatus !== "DRAFT"/);
 
   const attendancePostStart = attendance.indexOf("export async function POST(");
   const attendancePutStart = attendance.indexOf("export async function PUT(");
