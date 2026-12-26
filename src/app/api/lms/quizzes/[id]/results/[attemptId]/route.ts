@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
-import { findPublishedStudentQuiz } from "@/lib/lms-quiz-access";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
+import { findPublishedStudentQuizInTransaction } from "@/lib/lms-quiz-access";
 import {
   LmsQuizEngineError,
   validateQuizQuestion,
@@ -38,43 +38,55 @@ export async function GET(
   }
 
   try {
-    // Past-due attempts remain reviewable, but only while the quiz is still
-    // published to this enrolled student and belongs to the student's school.
-    const access = await findPublishedStudentQuiz(quizId, student, { allowPastDue: true });
-    if (!access) return error("Quiz result not found or unavailable.", 404);
+    // Quiz publication, enrollment, attempt and responses are revalidated in one
+    // principal transaction. Past-due attempts remain reviewable only while the
+    // quiz is still published to this enrolled student and school.
+    const loaded = await withSchoolPrincipalContextTransaction({
+      id: student.id,
+      schoolId: student.schoolId,
+      role: "STUDENT",
+      isDemo: student.isDemo
+    }, async tx => {
+      const access = await findPublishedStudentQuizInTransaction(tx, quizId, student, { allowPastDue: true });
+      if (!access) return { kind: "unavailable" as const };
 
-    const attempt = await prisma.lmsQuizAttempt.findFirst({
-      where: {
-        id: attemptId,
-        quizId: access.quiz.id,
-        studentId: student.id,
-        enrollmentId: access.enrollment.id,
-        submittedAt: { not: null }
-      },
-      select: {
-        id: true,
-        attemptNumber: true,
-        submittedAt: true,
-        scoreRaw: true,
-        scoreMax: true,
-        scorePercent: true,
-        isPassed: true,
-        isLate: true,
-        status: true,
-        questionOrder: true,
-        questionSnapshot: true,
-        responses: {
-          select: {
-            questionId: true,
-            studentAnswerJson: true,
-            isCorrect: true,
-            pointsEarned: true,
-            instructorFeedback: true
+      const attempt = await tx.lmsQuizAttempt.findFirst({
+        where: {
+          id: attemptId,
+          quizId: access.quiz.id,
+          studentId: student.id,
+          enrollmentId: access.enrollment.id,
+          submittedAt: { not: null }
+        },
+        select: {
+          id: true,
+          attemptNumber: true,
+          submittedAt: true,
+          scoreRaw: true,
+          scoreMax: true,
+          scorePercent: true,
+          isPassed: true,
+          isLate: true,
+          status: true,
+          questionOrder: true,
+          questionSnapshot: true,
+          responses: {
+            select: {
+              questionId: true,
+              studentAnswerJson: true,
+              isCorrect: true,
+              pointsEarned: true,
+              instructorFeedback: true
+            }
           }
         }
-      }
+      });
+      if (!attempt) return { kind: "not-found" as const };
+      return { kind: "data" as const, data: { access, attempt } };
     });
-    if (!attempt) return error("Quiz result not found.", 404);
+    if (loaded.kind === "unavailable") return error("Quiz result not found or unavailable.", 404);
+    if (loaded.kind === "not-found") return error("Quiz result not found.", 404);
+    const { access, attempt } = loaded.data;
 
     const scoreVisible = attempt.status === "SUBMITTED" && (access.subject.isPublished || access.activity.practice);
     const summary = {
@@ -157,6 +169,7 @@ export async function GET(
       questions: reviewQuestions
     });
   } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return error("Unauthorized.", 401);
     if (cause instanceof LmsQuizEngineError) return error(cause.message, cause.statusCode);
     console.error("LMS quiz result review failed:", cause);
     return error("Quiz result review could not be loaded. Try again.", 500);

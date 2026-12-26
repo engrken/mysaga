@@ -21,7 +21,15 @@ test("student quiz upload endpoint checks active attempt, published quiz, essay 
   const route = read("src/app/api/lms/quizzes/[id]/response-upload-url/route.ts");
   assert.match(route, /requireRole\("STUDENT"\)/);
   assert.match(route, /student\.isDemo/);
-  assert.match(route, /findPublishedStudentQuiz/);
+  assert.match(route, /withSchoolPrincipalContextTransaction/);
+  assert.match(route, /findPublishedStudentQuizInTransaction/);
+  assert.match(route, /tx\.lmsQuizAttempt\.findFirst/);
+  assert.match(route, /access\.subject\.gradeStatus/);
+  assert.doesNotMatch(route, /\bprisma\./);
+  assert.match(route, /SchoolPrincipalContextError/);
+  const authorizationComplete = route.indexOf('if (prepared.kind === "response")');
+  const providerStart = route.indexOf('telemetry.measureStage("provider"');
+  assert.ok(authorizationComplete > 0 && providerStart > authorizationComplete, "R2 signing must remain post-commit");
   assert.match(route, /status: "IN_PROGRESS"/);
   assert.match(route, /questionType !== "ESSAY"/);
   assert.match(route, /MAX_FILE_SIZE = 3 \* 1024 \* 1024/);
@@ -41,10 +49,17 @@ test("saved quiz responses verify object ownership and actual object metadata be
 test("quiz response downloads are private and require the file to exist in the authorized response JSON", () => {
   const route = read("src/app/api/lms/quiz-responses/download/route.ts");
   assert.match(route, /getSession\(\)/);
+  assert.match(route, /withSchoolPrincipalContextTransaction/);
+  assert.match(route, /tx\.lmsQuizAttempt\.findFirst/);
+  assert.match(route, /isDemo: user\.isDemo/);
+  assert.match(route, /SchoolPrincipalContextError/);
+  assert.ok(route.indexOf('if (prepared.kind === "response")') < route.indexOf("getSignedUrl("), "R2 signing must remain after transaction authorization");
+  assert.doesNotMatch(route, /\bprisma\./);
   assert.match(route, /user\.role === "STUDENT" \? \{ studentId: user\.id \}/);
   assert.match(route, /teacherId: user\.id/);
   assert.match(route, /attachments\.find/);
   assert.match(route, /getSignedUrl/);
+
   assert.match(route, /Cache-Control.*private, no-store/);
 });
 
