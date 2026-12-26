@@ -228,7 +228,7 @@ export async function POST(request: Request, context: Context) {
     });
     let rosterSync = null;
     try {
-      rosterSync = await syncGoogleChatSubjectRoster(subjectId, teacher.schoolId);
+      rosterSync = await syncGoogleChatSubjectRoster(subjectId, teacher.schoolId, teacher.id);
     } catch {
       // Space setup succeeds even if invitations must be retried from the controls.
     }
