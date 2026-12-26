@@ -3325,3 +3325,24 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added the audit regression test to the tenant test suite and restored the `audit:tenant-db:readonly` npm script. No package dependency was added.
 - This audit has **not** been run against Production or Neon. Database capacity/quota and a designated restricted runtime credential must be confirmed before any future read-only inspection. No migration, RLS policy, role/grant, environment, Neon branch, Production data, or deployment change was made.
 - The merged transaction-local context remains only a foundation for selected paths. Public registration, full endpoint/action/raw-SQL/worker inventory, remaining composite ownership chains, Drive/storage ownership, restricted-role negative tests, Production RLS design, and runtime grant reduction remain outstanding.
+
+
+## 2026-12-26 — Scope teacher class assistant reads to tenant context
+
+**Branch:** `security/saga-teacher-class-assistant-tenant-context-20261226`  
+**Status:** source migration and regression contracts committed; execution/build validation pending.
+
+- Migrated `src/app/api/teacher/subjects/[subjectId]/assistant/route.ts` to `withSchoolPrincipalContextTransaction`.
+- The Subject ownership lookup, class summary counts, assessment counts/list, attendance-session count and recent activity list now use the transaction client in one school-principal boundary.
+- Preserved the class-level-only response contract. Individual student record requests are still refused; names, IDs, grades, scores, remarks, attendance marks and student submissions are not loaded or sent to Cognix.
+- Preserved the current Cognix privacy boundary: only a fixed help-topic code, request ID and service metadata are sent; the teacher's message and class/academic data remain excluded.
+- Kept the Cognix network call after the tenant transaction has completed, so external HTTP does not hold a pooled PostgreSQL transaction open.
+- Added two regression assertions in `tests/virtual-assistant.test.cjs` for transaction-scoped DB reads, no root-Prisma calls, and provider-after-transaction ordering.
+- No schema or migration change.
+
+### Validation and operating boundaries
+
+- New branch based on current `main` commit `1de27d7a9b5b79ced4dc7fd0e05da10af85c6b72`.
+- Local checkout still cannot be obtained because this runtime cannot resolve `github.com`; no tests, TypeScript, lint or build result is claimed.
+- No GitHub Actions workflow dispatch/rerun; no PR opened.
+- No Neon/Production database operation, migration, RLS policy, database role/grant, environment/secret, external provider grant, Vercel change, merge or deployment was performed.
