@@ -3325,3 +3325,23 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added the audit regression test to the tenant test suite and restored the `audit:tenant-db:readonly` npm script. No package dependency was added.
 - This audit has **not** been run against Production or Neon. Database capacity/quota and a designated restricted runtime credential must be confirmed before any future read-only inspection. No migration, RLS policy, role/grant, environment, Neon branch, Production data, or deployment change was made.
 - The merged transaction-local context remains only a foundation for selected paths. Public registration, full endpoint/action/raw-SQL/worker inventory, remaining composite ownership chains, Drive/storage ownership, restricted-role negative tests, Production RLS design, and runtime grant reduction remain outstanding.
+
+
+## 2026-12-26 — Scope Teacher Subject auxiliary endpoints to tenant context
+
+**Branch:** `security/saga-subject-aux-routes-tenant-context-20261226`  
+**Status:** source changes and regression contracts committed; execution/build validation pending.
+
+- Migrated `src/app/api/teacher/subjects/[subjectId]/grade-history/route.ts` to `withSchoolPrincipalContextTransaction`. The enrollment lookup, teacher/school/Subject predicates, and nested grade-change history/actor projection now execute through the same transaction client.
+- Migrated `src/app/api/teacher/subjects/[subjectId]/invite/route.ts` GET/POST/DELETE to the verified teacher-principal transaction. Subject ownership, invitation-code metadata, rotation/revocation and audit events no longer use root Prisma.
+- Preserved class invitation behavior: 7-day expiry, hashed code storage, formatted code response, per-teacher rotation throttle, Draft-only issuance, and revocation regardless of class state.
+- Strengthened the rotation write predicate to repeat `gradeStatus: "DRAFT"` alongside `teacherId + schoolId + subjectId`; a concurrent grade submission between the initial state read and update therefore prevents code issuance.
+- Added `tests/teacher-subject-aux-tenant-context.test.mjs` with three source regression contracts for grade-history access, invite GET/rotation/revocation scope, and the repeated Draft-state write predicate.
+- No schema or migration change. The adjacent Subject collection/detail/POST/PATCH work is in the existing separate Draft PR stack (#367/#369/#370) and was not duplicated.
+
+### Validation and operating boundaries
+
+- New branch based on current `main` at `1de27d7a9b5b79ced4dc7fd0e05da10af85c6b72`.
+- Local checkout could not be obtained because this runtime cannot resolve `github.com`; therefore no Node test, TypeScript, lint or build result is claimed.
+- No GitHub Actions workflow was dispatched or rerun. No PR was opened.
+- No Neon connection/query/branch/compute, Production database access, migration, RLS policy, database role/grant, environment/secret, Drive permission, R2 object, provider grant, Vercel change, merge or deployment was performed.
