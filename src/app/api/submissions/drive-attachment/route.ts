@@ -25,9 +25,7 @@ export async function POST(request: Request) {
   }
   const parsed = inputSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return error("Google Drive did not return a valid file identifier.");
-  let prepared;
-  try {
-    prepared = await withSchoolPrincipalContextTransaction({ id: student.id, schoolId: student.schoolId, role: "STUDENT" }, async tx => {
+  const prepared = await withSchoolPrincipalContextTransaction({ id: student.id, schoolId: student.schoolId, role: "STUDENT" }, async tx => {
       const now = new Date();
       const activity = await tx.classActivity.findFirst({
         where: {
@@ -72,11 +70,12 @@ export async function POST(request: Request) {
         return { kind: "response" as const, response: error("Connect your Google Drive account before attaching this file.", 409) };
       }
       return { kind: "data" as const, data: { activityId: activity.id, connection } };
+    }).catch(cause => {
+      if (cause instanceof SchoolPrincipalContextError) {
+        return { kind: "response" as const, response: error("A verified student account is required.", 401) };
+      }
+      throw cause;
     });
-  } catch (cause) {
-    if (cause instanceof SchoolPrincipalContextError) return error("A verified student account is required.", 401);
-    throw cause;
-  }
   if (prepared.kind === "response") return prepared.response;
 
   try {
