@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { normalizeAssessmentRawPoints } from "@/lib/grades";
 import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { activityHeaders } from "@/lib/class-activities";
 import { activitiesExplorationOnly, assertActivitiesActionAllowed, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import {
@@ -59,12 +59,25 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const { id: quizId } = await context.params;
   const input = parsed.data;
 
+  const principal = { id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER" as const, isDemo: teacher.isDemo };
   try {
-    const result = await prisma.$transaction(async tx => {
-      await tx.$queryRawUnsafe<Array<{ id: string }>>(
-        'SELECT "id" FROM "LmsQuizAttempt" WHERE "id" = $1 AND "quizId" = $2 FOR UPDATE',
-        input.attemptId, quizId
-      );
+    const result = await withSchoolPrincipalContextTransaction(principal, async tx => {
+      const lockedAttempts = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT attempt."id"
+        FROM "LmsQuizAttempt" AS attempt
+        INNER JOIN "LmsQuiz" AS quiz ON quiz."id" = attempt."quizId"
+        INNER JOIN "LmsActivity" AS activity ON activity."id" = quiz."activityId"
+        INNER JOIN "LmsModule" AS courseModule ON courseModule."id" = activity."moduleId"
+        INNER JOIN "Subject" AS subject ON subject."id" = courseModule."classId"
+        WHERE attempt."id" = ${input.attemptId}
+          AND quiz."id" = ${quizId}
+          AND subject."teacherId" = ${teacher.id}
+          AND subject."schoolId" = ${teacher.schoolId}
+        FOR UPDATE OF attempt
+      `;
+      if (!lockedAttempts.length) {
+        return { failure: "This quiz attempt is not awaiting grading or does not belong to your class.", status: 404 as const };
+      }
       const attempt = await tx.lmsQuizAttempt.findFirst({
         where: {
           id: input.attemptId,
@@ -220,6 +233,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if ("failure" in result && result.failure) return error(result.failure, result.status ?? 400);
     return json({ ok: true, attempt: result.attempt, message: "Written responses graded and the official class score updated." });
   } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return error("Your school access is no longer active. Sign in again.", 401);
     if (cause instanceof LmsQuizEngineError) return error(cause.message, cause.statusCode);
     console.error("LMS manual quiz grading failed:", cause);
     return error("The written responses could not be graded. Try again.", 500);
