@@ -82,7 +82,7 @@ test("Google Chat remains optional and its external operations are limited to th
   assert.match(chat, /googleChatTeacherPrincipal\(\{ schoolId, teacherId \}\)/);
   assert.match(chat, /subject: \{ schoolId, teacherId/);
   assert.match(chat, /hasApprovedGoogleChatScopes\(connection\.scopes\)/);
-  assert.match(provisioning, /subject: \{ schoolId, teacherId: owner\.teacherId \}/);
+  assert.match(provisioning, /subject: \{ schoolId, teacherId \}/);
   assert.match(provisioning, /studentUserId: \{ not: null \}/);
   assert.match(provisioning, /schoolId === DEMO_SCHOOL_ID/);
   assert.doesNotMatch(provisioning, /isDemo: false/);
