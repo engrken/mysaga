@@ -65,3 +65,8 @@ The generic pre-session `EmailVerificationChallenge` table remains a global iden
 The disposable PostgreSQL 16 integration suite adds a synthetic challenge table with forced RLS and the restricted fixture role. It verifies visibility and mutation with the exact ID/hash pair, denial when the ID is paired with another challenge's hash, denial without either setting, and cleanup of both transaction-local values on pooled connection reuse. The existing `live-quiz-postgres-integration.yml` already runs this tenant-context integration test on its local PostgreSQL service.
 
 **Remaining identity boundaries:** this does not complete the entire account-registration/tenant-creation transaction, Google-first invitation callback, Google identity-link bootstrap, public recovery mechanisms not yet moved to their own exact capability, or restricted Production-role grant design. These must remain separately reviewed before RLS is enabled. This tranche changes no schema, Production database policy, database grant or tenant data.
+
+
+## 2026-12-26 — Private student lesson-note context adoption
+
+On `security/saga-student-lesson-notes-tenant-context-20261226`, the student lesson-note GET/PUT/DELETE endpoints now resolve lesson availability, same-school enrollment, publication and prerequisite progress, plus the student's own note row, inside one transaction. Normal student requests use `withSchoolPrincipalContextTransaction`; the pre-existing demo read-only lesson view remains available through a school-scoped read transaction, while demo mutations are explicitly denied. Sanitization, the 50,000-character limit and no-store responses are preserved. Four regression contracts were added; execution and exact-head CI remain pending.
