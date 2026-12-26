@@ -782,12 +782,19 @@ test("submitted and verified grade records are immutable outside the audited cor
   assert.match(route.slice(submitStart, verifyStart), /if \(subject\.gradeStatus !== "DRAFT"\)/);
 
   const postStart = route.indexOf("export async function POST(");
-  const postGuard = route.indexOf('if (subject.gradeStatus !== "DRAFT")', postStart);
-  assert.ok(postStart >= 0 && postGuard > postStart, "roster, assessment and category creation must require Draft");
   const postHandlers = route.slice(postStart);
-  assert.match(postHandlers, /lockDraftSubject\(tx, subjectId, teacher\.id, teacher\.schoolId\)/);
-  assert.match(postHandlers, /The class was submitted before the roster import could be saved/);
-  assert.match(postHandlers, /The class was submitted before the assessment could be created/);
+  const postTransaction = postHandlers.indexOf("withSchoolPrincipalContextTransaction(");
+  const postLock = postHandlers.indexOf("lockSubjectAndReadGradeStatus(tx, subjectId", postTransaction);
+  const postStatusGuard = postHandlers.indexOf('if (gradeStatus !== "DRAFT")', postLock);
+  const postRead = postHandlers.indexOf("tx.subject.findFirst", postStatusGuard);
+  assert.ok(postStart >= 0 && postTransaction >= 0 && postLock > postTransaction);
+  assert.ok(postStatusGuard > postLock && postRead > postStatusGuard,
+    "roster, assessment and category creation must lock the owned Subject and check Draft before reading mutation state");
+  assert.match(postHandlers, /tx\.enrollment\.createManyAndReturn/);
+  assert.match(postHandlers, /tx\.assessment\.create/);
+  assert.match(postHandlers, /tx\.gradeCategory\.create/);
+  assert.match(postHandlers, /tx\.studentDirectory\.findMany/);
+  assert.doesNotMatch(postHandlers, /\bprisma\./);
 
   const bulkStart = bulk.indexOf("export async function POST(");
   const bulkLock = bulk.indexOf("FOR UPDATE", bulkStart);
