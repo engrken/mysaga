@@ -126,6 +126,8 @@ test("Content Canvas accepts clipboard paste and drag-and-drop image uploads to 
   assert.doesNotMatch(imageRoute, /\bprisma\./);
   assert.match(imageRoute, /kind: "locked"/);
   assert.match(imageRoute, /kind: "prerequisite"/);
+  assert.match(imageRoute, /lookup\.result\.kind !== "file"/);
+  assert.match(imageRoute, /typeof fileKey !== "string"/);
   assert.ok(imageRoute.indexOf('telemetry.measureStage("provider"') > imageRoute.indexOf("withSchoolPrincipalContextTransaction"));
   assert.match(imageRoute, /getSession\(\)/);
   assert.match(imageRoute, /HeadObjectCommand/);
