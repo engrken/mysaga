@@ -7,6 +7,7 @@ export type LmsStudentIdentity = {
   id: string;
   schoolId: string;
   studentNumber: string | null;
+  sessionVersion: number;
 };
 
 export async function findPublishedStudentQuiz(
@@ -17,7 +18,8 @@ export async function findPublishedStudentQuiz(
   return withSchoolPrincipalContextTransaction({
     id: student.id,
     schoolId: student.schoolId,
-    role: "STUDENT"
+    role: "STUDENT",
+    sessionVersion: student.sessionVersion
   }, async tx => {
     const quiz = await tx.lmsQuiz.findUnique({
       where: { id: quizId },

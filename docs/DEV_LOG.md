@@ -1,3 +1,55 @@
+## 2026-12-25 — Enforce school lifecycle on pending Google OAuth callbacks
+
+- The shared row-locked Google OAuth principal now joins the tenant's School row in the same scoped transaction and requires the school to be active, its subscription status to be `ACTIVE`, and its expiry to be null or in the future.
+- The lock remains scoped to the initiating User row (`FOR SHARE OF u`) so it serializes with session-generation updates without taking unnecessary locks on school metadata.
+- The same policy now covers teacher Drive, teacher Chat, student Drive and student Google identity-link callbacks before final SAGA credential/identity persistence.
+- Added regression assertions for the joined school lifecycle fields. No provider grant or tenant data was modified.
+
+## 2026-12-25 — Restore school lifecycle checks for Engineering HQ grants
+
+- The final token audit found the delegated Engineering HQ validation was checking session generation, password/email identity timestamps and disabled status but had lost the original school activation/subscription guard during claim-type narrowing.
+- Restored verified-email, active-school, ACTIVE-subscription and non-expired-subscription checks inside `withTeacherSessionTransaction`, so they apply to both initial bearer validation and every later subject/roster/preview/score operation.
+- Added regression assertions for each school lifecycle condition. No school data or external credentials were modified.
+
+## 2026-12-25 — Keep account-session validation manual-only
+
+- Converted `.github/workflows/account-session-auth-validation.yml` from automatic `pull_request` triggering to `workflow_dispatch` only. It is not dispatched as part of this work; future validation runs require explicit approval.
+- Exact results from the prior automatic run on commit `2f1e556`: Prisma validation, isolated school/session migration tests, auth/invitation/demo/Google regressions, tenant-context/forced-RLS integration and TypeScript passed; lint failed on nine errors in the legacy `Portal.tsx` plus warnings across that file and existing auth code. The portal file was removed from this tranche's lint target rather than broadening the security PR into unrelated portal cleanup.
+- Fixed the two AccountMenu warnings by using Next.js router navigation and `next/image`; explicitly marked the stripped sensitive auth fields as intentionally omitted. Current-head lint/type validation remains pending because the manual-only workflow has not been dispatched.
+
+## 2026-12-25 — Bind Google identity-link OAuth state to account generation
+
+- Student Google identity-link initiation now includes the current `sessionVersion` in its signed state. The callback rejects states missing a safe generation, rejects a browser session whose current generation differs, and validates the exact principal before provider exchange.
+- After Google verifies the identity and matching email, the final identity upsert and audit event execute under `withGoogleOAuthPrincipalTransaction`, which takes a `FOR SHARE` row lock on the exact User generation. A concurrent sign-out therefore cannot race an identity write from an old state.
+- The final identity transaction returns the school slug needed for redirect; it no longer uses root Prisma for the identity lookup/upsert/audit flow.
+- Added regression coverage asserting state generation, session comparison, row-locked transaction and transaction-bound audit write.
+
+## 2026-12-25 — Bind pending Google connection callbacks to SAGA session generation
+
+- Teacher Google Drive, teacher Google Chat and student Google Drive OAuth states now contain the initiating `sessionVersion`; state validation rejects missing, negative or unsafe values.
+- Each completion path checks the exact current principal and session generation before contacting Google, then rechecks it inside the final school-scoped transaction that reads/writes the connection record. The transaction takes `FOR SHARE` on the exact User row so a concurrent account revocation is serialized with credential persistence.
+- Token exchange and Google userinfo calls remain outside database transactions. If revocation happens while those network calls are in flight, SAGA refuses to store the provider tokens after the generation changes. Any Google grant already issued by Google remains a separate provider authorization and is not revoked by SAGA.
+- Added regression coverage for all three states, the final tenant-scoped writes and the session-generation row lock. Added all touched auth/OAuth files to the existing lint and automatic PR validation paths.
+
+## 2026-12-25 — Fresh-database migration-history blocker found during auth validation
+
+- A disposable PostgreSQL 16 replay of all 67 committed SAGA migrations failed at the existing `20261108000700_school_tenant_isolation` migration because it alters `StudentDirectory`, but the initial migration does not create that table and the committed earlier migration list contains no creation migration.
+- This failure occurs before the new `20261225000200_account_session_revocation` migration. It does not establish a Production database failure; the Production database is not an empty database and was not accessed.
+- The first migration replay was then retried with a synthetic legacy `StudentDirectory` row, but Prisma correctly returned P3005 because the schema was already non-empty without a corresponding migration baseline. The fixture-plus-full-deploy approach was removed rather than inventing a migration ledger. The workflow now tests the exact `20261108000700_school_tenant_isolation` SQL and the new account-session migration in separate temporary schemas inside rollback-only PostgreSQL transactions, then continues with auth/tenant tests, type-check and lint.
+- Treat clean-database migration baseline reconciliation as a separate release-readiness gap. Do not rewrite an already-applied historical migration or resolve Production migration records without a reviewed compatibility plan.
+
+## 2026-12-25 — Account-wide SAGA session revocation (STACKED DRAFT PR)
+
+**Branch:** `security/saga-account-session-revocation-20261225`, stacked on tenant-context PR #357.
+
+- Added an additive `User.sessionVersion` counter and included it in teacher/student JWTs. Normal session reload rejects a JWT when its persisted account generation no longer matches.
+- Added a password-confirmed **Sign out all devices** account-menu action. The API uses the same-origin mutation guard, a 2 KiB streamed JSON cap, account-identity throttling, a school-principal transaction, a compare-and-increment generation update, and an audit event. It clears the current browser cookie after successful revocation.
+- Updated password registration, demo login, class invitation and both Google sign-in paths to issue tokens with the persisted generation; legacy tokens without a claim are treated as generation zero for the additive migration.
+- Existing password-change and account-disable invalidation remain in place. This action does not revoke Google OAuth/Drive/Chat provider grants, and already-authorized in-flight requests are not forcibly aborted.
+- Extended the same generation binding to Engineering HQ's separately issued 30-day SAGA schedule/score integration token. Its grant, schedule, subject/roster, preview and score-write paths now revalidate the teacher through transaction-scoped school context; disabled or revoked accounts are denied. Added streamed byte limits before parsing both its initial form and bearer JSON request bodies.
+- Added source regression coverage and an operational note. PostgreSQL validation is limited to the existing disposable CI database; no Neon resource, secret/environment variable, workflow dispatch, deployment or merge was changed by this work.
+- **Validation pending:** exact-head GitHub Actions, type-check and production build must pass before this draft can be considered ready.
+
 ## 2026-12-21 — Confirmed deletion for student private lesson notes
 
 **Base:** `main` at `580cd6071c13d8c6026a60c4d34447ea6f3c7e2b`.
