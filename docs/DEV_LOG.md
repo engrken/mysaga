@@ -3325,3 +3325,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added the audit regression test to the tenant test suite and restored the `audit:tenant-db:readonly` npm script. No package dependency was added.
 - This audit has **not** been run against Production or Neon. Database capacity/quota and a designated restricted runtime credential must be confirmed before any future read-only inspection. No migration, RLS policy, role/grant, environment, Neon branch, Production data, or deployment change was made.
 - The merged transaction-local context remains only a foundation for selected paths. Public registration, full endpoint/action/raw-SQL/worker inventory, remaining composite ownership chains, Drive/storage ownership, restricted-role negative tests, Production RLS design, and runtime grant reduction remain outstanding.
+
+
+## 2026-12-26 — Tenant-scope teacher Subject collection operations (source/CI only)
+
+- Migrated teacher Subject list, create and bulk visibility endpoints to the session-generation row-locked school principal context.
+- Class-ID conflict checks, school plan and annual class quota reads, nested Subject/GradeBand creation and audit writes now share the context-bearing transaction.
+- Bulk grade visibility verifies every selected Subject belongs to the authenticated teacher/school before applying updates and audit events in the same transaction.
+- Google Chat provisioning remains a post-commit optional provider operation. No Production database, RLS, grants, environment, secrets or deployment were changed.

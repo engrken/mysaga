@@ -13,7 +13,7 @@ test("teacher subject list reads through the session-generation principal contex
 
 test("subject creation keeps class identity, quota, nested grade bands and audit in one transaction", () => {
   const transactionStart = route.indexOf("const result = await withSchoolPrincipalContextTransaction");
-  const providerStart = route.indexOf("provisionGoogleChatSpaceForSubject");
+  const providerStart = route.indexOf("googleChatProvisioning = await provisionGoogleChatSpaceForSubject(");
   const createStart = route.indexOf("transaction.subject.create");
   const auditStart = route.indexOf("transaction.auditEvent.create");
   assert.ok(transactionStart >= 0 && createStart > transactionStart);
