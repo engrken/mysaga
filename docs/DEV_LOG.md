@@ -3325,3 +3325,12 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added the audit regression test to the tenant test suite and restored the `audit:tenant-db:readonly` npm script. No package dependency was added.
 - This audit has **not** been run against Production or Neon. Database capacity/quota and a designated restricted runtime credential must be confirmed before any future read-only inspection. No migration, RLS policy, role/grant, environment, Neon branch, Production data, or deployment change was made.
 - The merged transaction-local context remains only a foundation for selected paths. Public registration, full endpoint/action/raw-SQL/worker inventory, remaining composite ownership chains, Drive/storage ownership, restricted-role negative tests, Production RLS design, and runtime grant reduction remain outstanding.
+
+## 2026-12-26 — Class Chat Space and Portal Chat listing tenant scope (source/CI only)
+
+- Moved teacher Class Chat class/roster/membership summary reads, Google Chat connection lookup, and URI persistence into verified teacher school-principal transactions.
+- Moved student Class Chat enrollment/space summary reads into verified student school-principal transactions using the exact student account or existing same-school student-number enrollment identity.
+- Preserved legacy Google Chat Space URI resolution as a best-effort provider call outside database transactions. A returned URI is accepted only for the approved Google Chat/ Gmail hostnames, then persisted using a new principal transaction that rechecks the exact Space, subject, school and teacher ownership.
+- Moved teacher/student Portal Chat class summary reads, latest-message metadata and read-receipt aggregation into school-principal transactions.
+- Added dedicated source regression assertions for both listing endpoints and extended Learning Workspace and Class Messenger validation workflows.
+- No Google Chat provider permissions, OAuth scopes, Google Chat membership or external Space settings were changed. Source/CI only: no Production DB, RLS/grant, Neon resource, provider credential, merge or deployment change.
