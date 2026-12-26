@@ -38,8 +38,6 @@ export async function GET(
   }
 
   try {
-    // Past-due attempts remain reviewable, but only while the quiz is still
-    // published to this enrolled student and belongs to the student's school.
     // Quiz publication, enrollment, attempt and responses are revalidated in one
     // principal transaction. Past-due attempts remain reviewable only while the
     // quiz is still published to this enrolled student and school.
@@ -51,7 +49,7 @@ export async function GET(
     }, async tx => {
       const access = await findPublishedStudentQuizInTransaction(tx, quizId, student, { allowPastDue: true });
       if (!access) return { kind: "unavailable" as const };
-  
+
       const attempt = await tx.lmsQuizAttempt.findFirst({
         where: {
           id: attemptId,
