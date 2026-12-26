@@ -4,6 +4,7 @@ on:
     branches:
       - feature/lms-e2e-integration-20261129
       - main
+      - security/saga-teacher-activities-get-tenant-20261226
     paths:
       - ".github/workflows/learning-workspace-regression.yml"
       - "src/components/ClassActivities.tsx"
