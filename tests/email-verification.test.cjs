@@ -56,6 +56,36 @@ test("new challenge creation is bound to one opaque ID and one keyed binding", a
   assert.doesNotMatch(source, /prisma\.emailVerificationChallenge\.deleteMany\(\{\s*where:\s*\{\s*expiresAt/);
 });
 
+test("new challenge creation is bound to one opaque ID and one keyed binding", async () => {
+  const { issueEmailChallenge, emailChallengeBindingHash, scopes } = setup();
+  const binding = ["register", "STUDENT", "school-1", "student-1", "student@example.test"];
+  const id = await issueEmailChallenge(binding, binding[binding.length - 1]);
+  assert.equal(scopes.length, 1);
+  assert.deepEqual(scopes[0], { id, bindingHash: emailChallengeBindingHash(binding) });
+  const source = fs.readFileSync(path.join(__dirname, "../src/lib/email-verification.ts"), "utf8");
+  assert.equal(source.includes("prisma.emailVerificationChallenge.deleteMany({ where: { expiresAt:"), false,
+    "request-time issuance must not prune all tenants' expired challenge rows");
+});
+
+test("all generic email challenge consumers install the exact opaque challenge scope", () => {
+  const routes = [
+    "src/app/api/auth/login/route.ts",
+    "src/app/api/auth/register/route.ts",
+    "src/app/api/auth/student-directory-request/route.ts",
+    "src/app/api/profile/email-change/route.ts",
+    "src/app/api/quick-check/route.ts",
+    "src/app/api/auth/class-invitation/join/route.ts",
+  ];
+  for (const route of routes) {
+    const source = fs.readFileSync(path.join(__dirname, "..", route), "utf8");
+    assert.match(source, /withPublicEmailChallengeContextInTransaction/, route);
+    assert.match(source, /emailChallengeBindingHash/, route);
+  }
+  const emailChange = fs.readFileSync(path.join(__dirname, "../src/app/api/profile/email-change/route.ts"), "utf8");
+  assert.match(emailChange, /withSchoolPrincipalContextTransaction/);
+  assert.match(emailChange, /sessionVersion: user.sessionVersion/);
+});
+
 test("verification is bound to its school, account and purpose and can be consumed once", async () => {
   const { issueEmailChallenge, consumeEmailChallenge, db, code } = setup();
   const binding = ["quick-check", "school-1", "student-1", "student@example.test"];
