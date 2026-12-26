@@ -70,3 +70,6 @@ The disposable PostgreSQL 16 integration suite adds a synthetic challenge table 
 ## 2026-12-26 — Teacher Overview tenant-context adoption
 
 On `security/saga-teacher-overview-tenant-context-20261226`, the Teacher Overview endpoint now performs its Subject, Enrollment, Assessment, Score and same-school StudentDirectory reads inside one context transaction. Ordinary teachers use the revalidated teacher principal; the existing public-demo view remains read-only and uses only the verified demo school scope. Calculations, attendance-risk derivation, display-name mapping and JSON response assembly occur after the DB transaction closes. Four static regression contracts were added; execution remains pending.
+
+
+Teacher Overview final review confirmed the handler boundary: `loadOverviewRecords(tx, input)` owns all database reads including the school-filtered directory-name lookup; only in-memory roster flattening, display-name mapping, attendance-risk calculation and response shaping run after the transaction. The exported GET handler was restored and the final GitHub source re-fetch confirmed no root-Prisma callsites.
