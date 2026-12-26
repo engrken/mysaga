@@ -3325,3 +3325,26 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added the audit regression test to the tenant test suite and restored the `audit:tenant-db:readonly` npm script. No package dependency was added.
 - This audit has **not** been run against Production or Neon. Database capacity/quota and a designated restricted runtime credential must be confirmed before any future read-only inspection. No migration, RLS policy, role/grant, environment, Neon branch, Production data, or deployment change was made.
 - The merged transaction-local context remains only a foundation for selected paths. Public registration, full endpoint/action/raw-SQL/worker inventory, remaining composite ownership chains, Drive/storage ownership, restricted-role negative tests, Production RLS design, and runtime grant reduction remain outstanding.
+
+
+## 2026-12-26 — Tenant-scope teacher Subject collection operations (source/CI only)
+
+- Migrated teacher Subject list, create and bulk visibility endpoints to the row-locked school principal context.
+- Class-ID conflict checks, school plan and annual class quota reads, nested Subject/GradeBand creation and audit writes now share the context-bearing transaction.
+- Bulk grade visibility verifies every selected Subject belongs to the authenticated teacher/school before applying updates and audit events in the same transaction.
+- Google Chat provisioning remains a post-commit optional provider operation. No Production database, RLS, grants, environment, secrets or deployment were changed.
+
+## 2026-12-26 — Tenant-scope teacher Subject detail reads (source/CI only)
+
+- Moved the teacher per-Subject GET to the row-locked school principal transaction.
+- The Subject ownership read and the Student Directory name-matching query now share the same transaction client and authenticated school scope; no root Prisma query remains in this GET handler.
+- Added a source regression contract and included the per-Subject route in Learning Workspace workflow path filters.
+- The per-Subject PATCH branches and copy-grading source lookup remain outside this tranche and require separate review. The teacher Activities route and other API/action/worker paths also remain outstanding.
+- No Production database, RLS policy, grants, migration, Neon resource, environment/secret, Google Drive permission, R2 object or deployment was changed.
+
+## 2026-12-26 — Tenant-scope teacher Subject identity updates (source/CI only)
+
+- Moved the per-Subject `updateSubject` PATCH action to `withSchoolPrincipalContextTransaction`.
+- The action now locks the authenticated teacher-owned Subject, validates Draft status, checks same-school Class ID conflicts, then updates details and writes its audit event through one transaction client.
+- Added a source regression assertion for the transaction boundary and kept all other PATCH actions explicitly out of scope.
+- No Production database/RLS/grants, migration, Neon resource, Drive permissions, provider grants, secrets/environment or deployment were changed.

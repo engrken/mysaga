@@ -10,6 +10,7 @@ import { scheduleWeekdays, weekdayFromDate } from "@/lib/schedule-days";
 import { emailVerifiedGradeNotifications } from "@/lib/grade-verification-email";
 import { addStudentDisplayNames, sortRosterBySurname } from "@/lib/student-name-sort";
 import { reconcileGoogleDrivePermissionEntitlements } from "@/lib/google-drive-permission-lifecycle";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { syncStudentClassMaterialDrivePermissions } from "@/lib/google-drive-permissions";
 
 type Context = { params: Promise<{ subjectId: string }> };
@@ -32,6 +33,12 @@ async function ownedSubject(subjectId: string, teacherId: string, schoolId: stri
       lmsActivity: { select: { type: true, isPublished: true, dueAt: true, module: { select: { title: true } } } }
     } }, enrollments: { orderBy: { studentName: "asc" }, include: { scores: { select: { assessmentId: true, points: true, remark: true } }, _count: { select: { gradeChangeHistory: true } } } } } });
 }
+async function ownedSubjectForRead(tx: Prisma.TransactionClient, subjectId: string, teacherId: string, schoolId: string) {
+  return tx.subject.findFirst({ where: { id: subjectId, teacherId, schoolId }, include: { categories: { orderBy: { sortOrder: "asc" } }, gradeBands: { orderBy: { sortOrder: "asc" } }, assessments: { orderBy: [{ categoryId: "asc" }, { sortOrder: "asc" }, { createdAt: "asc" }], include: {
+      activity: { select: { kind: true, topic: true, status: true, dueAt: true } },
+      lmsActivity: { select: { type: true, isPublished: true, dueAt: true, module: { select: { title: true } } } }
+    } }, enrollments: { orderBy: { studentName: "asc" }, include: { scores: { select: { assessmentId: true, points: true, remark: true } }, _count: { select: { gradeChangeHistory: true } } } } } });
+}
 async function ownedSubjectForMutation(subjectId: string, teacherId: string, schoolId: string) {
   return prisma.subject.findFirst({
     where: { id: subjectId, teacherId, schoolId },
@@ -48,8 +55,35 @@ async function ownedSubjectForMutation(subjectId: string, teacherId: string, sch
 }
 export async function GET(_request: Request, context: Context) {
   const teacher = await requireRole("TEACHER"); if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const { subjectId } = await context.params; const subject = await ownedSubject(subjectId, teacher.id, teacher.schoolId);
-  if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
+  const { subjectId } = await context.params;
+  const loadSubject = () => withSchoolPrincipalContextTransaction({
+    id: teacher.id,
+    schoolId: teacher.schoolId,
+    role: "TEACHER",
+    isDemo: teacher.isDemo
+  }, async tx => {
+    const subject = await ownedSubjectForRead(tx, subjectId, teacher.id, teacher.schoolId);
+    if (!subject) return null;
+    const studentNumbers = [...new Set(subject.enrollments.flatMap(enrollment =>
+      enrollment.studentNumber?.trim() ? [enrollment.studentNumber.trim()] : []
+    ))];
+    const directoryNames = studentNumbers.length ? await tx.studentDirectory.findMany({
+      where: { schoolId: subject.schoolId, studentNumber: { in: studentNumbers, mode: "insensitive" } },
+      select: { studentNumber: true, firstName: true, middleName: true, lastName: true }
+    }) : [];
+    return { subject, directoryNames };
+  });
+  let loaded: Awaited<ReturnType<typeof loadSubject>>;
+  try {
+    loaded = await loadSubject();
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    throw cause;
+  }
+  if (!loaded) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
+  const { subject, directoryNames } = loaded;
   // Return teacher-entered allocations unchanged; validation is parent-budget aware.
   const categories = subject.categories;
   // Build the category tree once, then do O(1) score lookup by assessment.
@@ -76,13 +110,6 @@ export async function GET(_request: Request, context: Context) {
     })));
     return { ...enrollment, gradeChangeCount: enrollment._count.gradeChangeHistory, finalPercent };
   });
-  const studentNumbers = [...new Set(details.flatMap(enrollment =>
-    enrollment.studentNumber?.trim() ? [enrollment.studentNumber.trim()] : []
-  ))];
-  const directoryNames = studentNumbers.length ? await prisma.studentDirectory.findMany({
-    where: { schoolId: subject.schoolId, studentNumber: { in: studentNumbers, mode: "insensitive" } },
-    select: { studentNumber: true, firstName: true, middleName: true, lastName: true }
-  }) : [];
   return NextResponse.json({
     subject: { ...subject, categories, enrollments: addStudentDisplayNames(sortRosterBySurname(details, directoryNames), directoryNames) }
   });
@@ -113,27 +140,54 @@ export async function PATCH(request: Request, context: Context) {
   const input = await request.json().catch(() => null);
   if (!input || typeof input !== "object" || Array.isArray(input)) return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   if ("updateSubject" in input) {
-    const slim = await prisma.subject.findFirst({
-      where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
-      select: { id: true, gradeStatus: true }
-    });
-    if (!slim) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
-    if (slim.gradeStatus !== "DRAFT") return NextResponse.json({ error: "Recall submitted grades before editing class details." }, { status: 409 });
     const parsed = subjectDetailsSchema.safeParse(input);
     if (!parsed.success) return NextResponse.json({ error: "Check the Class ID and class details." }, { status: 400 });
     const details = parsed.data.updateSubject;
     if (details.term === "Trimester") details.term = "3rd Semester";
-    if (details.classId && await prisma.subject.findFirst({
-      where: { schoolId: teacher.schoolId, id: { not: subjectId }, classId: { equals: details.classId, mode: "insensitive" } },
-      select: { id: true }
-    })) return NextResponse.json({ error: "That Class ID is already used in this school." }, { status: 409 });
-    const saved = await prisma.$transaction(async tx => {
-      if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return false;
-      await tx.subject.update({ where: { id: subjectId }, data: details });
-      await tx.auditEvent.create({ data: { actorId: teacher.id, action: "updated class identity, schedule, or course details", entity: "subject", entityId: subjectId } });
-      return true;
-    });
-    if (!saved) return NextResponse.json({ error: "This class was submitted before its details could be changed. Recall it to Draft and retry." }, { status: 409 });
+
+    let result: "not-found" | "not-draft" | "duplicate-class-id" | "saved";
+    try {
+      result = await withSchoolPrincipalContextTransaction({
+        id: teacher.id,
+        schoolId: teacher.schoolId,
+        role: "TEACHER",
+        isDemo: teacher.isDemo
+      }, async tx => {
+        // Lock and verify the owned class before checking its editable state.
+        const gradeStatus = await lockSubjectAndReadGradeStatus(tx, subjectId, teacher.id, teacher.schoolId);
+        if (!gradeStatus) return "not-found";
+        if (gradeStatus !== "DRAFT") return "not-draft";
+
+        if (details.classId && await tx.subject.findFirst({
+          where: {
+            schoolId: teacher.schoolId,
+            id: { not: subjectId },
+            classId: { equals: details.classId, mode: "insensitive" }
+          },
+          select: { id: true }
+        })) return "duplicate-class-id";
+
+        await tx.subject.update({ where: { id: subjectId }, data: details });
+        await tx.auditEvent.create({
+          data: {
+            actorId: teacher.id,
+            action: "updated class identity, schedule, or course details",
+            entity: "subject",
+            entityId: subjectId
+          }
+        });
+        return "saved";
+      });
+    } catch (cause) {
+      if (cause instanceof SchoolPrincipalContextError) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+      throw cause;
+    }
+
+    if (result === "not-found") return NextResponse.json({ error: "Subject not found" }, { status: 404 });
+    if (result === "not-draft") return NextResponse.json({ error: "Recall submitted grades before editing class details." }, { status: 409 });
+    if (result === "duplicate-class-id") return NextResponse.json({ error: "That Class ID is already used in this school." }, { status: 409 });
     return NextResponse.json({ ok: true });
   }
   const subject = await ownedSubjectForMutation(subjectId, teacher.id, teacher.schoolId);

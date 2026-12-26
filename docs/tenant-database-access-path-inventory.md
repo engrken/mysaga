@@ -218,3 +218,12 @@ The transaction-context foundation is now used by the following protected applic
 - `feedback` POST validates the completed session, participant/enrollment membership and feedback upsert through one verified school-principal transaction. Feedback review GET checks the host session and loads anonymized feedback inside one such transaction.
 - SSE keeps its existing short stream lifetime and PostgreSQL fallback poll. Its initial session authorization runs in a school context; each later session/count poll independently opens a short principal-validated school transaction, so no interactive transaction remains open during streaming or provider subscription.
 - Source regression asserts all three routes use the verified context client and do not reference root Prisma. Production RLS, restricted DB roles, and the remaining quiz-to-subject parent-key chain are still open.
+
+
+## 2026-12-26 — Teacher Subject management transaction coverage (source/CI only)
+
+- Teacher Subject list reads now use the authenticated, row-locked school principal transaction.
+- Subject creation now performs duplicate Class ID checks, school plan/quota reads, Subject + nested GradeBand creation and the AuditEvent write through one transaction client.
+- Bulk grade visibility updates first verify all selected Subject IDs belong to the teacher/school, then commit the Subject updates and matching audit events in the same principal transaction.
+- Optional Google Chat provisioning remains after the database transaction commits, so provider I/O is not performed while holding database locks.
+- This covers the collection-level Subject endpoint only. The large per-Subject route, teacher Activities and remaining LMS/Drive/action/worker paths still need independent query-by-query transaction review. No Production RLS policy or restricted database grant is installed.

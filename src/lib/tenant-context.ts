@@ -11,6 +11,11 @@ const TENANT_TRANSACTION_OPTIONS = {
   timeout: 30_000
 } as const;
 
+type SchoolPrincipalTransactionOptions = {
+  maxWait?: number;
+  timeout?: number;
+};
+
 /**
  * Installs app.current_school_id inside one interactive Prisma transaction.
  * schoolId must come from the authenticated server-side principal and a
@@ -724,11 +729,12 @@ export async function hasTenantManagerIdentityOwner(email: string): Promise<bool
 
 export function withSchoolContextTransaction<TResult>(
   schoolId: string,
-  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>,
+  transactionOptions: SchoolPrincipalTransactionOptions = TENANT_TRANSACTION_OPTIONS
 ): Promise<TResult> {
   const runTransaction = <T>(
     callback: (transaction: Prisma.TransactionClient) => Promise<T>
-  ) => prisma.$transaction(callback, TENANT_TRANSACTION_OPTIONS);
+  ) => prisma.$transaction(callback, { ...TENANT_TRANSACTION_OPTIONS, ...transactionOptions });
 
   return withTransactionLocalTenantContext(
     runTransaction,
@@ -840,11 +846,13 @@ export function withSchoolPrincipalContextInTransaction<TResult>(
 /** Opens a transaction and revalidates ordinary teacher/student membership inside it. */
 export function withSchoolPrincipalContextTransaction<TResult>(
   principal: SchoolTransactionPrincipal,
-  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>,
+  transactionOptions: SchoolPrincipalTransactionOptions = TENANT_TRANSACTION_OPTIONS
 ): Promise<TResult> {
   if (principal.isDemo) throw new SchoolPrincipalContextError();
   return withSchoolContextTransaction(
     principal.schoolId,
-    transaction => runWithValidatedSchoolPrincipal(transaction, principal, operation)
+    transaction => runWithValidatedSchoolPrincipal(transaction, principal, operation),
+    transactionOptions
   );
 }
