@@ -65,3 +65,8 @@ The generic pre-session `EmailVerificationChallenge` table remains a global iden
 The disposable PostgreSQL 16 integration suite adds a synthetic challenge table with forced RLS and the restricted fixture role. It verifies visibility and mutation with the exact ID/hash pair, denial when the ID is paired with another challenge's hash, denial without either setting, and cleanup of both transaction-local values on pooled connection reuse. The existing `live-quiz-postgres-integration.yml` already runs this tenant-context integration test on its local PostgreSQL service.
 
 **Remaining identity boundaries:** this does not complete the entire account-registration/tenant-creation transaction, Google-first invitation callback, Google identity-link bootstrap, public recovery mechanisms not yet moved to their own exact capability, or restricted Production-role grant design. These must remain separately reviewed before RLS is enabled. This tranche changes no schema, Production database policy, database grant or tenant data.
+
+
+## 2026-12-26 — ISO grading-sheet export context adoption
+
+On `security/saga-iso-export-tenant-context-20261226`, the teacher ISO export now loads the authorized Subject graph (categories, grade bands, assessments, enrollments and nested scores) plus same-school Student Directory name fields inside one verified principal transaction. The transaction closes before grade calculations, workbook payload construction, HMAC signing and the internal Python XLSX HTTP call. Student numbers are retained only for internal roster ordering and remain absent from the workbook rows. Three source regression contracts were added; test and exact-head CI execution remain pending.
