@@ -1032,169 +1032,323 @@ export async function PATCH(request: Request, context: Context) {
 }
 
 export async function POST(request: Request, context: Context) {
-  const teacher = await requireRole("TEACHER"); if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  // Class creation paths do not need every historic score, grade correction
-  // record or final-grade calculation. Fetch only the fields used below.
+  const teacher = await requireRole("TEACHER");
+  if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
   const { subjectId } = await context.params;
-  const subject = await prisma.subject.findFirst({
-    where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
-    select: {
-      id: true, gradeStatus: true, academicYear: true, schedule: true,
-      categories: { orderBy: { sortOrder: "asc" } },
-      assessments: { select: { id: true, categoryId: true, title: true, weight: true, dueDate: true, sortOrder: true } },
-      enrollments: { select: { id: true, studentNumber: true } }
-    }
-  });
-  if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
-  if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "This class record is locked after grade submission. Recall it to Draft before adding students, assessments, or grading categories." }, { status: 409 });
   const input = await request.json().catch(() => null);
-  if (!input || typeof input !== "object" || Array.isArray(input)) return NextResponse.json({ error: "Invalid request." }, { status: 400 });
-  if ("category" in input) {
-    const parsed = newCategorySchema.safeParse(input.category);
-    if (!parsed.success) return NextResponse.json({ error: "Provide a valid subcategory name and weight." }, { status: 400 });
-    const parentId = parsed.data.parentId || null;
-    if (parentId && !subject.categories.some(category => category.id === parentId)) return NextResponse.json({ error: "Parent category not found." }, { status: 404 });
-    if (parentId && subject.assessments.some(assessment => assessment.categoryId === parentId)) return NextResponse.json({ error: "Move assessment items out of this category before adding subcategories." }, { status: 409 });
-    if (subject.categories.length >= 40) return NextResponse.json({ error: "This class already has the maximum of 40 grading categories." }, { status: 400 });
-
-    // The teacher may have edited existing weights without saving the full path.
-    // Use those edits for validation and persist them atomically with the new child.
-    let existingCategories = subject.categories.map(category => ({
-      id: category.id, parentId: category.parentId, name: category.name,
-      weight: category.weight, conversionBase: category.conversionBase
-    }));
-    if ("existingCategories" in input) {
-      const draft = categoryValuesSchema.safeParse(input.existingCategories);
-      if (!draft.success) return NextResponse.json({ error: "Invalid pending grading edits. Check category names and percentages." }, { status: 400 });
-      const ids = new Set(draft.data.map(category => category.id));
-      const originalById = new Map(subject.categories.map(category => [category.id, category]));
-      if (draft.data.length !== subject.categories.length || ids.size !== subject.categories.length ||
-        draft.data.some(category => !originalById.has(category.id))) {
-        return NextResponse.json({ error: "The grading setup changed. Refresh the class before adding a subcategory." }, { status: 409 });
-      }
-      if (draft.data.some(category => (category.parentId ?? null) !== originalById.get(category.id)?.parentId)) {
-        return NextResponse.json({ error: "Cannot change category parents while adding a subcategory." }, { status: 400 });
-      }
-      existingCategories = draft.data.map(category => ({ ...category, parentId: category.parentId ?? null }));
-    }
-
-    const names = [...existingCategories.map(category => category.name.toLocaleLowerCase()), parsed.data.name.toLocaleLowerCase()];
-    if (new Set(names).size !== names.length) return NextResponse.json({ error: "Category names must be unique within a class." }, { status: 409 });
-    const invalid = firstOverallocatedCategoryGroup(existingCategories);
-    if (invalid) {
-      const parentName = invalid.parentId ? existingCategories.find(category => category.id === invalid.parentId)?.name || "Parent" : "Course";
-      return NextResponse.json({ error: `${parentName} is over-allocated (${invalid.allocated.toFixed(2)}% / ${invalid.expected.toFixed(2)}%). Adjust the weights before adding another category.` }, { status: 400 });
-    }
-
-    const remaining = remainingChildAllocation(parentId, existingCategories);
-    const requested = parsed.data.weight ?? remaining;
-    if (requested > remaining + 0.01) {
-      return NextResponse.json({ error: `Only ${remaining.toFixed(2)}% remains ${parentId ? "within this parent" : "in the course total"}. Reduce the new subcategory weight or an existing allocation.` }, { status: 400 });
-    }
-    const siblings = existingCategories.filter(category => (category.parentId ?? null) === parentId);
-    const parentBase = parentId ? existingCategories.find(category => category.id === parentId)?.conversionBase ?? 50 : 50;
-    const category = await prisma.$transaction(async tx => {
-      if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return null;
-      const originals = new Map(subject.categories.map(item => [item.id, item]));
-      for (const item of existingCategories) {
-        const previous = originals.get(item.id)!;
-        if (previous.name !== item.name || previous.weight !== item.weight || previous.conversionBase !== item.conversionBase) {
-          await tx.gradeCategory.update({ where: { id: item.id }, data: { name: item.name, weight: item.weight, conversionBase: item.conversionBase } });
-        }
-      }
-      const created = await tx.gradeCategory.create({ data: { subjectId, parentId, name: parsed.data.name, weight: requested, conversionBase: parsed.data.conversionBase ?? parentBase, sortOrder: siblings.length } });
-      await tx.auditEvent.create({ data: { actorId: teacher.id, action: "created grading category and saved pending grading edits", entity: "grade-category", entityId: created.id } });
-      return created;
-    });
-    if (!category) return NextResponse.json({ error: "The class was submitted before the category could be created. Recall it to Draft and retry." }, { status: 409 });
-    return NextResponse.json({ category }, { status: 201 });
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   }
-  if ("students" in input) {
-    const parsed = rosterSchema.safeParse(input); if (!parsed.success) return NextResponse.json({ error: "Provide one or more valid student names." }, { status: 400 });
-    const school = await prisma.school.findUnique({ where: { id: teacher.schoolId }, select: { plan: true } });
-    const rosterSeats = await prisma.enrollment.count({ where: { subject: { schoolId: teacher.schoolId, academicYear: subject.academicYear } } });
-    const seatLimit = SCHOOL_PLAN_LIMITS[school?.plan || "FREE"].studentSeats;
-    if (rosterSeats + parsed.data.students.length > seatLimit) return NextResponse.json({ error: `Your school plan allows ${seatLimit} student-class seats. Upgrade the school plan to add more roster entries.` }, { status: 402 });
-    const normalized = parsed.data.students.map(student => ({
-      studentName: student.studentName,
-      studentNumber: student.studentNumber?.trim().toUpperCase() || null
-    }));
-    const allNumbers = normalized.flatMap(student => student.studentNumber ? [student.studentNumber] : []);
-    if (new Set(allNumbers).size !== allNumbers.length) {
-      return NextResponse.json({ error: "Student IDs must be unique within the imported roster." }, { status: 409 });
-    }
-    const numbers = [...new Set(allNumbers)];
-    const [existing, matchingStudents] = await Promise.all([
-      numbers.length ? prisma.enrollment.findMany({ where: { subjectId, studentNumber: { in: numbers } }, select: { studentNumber: true } }) : Promise.resolve([]),
-      numbers.length ? prisma.user.findMany({ where: { schoolId: teacher.schoolId, role: "STUDENT", studentNumber: { in: numbers } }, select: { id: true, studentNumber: true } }) : Promise.resolve([])
-    ]);
-    if (existing.length) return NextResponse.json({ error: "A student ID already exists in this class roster. Remove the duplicate from the import." }, { status: 409 });
-    const studentByNumber = new Map(matchingStudents.map(student => [student.studentNumber, student.id]));
-    let created;
-    try {
-      created = await prisma.$transaction(async tx => {
-        if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return null;
-        const rows = await tx.enrollment.createManyAndReturn({
-          data: normalized.map(student => ({
-            subjectId, studentName: student.studentName,
-            studentNumber: student.studentNumber,
-            studentUserId: student.studentNumber ? studentByNumber.get(student.studentNumber) ?? null : null
+
+  let googleChatEnrollmentIds: string[] = [];
+  let duplicateRosterConflict = false;
+  try {
+    const response = await withSchoolPrincipalContextTransaction({
+      id: teacher.id,
+      schoolId: teacher.schoolId,
+      role: "TEACHER",
+      isDemo: teacher.isDemo
+    }, async tx => {
+      const gradeStatus = await lockSubjectAndReadGradeStatus(tx, subjectId, teacher.id, teacher.schoolId);
+      if (!gradeStatus) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
+      if (gradeStatus !== "DRAFT") {
+        return NextResponse.json({
+          error: "This class record is locked after grade submission. Recall it to Draft before adding students, assessments, or grading categories."
+        }, { status: 409 });
+      }
+
+      const subject = await tx.subject.findFirst({
+        where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
+        select: {
+          id: true,
+          academicYear: true,
+          schedule: true,
+          categories: { orderBy: { sortOrder: "asc" } },
+          assessments: {
+            select: { id: true, categoryId: true, title: true, weight: true, dueDate: true, sortOrder: true }
+          },
+          enrollments: { select: { id: true, studentNumber: true } }
+        }
+      });
+      if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
+
+      if ("category" in input) {
+        const parsed = newCategorySchema.safeParse(input.category);
+        if (!parsed.success) return NextResponse.json({ error: "Provide a valid subcategory name and weight." }, { status: 400 });
+        const parentId = parsed.data.parentId || null;
+        if (parentId && !subject.categories.some(category => category.id === parentId)) {
+          return NextResponse.json({ error: "Parent category not found." }, { status: 404 });
+        }
+        if (parentId && subject.assessments.some(assessment => assessment.categoryId === parentId)) {
+          return NextResponse.json({ error: "Move assessment items out of this category before adding subcategories." }, { status: 409 });
+        }
+        if (subject.categories.length >= 40) {
+          return NextResponse.json({ error: "This class already has the maximum of 40 grading categories." }, { status: 400 });
+        }
+
+        let existingCategories = subject.categories.map(category => ({
+          id: category.id,
+          parentId: category.parentId,
+          name: category.name,
+          weight: category.weight,
+          conversionBase: category.conversionBase
+        }));
+        if ("existingCategories" in input) {
+          const draft = categoryValuesSchema.safeParse(input.existingCategories);
+          if (!draft.success) {
+            return NextResponse.json({ error: "Invalid pending grading edits. Check category names and percentages." }, { status: 400 });
+          }
+          const ids = new Set(draft.data.map(category => category.id));
+          const originalById = new Map(subject.categories.map(category => [category.id, category]));
+          if (draft.data.length !== subject.categories.length || ids.size !== subject.categories.length ||
+              draft.data.some(category => !originalById.has(category.id))) {
+            return NextResponse.json({ error: "The grading setup changed. Refresh the class before adding a subcategory." }, { status: 409 });
+          }
+          if (draft.data.some(category => (category.parentId ?? null) !== originalById.get(category.id)?.parentId)) {
+            return NextResponse.json({ error: "Cannot change category parents while adding a subcategory." }, { status: 400 });
+          }
+          existingCategories = draft.data.map(category => ({ ...category, parentId: category.parentId ?? null }));
+        }
+
+        const names = [...existingCategories.map(category => category.name.toLocaleLowerCase()), parsed.data.name.toLocaleLowerCase()];
+        if (new Set(names).size !== names.length) {
+          return NextResponse.json({ error: "Category names must be unique within a class." }, { status: 409 });
+        }
+        const invalid = firstOverallocatedCategoryGroup(existingCategories);
+        if (invalid) {
+          const parentName = invalid.parentId
+            ? existingCategories.find(category => category.id === invalid.parentId)?.name || "Parent"
+            : "Course";
+          return NextResponse.json({
+            error: parentName + " is over-allocated (" + invalid.allocated.toFixed(2) + "% / " +
+              invalid.expected.toFixed(2) + "%). Adjust the weights before adding another category."
+          }, { status: 400 });
+        }
+
+        const remaining = remainingChildAllocation(parentId, existingCategories);
+        const requested = parsed.data.weight ?? remaining;
+        if (requested > remaining + 0.01) {
+          return NextResponse.json({
+            error: "Only " + remaining.toFixed(2) + "% remains " +
+              (parentId ? "within this parent" : "in the course total") +
+              ". Reduce the new subcategory weight or an existing allocation."
+          }, { status: 400 });
+        }
+        const siblings = existingCategories.filter(category => (category.parentId ?? null) === parentId);
+        const parentBase = parentId ? existingCategories.find(category => category.id === parentId)?.conversionBase ?? 50 : 50;
+        const originals = new Map(subject.categories.map(item => [item.id, item]));
+        for (const item of existingCategories) {
+          const previous = originals.get(item.id)!;
+          if (previous.name !== item.name || previous.weight !== item.weight || previous.conversionBase !== item.conversionBase) {
+            await tx.gradeCategory.update({
+              where: { id: item.id },
+              data: { name: item.name, weight: item.weight, conversionBase: item.conversionBase }
+            });
+          }
+        }
+        const created = await tx.gradeCategory.create({
+          data: {
+            subjectId,
+            parentId,
+            name: parsed.data.name,
+            weight: requested,
+            conversionBase: parsed.data.conversionBase ?? parentBase,
+            sortOrder: siblings.length
+          }
+        });
+        await tx.auditEvent.create({
+          data: {
+            actorId: teacher.id,
+            action: "created grading category and saved pending grading edits",
+            entity: "grade-category",
+            entityId: created.id
+          }
+        });
+        return NextResponse.json({ category: created }, { status: 201 });
+      }
+
+      if ("students" in input) {
+        const parsed = rosterSchema.safeParse(input);
+        if (!parsed.success) return NextResponse.json({ error: "Provide one or more valid student names." }, { status: 400 });
+        const school = await tx.school.findUnique({
+          where: { id: teacher.schoolId },
+          select: { plan: true }
+        });
+        const rosterSeats = await tx.enrollment.count({
+          where: { subject: { schoolId: teacher.schoolId, academicYear: subject.academicYear } }
+        });
+        const seatLimit = SCHOOL_PLAN_LIMITS[school?.plan || "FREE"].studentSeats;
+        if (rosterSeats + parsed.data.students.length > seatLimit) {
+          return NextResponse.json({
+            error: "Your school plan allows " + seatLimit +
+              " student-class seats. Upgrade the school plan to add more roster entries."
+          }, { status: 402 });
+        }
+
+        const normalized = parsed.data.students.map(student => ({
+          studentName: student.studentName,
+          studentNumber: student.studentNumber?.trim().toUpperCase() || null
+        }));
+        const allNumbers = normalized.flatMap(student => student.studentNumber ? [student.studentNumber] : []);
+        if (new Set(allNumbers).size !== allNumbers.length) {
+          return NextResponse.json({ error: "Student IDs must be unique within the imported roster." }, { status: 409 });
+        }
+        const numbers = [...new Set(allNumbers)];
+        const [existing, matchingStudents] = await Promise.all([
+          numbers.length
+            ? tx.enrollment.findMany({
+                where: { subjectId, studentNumber: { in: numbers } },
+                select: { studentNumber: true }
+              })
+            : Promise.resolve([]),
+          numbers.length
+            ? tx.user.findMany({
+                where: { schoolId: teacher.schoolId, role: "STUDENT", studentNumber: { in: numbers } },
+                select: { id: true, studentNumber: true }
+              })
+            : Promise.resolve([])
+        ]);
+        if (existing.length) {
+          return NextResponse.json({
+            error: "A student ID already exists in this class roster. Remove the duplicate from the import."
+          }, { status: 409 });
+        }
+        const studentByNumber = new Map(matchingStudents.map(student => [student.studentNumber, student.id]));
+        let created;
+        try {
+          created = await tx.enrollment.createManyAndReturn({
+            data: normalized.map(student => ({
+              subjectId,
+              studentName: student.studentName,
+              studentNumber: student.studentNumber,
+              studentUserId: student.studentNumber ? studentByNumber.get(student.studentNumber) ?? null : null
+            }))
+          });
+        } catch (cause) {
+          if (cause && typeof cause === "object" && "code" in cause && cause.code === "P2002") {
+            duplicateRosterConflict = true;
+          }
+          throw cause;
+        }
+        await tx.auditEvent.create({
+          data: {
+            actorId: teacher.id,
+            action: "added " + created.length + " roster record(s)",
+            entity: "subject",
+            entityId: subjectId
+          }
+        });
+
+        const updatedRoster = await tx.enrollment.findMany({
+          where: { subjectId },
+          select: { id: true, studentName: true, studentNumber: true }
+        });
+        const rosterNumbers = [...new Set(updatedRoster.flatMap(item =>
+          item.studentNumber?.trim() ? [item.studentNumber.trim()] : []
+        ))];
+        const directoryNames = rosterNumbers.length
+          ? await tx.studentDirectory.findMany({
+              where: { schoolId: teacher.schoolId, studentNumber: { in: rosterNumbers, mode: "insensitive" } },
+              select: { studentNumber: true, firstName: true, middleName: true, lastName: true }
+            })
+          : [];
+        const enrollmentOrder = sortRosterBySurname(updatedRoster, directoryNames).map(item => item.id);
+        const displayEnrollments = addStudentDisplayNames(created, directoryNames);
+        googleChatEnrollmentIds = created.flatMap(row => row.studentUserId ? [row.id] : []);
+
+        return NextResponse.json({
+          count: created.length,
+          enrollments: displayEnrollments,
+          enrollmentOrder
+        }, { status: 201 });
+      }
+
+      const parsed = assessmentSchema.safeParse(input);
+      if (!parsed.success) return NextResponse.json({ error: "Check assessment title, category and maximum score." }, { status: 400 });
+      if (!subject.categories.some(category => category.id === parsed.data.categoryId)) {
+        return NextResponse.json({ error: "Choose a category in this subject." }, { status: 400 });
+      }
+      const category = subject.categories.find(item => item.id === parsed.data.categoryId);
+      if (category && subject.categories.some(item => item.parentId === category.id)) {
+        return NextResponse.json({ error: "Choose a leaf category for assessment items." }, { status: 400 });
+      }
+
+      const isAttendance = parsed.data.title.toLocaleLowerCase().startsWith("attendance ·");
+      if (isAttendance) {
+        if (!parsed.data.attendanceType) {
+          return NextResponse.json({ error: "Choose Face-to-Face or Online for this attendance day." }, { status: 400 });
+        }
+        const weekday = parsed.data.dueDate ? weekdayFromDate(parsed.data.dueDate.slice(0, 10)) : null;
+        if (weekday === null) return NextResponse.json({ error: "Choose a valid date for this attendance day." }, { status: 400 });
+        if (!scheduleWeekdays(subject.schedule).length) {
+          return NextResponse.json({ error: "Set the class schedule before adding attendance days." }, { status: 400 });
+        }
+        if (!subject.categories.some(item => item.id === parsed.data.categoryId && item.name.toLocaleLowerCase().includes("attendance"))) {
+          return NextResponse.json({ error: "Choose a category whose name includes Attendance for attendance days." }, { status: 400 });
+        }
+        const matches = scheduleWeekdays(subject.schedule).includes(weekday);
+        if (!matches && (parsed.data.scheduleOverrideReason || "").trim().length < 4) {
+          return NextResponse.json({ error: "This date is outside the class schedule. Add a reason such as “Make-up class”." }, { status: 400 });
+        }
+        const duplicate = subject.assessments.some(item =>
+          item.title.toLocaleLowerCase().startsWith("attendance ·") &&
+          item.dueDate?.toISOString().slice(0, 10) === parsed.data.dueDate?.slice(0, 10)
+        );
+        if (duplicate) return NextResponse.json({ error: "An attendance day already exists for this date." }, { status: 409 });
+      }
+
+      const existingItems = subject.assessments.filter(item => item.categoryId === parsed.data.categoryId);
+      if (mixesAssessmentWeights([...existingItems, parsed.data])) {
+        return NextResponse.json({
+          error: "Match this category’s item weighting. Use weights for every assessment or leave all item weights blank."
+        }, { status: 400 });
+      }
+
+      const created = await tx.assessment.create({
+        data: {
+          ...parsed.data,
+          weight: parsed.data.weight ?? null,
+          subjectId,
+          sortOrder: Math.max(-1, ...subject.assessments
+            .filter(item => item.categoryId === parsed.data.categoryId)
+            .map(item => item.sortOrder)) + 1,
+          dueDate: parsed.data.dueDate ? new Date(parsed.data.dueDate) : null,
+          scheduleOverrideReason: parsed.data.scheduleOverrideReason || null,
+          attendanceType: parsed.data.attendanceType || null
+        }
+      });
+      if (isAttendance && subject.enrollments.length) {
+        await tx.score.createMany({
+          data: subject.enrollments.map(enrollment => ({
+            enrollmentId: enrollment.id,
+            assessmentId: created.id,
+            points: null,
+            remark: "PRESENT"
           }))
         });
-        await tx.auditEvent.create({ data: { actorId: teacher.id, action: `added ${rows.length} roster record(s)`, entity: "subject", entityId: subjectId } });
-        return rows;
-      });
-    } catch (error) {
-      // A concurrent import may have inserted the same class/student ID.
-      if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
-        return NextResponse.json({ error: "One or more student IDs are already enrolled in this class." }, { status: 409 });
       }
-      throw error;
-    }
-    if (!created) return NextResponse.json({ error: "The class was submitted before the roster import could be saved. Recall it to Draft and retry." }, { status: 409 });
-    for (const row of created) if (row.studentUserId) { try { await syncGoogleChatEnrollment(row.id, teacher.schoolId); } catch { /* Optional integration; roster import remains successful. */ } }
-    const updatedRoster = await prisma.enrollment.findMany({
-      where: { subjectId },
-      select: { id: true, studentName: true, studentNumber: true }
+      await tx.auditEvent.create({
+        data: { actorId: teacher.id, action: "created assessment", entity: "assessment", entityId: created.id }
+      });
+      return NextResponse.json({ assessment: created }, { status: 201 });
     });
-    const rosterNumbers = [...new Set(updatedRoster.flatMap(item =>
-      item.studentNumber?.trim() ? [item.studentNumber.trim()] : []
-    ))];
-    const directoryNames = rosterNumbers.length ? await prisma.studentDirectory.findMany({
-      where: { schoolId: teacher.schoolId, studentNumber: { in: rosterNumbers, mode: "insensitive" } },
-      select: { studentNumber: true, firstName: true, middleName: true, lastName: true }
-    }) : [];
-    const enrollmentOrder = sortRosterBySurname(updatedRoster, directoryNames).map(item => item.id);
-    const displayEnrollments = addStudentDisplayNames(created, directoryNames);
-    return NextResponse.json({ count: created.length, enrollments: displayEnrollments, enrollmentOrder }, { status: 201 });
+
+    for (const enrollmentId of googleChatEnrollmentIds) {
+      try {
+        await syncGoogleChatEnrollment(enrollmentId, teacher.schoolId);
+      } catch {
+        // Optional Google Chat; successful roster imports remain committed.
+      }
+    }
+    return response;
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    if (duplicateRosterConflict) {
+      return NextResponse.json({ error: "One or more student IDs are already enrolled in this class." }, { status: 409 });
+    }
+    throw cause;
   }
-  const parsed = assessmentSchema.safeParse(input); if (!parsed.success) return NextResponse.json({ error: "Check assessment title, category and maximum score." }, { status: 400 });
-  if (!subject.categories.some(c => c.id === parsed.data.categoryId)) return NextResponse.json({ error: "Choose a category in this subject." }, { status: 400 });
-  const category = subject.categories.find(item => item.id === parsed.data.categoryId);
-  if (category && subject.categories.some(item => item.parentId === category.id)) return NextResponse.json({ error: "Choose a leaf category for assessment items." }, { status: 400 });
-  const isAttendance = parsed.data.title.toLocaleLowerCase().startsWith("attendance ·");
-  if (isAttendance) {
-    if (!parsed.data.attendanceType) return NextResponse.json({ error: "Choose Face-to-Face or Online for this attendance day." }, { status: 400 });
-    const weekday = parsed.data.dueDate ? weekdayFromDate(parsed.data.dueDate.slice(0, 10)) : null;
-    if (weekday === null) return NextResponse.json({ error: "Choose a valid date for this attendance day." }, { status: 400 });
-    if (!scheduleWeekdays(subject.schedule).length) return NextResponse.json({ error: "Set the class schedule before adding attendance days." }, { status: 400 });
-    if (!subject.categories.some(item => item.id === parsed.data.categoryId && item.name.toLocaleLowerCase().includes("attendance"))) return NextResponse.json({ error: "Choose a category whose name includes Attendance for attendance days." }, { status: 400 });
-    const matches = scheduleWeekdays(subject.schedule).includes(weekday);
-    if (!matches && (parsed.data.scheduleOverrideReason || "").trim().length < 4) return NextResponse.json({ error: "This date is outside the class schedule. Add a reason such as “Make-up class”." }, { status: 400 });
-    const duplicate = subject.assessments.some(item => item.title.toLocaleLowerCase().startsWith("attendance ·") && item.dueDate?.toISOString().slice(0, 10) === parsed.data.dueDate?.slice(0, 10));
-    if (duplicate) return NextResponse.json({ error: "An attendance day already exists for this date." }, { status: 409 });
-  }
-  const existingItems = subject.assessments.filter(item => item.categoryId === parsed.data.categoryId);
-  if (mixesAssessmentWeights([...existingItems, parsed.data])) {
-    return NextResponse.json({ error: "Match this category’s item weighting. Use weights for every assessment or leave all item weights blank." }, { status: 400 });
-  }
-  const assessment = await prisma.$transaction(async tx => {
-    if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return null;
-    const created = await tx.assessment.create({ data: { ...parsed.data, weight: parsed.data.weight ?? null, subjectId, sortOrder: Math.max(-1, ...subject.assessments.filter(item => item.categoryId === parsed.data.categoryId).map(item => item.sortOrder)) + 1, dueDate: parsed.data.dueDate ? new Date(parsed.data.dueDate) : null, scheduleOverrideReason: parsed.data.scheduleOverrideReason || null, attendanceType: parsed.data.attendanceType || null } });
-    if (isAttendance && subject.enrollments.length) await tx.score.createMany({ data: subject.enrollments.map(enrollment => ({ enrollmentId: enrollment.id, assessmentId: created.id, points: null, remark: "PRESENT" })) });
-    await tx.auditEvent.create({ data: { actorId: teacher.id, action: "created assessment", entity: "assessment", entityId: created.id } });
-    return created;
-  });
-  if (!assessment) return NextResponse.json({ error: "The class was submitted before the assessment could be created. Recall it to Draft and retry." }, { status: 409 });
-  return NextResponse.json({ assessment }, { status: 201 });
 }

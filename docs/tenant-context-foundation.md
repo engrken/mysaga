@@ -65,3 +65,11 @@ The generic pre-session `EmailVerificationChallenge` table remains a global iden
 The disposable PostgreSQL 16 integration suite adds a synthetic challenge table with forced RLS and the restricted fixture role. It verifies visibility and mutation with the exact ID/hash pair, denial when the ID is paired with another challenge's hash, denial without either setting, and cleanup of both transaction-local values on pooled connection reuse. The existing `live-quiz-postgres-integration.yml` already runs this tenant-context integration test on its local PostgreSQL service.
 
 **Remaining identity boundaries:** this does not complete the entire account-registration/tenant-creation transaction, Google-first invitation callback, Google identity-link bootstrap, public recovery mechanisms not yet moved to their own exact capability, or restricted Production-role grant design. These must remain separately reviewed before RLS is enabled. This tranche changes no schema, Production database policy, database grant or tenant data.
+
+## 2026-12-26 — Teacher Subject POST operations (source/CI only)
+
+- Migrated the Subject POST subcategory creation, roster import and assessment/attendance creation paths into a single authenticated, row-locked school-principal transaction.
+- The Subject status and validation projection now load after the owned Subject row is locked. Category edits/creation, plan and roster-seat checks, existing student-number lookups, roster writes, Student Directory name lookup, assessment creation, attendance score creation and audit writes all use the same transaction client.
+- Optional Google Chat enrollment synchronization remains post-commit. A duplicate roster uniqueness conflict still maps to the existing 409 response and the database transaction rolls back.
+- Added focused source contracts and wired them into Learning Workspace regression validation.
+- No Production RLS/grants, schema/data changes, Neon operation, provider permission changes, environment/secrets or deployment were performed.
