@@ -1,11 +1,22 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
 import { prisma } from "@/lib/prisma";
+import { withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { readGoogleOAuthReturnTarget, type GoogleOAuthReturnTarget } from "@/lib/google-oauth-return";
 import { GOOGLE_CHAT_ADMIN_SCOPES, GOOGLE_CHAT_IDENTITY_SCOPES, GOOGLE_CHAT_SCOPE, hasGoogleChatScopes, hasApprovedGoogleChatScopes, hasOnlyGoogleChatScopes } from "@/lib/google-chat-scopes";
 import { DEMO_SCHOOL_ID } from "@/lib/demo-access";
 
 const GOOGLE_SCOPES = [...GOOGLE_CHAT_IDENTITY_SCOPES, ...GOOGLE_CHAT_ADMIN_SCOPES];
+
+type GoogleChatTeacherPrincipal = {
+  schoolId: string;
+  teacherId: string;
+};
+
+function googleChatTeacherPrincipal(input: GoogleChatTeacherPrincipal) {
+  return { id: input.teacherId, schoolId: input.schoolId, role: "TEACHER" as const };
+}
+
 
 function requiredEnv(name: string) {
   const value = process.env[name]?.trim();
@@ -174,7 +185,12 @@ export async function completeGoogleOAuth(code: string, state: string) {
 }
 
 export async function googleChatAccessToken(connection: {
-  id: string; encryptedAccessToken: string; encryptedRefreshToken: string; accessTokenExpiresAt: Date
+  id: string;
+  schoolId: string;
+  teacherId: string;
+  encryptedAccessToken: string;
+  encryptedRefreshToken: string;
+  accessTokenExpiresAt: Date;
 }) {
   if (connection.accessTokenExpiresAt.getTime() > Date.now() + 60_000) {
     return decryptGoogleToken(connection.encryptedAccessToken);
@@ -192,16 +208,23 @@ export async function googleChatAccessToken(connection: {
   });
   const data = await response.json().catch(() => null) as null | { access_token?: string; expires_in?: number };
   if (!response.ok || !data?.access_token) throw new Error("Google connection expired or was revoked. Ask the teacher to reconnect Google Chat.");
-  await prisma.googleChatConnection.update({
-    where: { id: connection.id },
-    data: {
-      encryptedAccessToken: encryptGoogleToken(data.access_token),
-      accessTokenExpiresAt: new Date(Date.now() + Math.max(60, data.expires_in ?? 3600) * 1000)
-    }
-  });
+  const updated = await withSchoolPrincipalContextTransaction(
+    googleChatTeacherPrincipal({ schoolId: connection.schoolId, teacherId: connection.teacherId }),
+    tx => tx.googleChatConnection.updateMany({
+      where: {
+        id: connection.id,
+        schoolId: connection.schoolId,
+        teacherId: connection.teacherId
+      },
+      data: {
+        encryptedAccessToken: encryptGoogleToken(data.access_token!),
+        accessTokenExpiresAt: new Date(Date.now() + Math.max(60, data.expires_in ?? 3600) * 1000)
+      }
+    })
+  );
+  if (updated.count !== 1) throw new Error("Google Chat connection changed while refreshing. Reconnect the teacher's Google account.");
   return data.access_token;
 }
-
 export async function googleChatRequest<T>(accessToken: string, path: string, init: RequestInit = {}) {
   const response = await fetch(`https://chat.googleapis.com/v1/${path.replace(/^\//, "")}`, {
     ...init,
