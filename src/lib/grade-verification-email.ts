@@ -17,9 +17,10 @@ type NotificationInput = {
   schoolId: string;
   actorId: string;
   enrollmentIds?: string[];
+  isDemo: boolean;
 };
 
-type ContextInput = Pick<NotificationInput, "subjectId" | "teacherId" | "schoolId">;
+type ContextInput = Pick<NotificationInput, "subjectId" | "teacherId" | "schoolId" | "isDemo">;
 
 export class GradeVerificationEmailError extends Error {
   constructor(message: string, readonly statusCode: number) {
@@ -28,12 +29,12 @@ export class GradeVerificationEmailError extends Error {
   }
 }
 
-function principal(input: Pick<NotificationInput, "teacherId" | "schoolId">) {
+function principal(input: Pick<NotificationInput, "teacherId" | "schoolId" | "isDemo">) {
   return {
     id: input.teacherId,
     schoolId: input.schoolId,
     role: "TEACHER" as const,
-    isDemo: false
+    isDemo: input.isDemo
   };
 }
 
