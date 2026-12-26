@@ -806,3 +806,100 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
     await pool.end();
   }
 });
+
+
+test("school principal row locks serialize account and school revocation", {
+  skip: process.env.LIVE_QUIZ_POSTGRES_INTEGRATION !== "true"
+}, async () => {
+  assert.equal(process.env.CI, "true", "This integration test is CI-only.");
+  assert.ok(process.env.DATABASE_URL, "DATABASE_URL is required.");
+  const databaseUrl = new URL(process.env.DATABASE_URL);
+  assert.ok(["127.0.0.1", "localhost"].includes(databaseUrl.hostname),
+    "Refusing to run principal-lock tests against a remote database.");
+  assert.equal(databaseUrl.pathname.slice(1), "saga_live_quiz_ci");
+
+  const lockPool = new Pool({ connectionString: databaseUrl.toString(), max: 2 });
+  const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+  try {
+    await lockPool.query("DROP TABLE IF EXISTS public.saga_principal_user_probe");
+    await lockPool.query("DROP TABLE IF EXISTS public.saga_principal_school_probe");
+    await lockPool.query(
+      'CREATE TABLE public.saga_principal_school_probe (school_id text PRIMARY KEY, is_active boolean NOT NULL, subscription_status text NOT NULL, subscription_expires_at timestamptz NULL)'
+    );
+    await lockPool.query(
+      'CREATE TABLE public.saga_principal_user_probe (user_id text PRIMARY KEY, school_id text NOT NULL REFERENCES public.saga_principal_school_probe(school_id), role text NOT NULL, disabled_at timestamptz NULL, email_verified_at timestamptz NULL)'
+    );
+    await lockPool.query(
+      "INSERT INTO public.saga_principal_school_probe VALUES ('school-a', true, 'ACTIVE', NULL)"
+    );
+    await lockPool.query(
+      "INSERT INTO public.saga_principal_user_probe VALUES ('teacher-a', 'school-a', 'TEACHER', NULL, NOW())"
+    );
+
+    async function assertRevocationWaitsForPrincipal(mutationSql, values = []) {
+      const holder = await lockPool.connect();
+      const updater = await lockPool.connect();
+      try {
+        await holder.query("BEGIN");
+        const userLock = await holder.query(
+          'SELECT user_id FROM public.saga_principal_user_probe WHERE user_id = $1 AND school_id = $2 AND role = $3 AND disabled_at IS NULL AND email_verified_at IS NOT NULL FOR SHARE',
+          ["teacher-a", "school-a", "TEACHER"]
+        );
+        assert.equal(userLock.rowCount, 1);
+        const schoolLock = await holder.query(
+          'SELECT school_id FROM public.saga_principal_school_probe WHERE school_id = $1 AND is_active = true AND subscription_status = $2 AND (subscription_expires_at IS NULL OR subscription_expires_at > NOW()) FOR SHARE',
+          ["school-a", "ACTIVE"]
+        );
+        assert.equal(schoolLock.rowCount, 1);
+
+        await updater.query("BEGIN");
+        const pid = Number((await updater.query("SELECT pg_backend_pid() AS pid")).rows[0].pid);
+        const updatePromise = updater.query(mutationSql, values);
+        let lockWaitObserved = false;
+        for (let attempt = 0; attempt < 50; attempt++) {
+          const activity = await holder.query(
+            "SELECT wait_event_type FROM pg_stat_activity WHERE pid = $1",
+            [pid]
+          );
+          if (activity.rows[0]?.wait_event_type === "Lock") {
+            lockWaitObserved = true;
+            break;
+          }
+          await delay(20);
+        }
+        assert.equal(lockWaitObserved, true,
+          "A concurrent account or school revocation must wait on the principal row lock.");
+        await holder.query("COMMIT");
+        const updated = await updatePromise;
+        assert.equal(updated.rowCount, 1);
+        await updater.query("COMMIT");
+      } catch (error) {
+        await holder.query("ROLLBACK").catch(() => {});
+        await updater.query("ROLLBACK").catch(() => {});
+        throw error;
+      } finally {
+        holder.release();
+        updater.release();
+      }
+    }
+
+    await assertRevocationWaitsForPrincipal(
+      "UPDATE public.saga_principal_user_probe SET disabled_at = NOW() WHERE user_id = $1",
+      []
+    );
+    await lockPool.query("UPDATE public.saga_principal_user_probe SET disabled_at = NULL WHERE user_id = 'teacher-a'");
+    await assertRevocationWaitsForPrincipal(
+      "UPDATE public.saga_principal_user_probe SET role = $1 WHERE user_id = $2",
+      ["STUDENT", "teacher-a"]
+    );
+    await lockPool.query("UPDATE public.saga_principal_user_probe SET role = 'TEACHER' WHERE user_id = 'teacher-a'");
+    await assertRevocationWaitsForPrincipal(
+      "UPDATE public.saga_principal_school_probe SET is_active = false WHERE school_id = $1",
+      ["school-a"]
+    );
+  } finally {
+    await lockPool.query("DROP TABLE IF EXISTS public.saga_principal_user_probe").catch(() => {});
+    await lockPool.query("DROP TABLE IF EXISTS public.saga_principal_school_probe").catch(() => {});
+    await lockPool.end();
+  }
+});
