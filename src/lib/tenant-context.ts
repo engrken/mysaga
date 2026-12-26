@@ -79,7 +79,6 @@ export type PublicClassInvitationStudent = {
   id: string;
   schoolId: string;
   role: Role;
-  sessionVersion: number;
   fullName: string;
   studentNumber: string | null;
   email: string;
