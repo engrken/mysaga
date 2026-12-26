@@ -55,13 +55,13 @@ test("teacher Activities provider calls stay outside the principal database tran
   const postStart = source.indexOf("export async function POST(request: Request)");
   const deleteStart = source.indexOf("export async function DELETE(request: Request)", postStart);
   const post = source.slice(postStart, deleteStart);
-  const transactionEnd = post.indexOf("    });\n\n  // A saved edit returns");
+  const transactionEnd = post.indexOf("\n  });\n\n  // A saved edit returns");
   assert.ok(transactionEnd > 0);
   assert.ok(post.indexOf("reconcileGoogleDrivePermissionEntitlements") > transactionEnd);
   assert.ok(post.indexOf("grantClassMaterialDriveAccess") > transactionEnd);
   assert.ok(post.indexOf("DeleteObjectCommand") > transactionEnd);
   const verifierStart = source.indexOf("async function verifyClassActivityAttachments");
-  const verifierEnd = source.indexOf("\nconst reply =", verifierStart);
+  const verifierEnd = source.indexOf("\nexport async function GET", verifierStart);
   const verifier = source.slice(verifierStart, verifierEnd);
   assert.ok(verifier.includes("withSchoolPrincipalContextTransaction(principal"));
   assert.ok(verifier.includes("getGoogleDriveFile"));
