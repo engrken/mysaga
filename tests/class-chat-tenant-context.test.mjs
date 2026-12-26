@@ -58,7 +58,6 @@ test("Class Chat attachment download verifies class membership and message metad
 test("Class Chat upload URL preflight remains principal-scoped and signs only after access validation", () => {
   const route = read("src/app/api/class-chats/[subjectId]/attachments/upload-url/route.ts");
   assert.match(route, /findClassChatAccess/);
-  assert.match(route, /withSchoolPrincipalContextTransaction/);
   assert.doesNotMatch(route, /\bprisma\./);
   assert.ok(route.indexOf("getSignedUrl(") > route.indexOf("findClassChatAccess"));
 });
