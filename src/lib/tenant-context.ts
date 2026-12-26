@@ -120,19 +120,19 @@ export function withPublicGoogleClassInvitationContextTransaction<TResult>(
     callback: (transaction: Prisma.TransactionClient) => Promise<T>
   ) => prisma.$transaction(callback, TENANT_TRANSACTION_OPTIONS);
 
-  return withTransactionLocalTenantContext(
+  return withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
     runTransaction,
     invitationHash,
     TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationHash,
-    async invitationTx => withTransactionLocalTenantContext(
+    async invitationTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
       async callback => callback(invitationTx),
       schoolId,
       TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationSchoolId,
-      async schoolTx => withTransactionLocalTenantContext(
+      async schoolTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
         async callback => callback(schoolTx),
         email,
         TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationEmail,
-        async emailTx => withTransactionLocalTenantContext(
+        async emailTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
           async callback => callback(emailTx),
           studentNumber,
           TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationStudentNumber,
