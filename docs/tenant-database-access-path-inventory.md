@@ -218,3 +218,16 @@ The transaction-context foundation is now used by the following protected applic
 - `feedback` POST validates the completed session, participant/enrollment membership and feedback upsert through one verified school-principal transaction. Feedback review GET checks the host session and loads anonymized feedback inside one such transaction.
 - SSE keeps its existing short stream lifetime and PostgreSQL fallback poll. Its initial session authorization runs in a school context; each later session/count poll independently opens a short principal-validated school transaction, so no interactive transaction remains open during streaming or provider subscription.
 - Source regression asserts all three routes use the verified context client and do not reference root Prisma. Production RLS, restricted DB roles, and the remaining quiz-to-subject parent-key chain are still open.
+
+
+## 2026-12-26 — Teacher Overview route migration
+
+`src/app/api/teacher/overview/route.ts` is now tenant-context scoped on `security/saga-teacher-overview-tenant-context-20261226`:
+
+- Subject lists and enrollment/assessment relations, upcoming attendance and assessment feeds, attendance Score grouping, today's attendance and attendance-session Score summaries use a single transaction client.
+- Student Directory display names are loaded in that transaction and filtered by the authenticated teacher's school.
+- Non-demo teachers use `withSchoolPrincipalContextTransaction` with teacher/school identity revalidation. The demo remains read-only and uses school-scoped read context.
+- Attendance risk calculations, name mapping and response projection are performed after commit.
+- The route has no root-Prisma model calls. Four source contracts were added; test/type/lint/build execution remains pending.
+
+The teacher submission-monitoring feed remains separate in PR #376; this migration does not change that route.
