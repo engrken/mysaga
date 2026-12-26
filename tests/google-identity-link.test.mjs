@@ -38,7 +38,7 @@ test("identity-only link rejects cross-user and already-linked Google identities
   const linkFlow = auth.slice(auth.indexOf("export async function completeGoogleIdentityLinkOAuth"));
   assert.match(linkFlow, /schoolId_googleSubject/);
   assert.match(linkFlow, /bySubject\.userId !== student\.id/);
-  assert.match(linkFlow, /byUser\.googleSubject !== identity\.sub/);
+  assert.match(linkFlow, /byUser\.googleSubject !== identityData\.googleSubject/);
   assert.match(linkFlow, /identity-conflict/);
   assert.match(linkFlow, /identity-already-linked/);
   assert.match(linkFlow, /tx\.googleIdentity\.upsert/);
