@@ -94,3 +94,24 @@ test("existing owner-managed Drive permissions are never rewritten or downgraded
   assert.match(source, /const managedBySaga = permission\.managedBySaga \|\|/);
   assert.match(source, /previouslyManagedPermissions\.some\(record => record\.permissionId === permission\.permissionId\)/);
 });
+
+
+test("permission-record revalidation covers the recipient as well as the file owner", () => {
+  const source = read("src/lib/google-drive-permissions.ts");
+  const start = source.indexOf("async function verifyPermissionOwnerScope");
+  const end = source.indexOf("async function withPermissionOwnerTransaction", start);
+  const scope = source.slice(start, end);
+  assert.match(scope, /tx\.subject\.findFirst/);
+  assert.match(scope, /teacherId: input\.ownerUserId/);
+  assert.match(scope, /tx\.googleDriveConnection\.findUnique/);
+  assert.match(scope, /tx\.enrollment\.findFirst/);
+  assert.match(scope, /studentUserId: input\.recipientUserId/);
+  assert.match(scope, /googleSubject: input\.recipientGoogleSubject/);
+  assert.match(scope, /emailVerifiedAt: \{ not: null \}/);
+  assert.match(scope, /tx\.googleDriveStudentConnection\.findUnique/);
+  assert.match(scope, /tx\.activitySubmission\.findFirst/);
+  assert.match(scope, /tx\.user\.findFirst/);
+  assert.match(scope, /role: "TEACHER"/);
+  assert.match(scope, /teacherConnectionMatches/);
+  assert.match(scope, /teacherIdentityMatches/);
+});
