@@ -3325,3 +3325,23 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added the audit regression test to the tenant test suite and restored the `audit:tenant-db:readonly` npm script. No package dependency was added.
 - This audit has **not** been run against Production or Neon. Database capacity/quota and a designated restricted runtime credential must be confirmed before any future read-only inspection. No migration, RLS policy, role/grant, environment, Neon branch, Production data, or deployment change was made.
 - The merged transaction-local context remains only a foundation for selected paths. Public registration, full endpoint/action/raw-SQL/worker inventory, remaining composite ownership chains, Drive/storage ownership, restricted-role negative tests, Production RLS design, and runtime grant reduction remain outstanding.
+
+
+## 2026-12-26 — Scope teacher and school announcement routes to verified tenant context
+
+**Branch:** `security/saga-announcement-routes-tenant-context-20261226`  
+**Status:** source and regression-contract changes committed; local/CI execution pending.
+
+- Migrated class announcement listing and creation in `src/app/api/teacher/subjects/[subjectId]/announcements/route.ts` to `withSchoolPrincipalContextTransaction`. Subject ownership, recipient-count lookup, announcement list/create and school/teacher keys now run through the same transaction client.
+- Migrated class announcement PATCH/DELETE in `src/app/api/teacher/announcements/[announcementId]/route.ts`. The authorization lookup and filtered update/delete now share one tenant transaction and retain the exact teacher, school, Subject and author predicates.
+- Migrated school-wide announcement GET/POST in `src/app/api/school-announcements/route.ts`. Visibility queries use the principal transaction; school-admin state is re-read inside that transaction; announcement creation and AuditEvent insertion are atomic.
+- Migrated school-wide announcement PATCH/DELETE in `src/app/api/teacher/school-announcements/[announcementId]/route.ts`. The actor's current school-admin bit is re-read inside the transaction; author/school-admin/Tenant Manager edit semantics are preserved; row mutation and AuditEvent write share the transaction.
+- Added four source regression tests to `tests/announcements.test.cjs` for tenant transaction boundaries, no root-Prisma model calls in the migrated handlers, object-level ownership filters, and atomic audit writes.
+- No Prisma schema or migration change. Student announcement feed/read routes remain part of the separate student LMS tenant-context PR #373.
+
+### Validation and operating boundaries
+
+- This is a source-only change on a new branch based on current `main` commit `1de27d7a9b5b79ced4dc7fd0e05da10af85c6b72`.
+- Focused test execution, TypeScript, lint and build have not yet been run for this branch. No GitHub Actions workflow was dispatched or rerun.
+- No Neon connection/query/branch/compute, Production database access, migration, RLS policy, role/grant, environment/secret, Google provider permission, Drive permission, R2 object, Vercel change, merge or deployment was performed.
+- Existing announcement models, visibility behavior, author/admin/Tenant Manager rights, and separate school-wide/class announcement boards are preserved.
