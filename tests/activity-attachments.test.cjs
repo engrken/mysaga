@@ -144,6 +144,9 @@ test("students can download R2 class materials only when enrolled", () => {
   assert.match(studentApi, /attachments: filterStudentActivityAttachments\(attachments, row\.availableAt, now\)\s*\.filter\(file => !file\.fileKey\?\.startsWith\("content-images\/activity\/"\)\)\.map/);
   assert.match(studentApi, /\/api\/activities\/materials\/download/);
   assert.match(download, /user\.role !== "TEACHER" && user\.role !== "STUDENT"/);
+  assert.match(download, /withSchoolPrincipalContextTransaction/);
+  assert.match(download, /tx\.classActivityAttachment\.findFirst/);
+  assert.doesNotMatch(download, /\bprisma\./);
   assert.match(download, /prisma\.enrollment\.findFirst/);
   assert.match(download, /getSignedUrl/);
   assert.match(classPage, /active\.attachments\?\.map/);
@@ -194,6 +197,10 @@ test("LMS lesson attachments support private inline PDF and DOCX previews for au
   assert.match(route, /user\.role === "STUDENT"/);
   assert.match(route, /enrollments: \{ some:/);
   assert.match(route, /user\.role === "TEACHER"/);
+  assert.match(route, /withSchoolPrincipalContextTransaction/);
+  assert.match(route, /tx\.lmsLessonAttachment\.findFirst/);
+  assert.match(route, /tx\.lmsLessonProgress\.findUnique/);
+  assert.doesNotMatch(route, /\bprisma\./);
   assert.match(route, /teacherId: user\.id/);
   assert.match(route, /isPublished: true/);
   assert.match(route, /isLocked/);
