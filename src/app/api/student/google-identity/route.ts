@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,9 +17,17 @@ export async function GET() {
     return NextResponse.json({ error: "A regular signed-in student account is required." }, { status: 403 });
   }
 
-  const identity = await prisma.googleIdentity.findUnique({
+  const identity = await withSchoolPrincipalContextTransaction({
+    id: student.id,
+    schoolId: student.schoolId,
+    role: "STUDENT",
+    isDemo: student.isDemo
+  }, tx => tx.googleIdentity.findUnique({
     where: { userId: student.id },
     select: { schoolId: true, googleEmail: true, emailVerifiedAt: true }
+  })).catch(cause => {
+    if (cause instanceof SchoolPrincipalContextError) return null;
+    throw cause;
   });
   const linked = Boolean(
     identity &&
