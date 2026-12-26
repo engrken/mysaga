@@ -3325,3 +3325,23 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added the audit regression test to the tenant test suite and restored the `audit:tenant-db:readonly` npm script. No package dependency was added.
 - This audit has **not** been run against Production or Neon. Database capacity/quota and a designated restricted runtime credential must be confirmed before any future read-only inspection. No migration, RLS policy, role/grant, environment, Neon branch, Production data, or deployment change was made.
 - The merged transaction-local context remains only a foundation for selected paths. Public registration, full endpoint/action/raw-SQL/worker inventory, remaining composite ownership chains, Drive/storage ownership, restricted-role negative tests, Production RLS design, and runtime grant reduction remain outstanding.
+
+
+## 2026-12-26 — Scope LMS course-module rename to teacher tenant context
+
+**Branch:** `security/saga-lms-module-tenant-context-20261226`  
+**Status:** source change and regression contracts committed; execution/build validation pending.
+
+- Migrated `PATCH /api/lms/classes/[classId]/modules` to `withSchoolPrincipalContextTransaction`. Verified teacher/school membership and transaction-local school context are established before the Subject `FOR UPDATE` lock.
+- Preserved class ownership predicates (`classId + teacherId + schoolId`) and the existing grade-state gate requiring `DRAFT`.
+- Kept module lookup, update, read-back and AuditEvent creation on the same transaction client. The update predicate includes both module ID and class ID.
+- Preserved demo read-only denial and both Activities write/action feature gates. Added explicit stale-principal handling as 401 rather than returning a generic 500.
+- Added `tests/lms-module-tenant-context.test.mjs` with source contracts for the verified transaction boundary, class-scoped lock/update, audit write, no root-Prisma access, grade-state guard and feature-gate order.
+- No Prisma schema or migration change. The large LMS class activities authoring route remains separate and has not been modified.
+
+### Validation and operating boundaries
+
+- New branch is based on current `main` at `1de27d7a9b5b79ced4dc7fd0e05da10af85c6b72`.
+- Local checkout remains unavailable because this runtime cannot resolve `github.com`; no Node tests, TypeScript, lint or build result is claimed.
+- No GitHub Actions workflow dispatch/rerun; no PR opened.
+- No Neon connection/query/branch/compute, Production database, migration, RLS policy, DB role/grant, secret/environment, Google/Drive permission, R2 object, Vercel change, merge or deployment was performed.
