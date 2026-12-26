@@ -25,7 +25,7 @@ test("every account-session issuing flow supplies the persisted session generati
   const tenantContext = read("src/lib/tenant-context.ts");
   const google = read("src/lib/google-auth.ts");
 
-  assert.match(register, /emailVerifiedAt: true, sessionVersion: true/);
+  assert.match(register, /emailVerifiedAt:\s*true,\s*sessionVersion:\s*true/);
   assert.match(demo, /emailIdentityChangedAt: true, sessionVersion: true/);
   assert.match(invitation, /sessionVersion: true/);
   assert.match(tenantContext, /sessionVersion: true/);
@@ -72,7 +72,7 @@ test("Engineering HQ delegated grants are tenant-scoped and revoked with the acc
 test("pending Google OAuth states are bound to the initiating account generation", () => {
   const helper = read("src/lib/google-oauth-principal.ts");
   assert.ok(helper.includes("withSchoolPrincipalContextTransaction"));
-  assert.ok(helper.includes('AND "sessionVersion" = ${principal.sessionVersion}'));
+  assert.ok(helper.includes('AND u."sessionVersion" = ${principal.sessionVersion}'));
   assert.ok(helper.includes("FOR SHARE"));
   assert.ok(helper.includes('INNER JOIN "School"'));
   assert.ok(helper.includes('school."isActive"'));

@@ -838,8 +838,8 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
       "WITH CHECK (school_id = NULLIF(current_setting('app.current_public_account_registration_school_id', true), '') " +
       "AND role = NULLIF(current_setting('app.current_public_account_registration_role', true), '') " +
       "AND email = NULLIF(current_setting('app.current_public_account_registration_email', true), '') " +
-      "AND coalesce(student_number, '-') = NULLIF(current_setting('app.current_public_account_registration_student_number', true), '-') " +
-      "AND coalesce(faculty_id, '-') = NULLIF(current_setting('app.current_public_account_registration_faculty_id', true), '-'))"
+      "AND coalesce(student_number, '-') = current_setting('app.current_public_account_registration_student_number', true) " +
+      "AND coalesce(faculty_id, '-') = current_setting('app.current_public_account_registration_faculty_id', true))"
     );
 
     const withAccountRegistrationUserScope = (transaction, userId, operation) =>
