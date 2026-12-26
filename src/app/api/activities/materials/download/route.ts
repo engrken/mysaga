@@ -2,8 +2,8 @@ import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
-import { activityHeaders, isPublicationDue } from "@/lib/class-activities";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
+import { activityEnrollmentIdentity, activityHeaders, isPublicationDue } from "@/lib/class-activities";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
 import { withPortalFileDeliveryTelemetry } from "@/lib/portal-performance";
 
@@ -41,59 +41,64 @@ export async function GET(request: Request) {
   const inline = params.get("inline") === "1";
   if (!attachmentId || attachmentId.length > 128) return json("File not found.", 404);
 
-  const attachment = await telemetry.measureStage("lookup", () => prisma.classActivityAttachment.findFirst({
-    where: {
-      id: attachmentId,
-      storageProvider: "CLOUDFLARE_R2",
-      fileKey: { not: null },
-      activity: {
-        ...(user.role === "STUDENT" ? { status: { in: ["OPEN", "CLOSED"] } } : {}),
-        subject: {
-          schoolId: user.schoolId,
-          ...(user.role === "TEACHER" ? { teacherId: user.id } : {})
-        }
-      }
-    },
-    select: {
-      fileKey: true,
-      fileName: true,
-      activity: {
+  const loaded = await telemetry.measureStage("lookup", () =>
+    withSchoolPrincipalContextTransaction({
+      id: user.id,
+      schoolId: user.schoolId,
+      role: user.role
+    }, async tx => {
+      const attachment = await tx.classActivityAttachment.findFirst({
+        where: {
+          id: attachmentId,
+          storageProvider: "CLOUDFLARE_R2",
+          fileKey: { not: null },
+          activity: {
+            ...(user.role === "STUDENT" ? { status: { in: ["OPEN", "CLOSED"] } } : {}),
+            subject: {
+              schoolId: user.schoolId,
+              ...(user.role === "TEACHER" ? { teacherId: user.id } : {})
+            }
+          }
+        },
         select: {
-          publishAt: true,
-          availableAt: true,
-          subjectId: true,
-          subject: { select: { teacherId: true } }
+          fileKey: true,
+          fileName: true,
+          activity: {
+            select: {
+              publishAt: true,
+              availableAt: true,
+              subjectId: true,
+              subject: { select: { teacherId: true } }
+            }
+          }
         }
+      });
+      if (!attachment?.fileKey || attachment.fileKey.includes("..") || attachment.fileKey.includes("\\\\")) {
+        return { kind: "not-found" as const };
       }
-    }
-  }));
-  if (!attachment?.fileKey || attachment.fileKey.includes("..") || attachment.fileKey.includes("\\")) {
-    return json("File not found.", 404);
-  }
 
-  if (user.role === "TEACHER") {
-    if (attachment.activity.subject.teacherId !== user.id) return json("File not found.", 404);
-  } else {
-    const now = new Date();
-    if (!isPublicationDue(attachment.activity.publishAt, now) ||
-        (attachment.activity.availableAt && attachment.activity.availableAt > now)) {
-      return json("File not found.", 404);
-    }
-    const enrollment = await telemetry.measureStage("lookup", () => prisma.enrollment.findFirst({
-      where: {
-        subjectId: attachment.activity.subjectId,
-        OR: [
-          { studentUserId: user.id },
-          ...(user.studentNumber ? [{
-            studentUserId: null,
-            studentNumber: { equals: user.studentNumber.trim(), mode: "insensitive" as const }
-          }] : [])
-        ]
-      },
-      select: { id: true }
-    }));
-    if (!enrollment) return json("File not found.", 404);
-  }
+      if (user.role === "TEACHER") {
+        if (attachment.activity.subject.teacherId !== user.id) return { kind: "not-found" as const };
+      } else {
+        const now = new Date();
+        if (!isPublicationDue(attachment.activity.publishAt, now) ||
+            (attachment.activity.availableAt && attachment.activity.availableAt > now)) {
+          return { kind: "not-found" as const };
+        }
+        const enrollment = await tx.enrollment.findFirst({
+          where: {
+            subjectId: attachment.activity.subjectId,
+            OR: activityEnrollmentIdentity(user)
+          },
+          select: { id: true }
+        });
+        if (!enrollment) return { kind: "not-found" as const };
+      }
+      return { kind: "file" as const, attachment };
+    })
+  );
+  if (loaded.kind === "not-found") return json("File not found.", 404);
+  const attachment = loaded.attachment;
 
   try {
     if (inline) {
