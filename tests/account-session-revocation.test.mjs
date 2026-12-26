@@ -245,21 +245,23 @@ test("student registration scopes its Enrollment link to the exact newly created
 });
 
 
+
 test("profile password changes use the locked tenant principal and revoke all prior session generations", () => {
   const route = read("src/app/api/profile/password/route.ts");
-  assert.match(route, /withSchoolPrincipalContextTransaction\(principal/);
-  assert.match(route, /sessionVersion:\\s*user\\.sessionVersion/);
-  assert.match(route, /sessionVersion:\\s*\\{ increment: 1 \\}/);
-  assert.match(route, /transaction\\.securityOtp\\.updateMany/);
-  assert.match(route, /transaction\\.passwordResetToken\\.deleteMany/);
-  assert.match(route, /transaction\\.auditEvent\\.create/);
-  assert.doesNotMatch(route, /prisma\\./);
+  assert.ok(route.includes("withSchoolPrincipalContextTransaction(principal"));
+  assert.ok(route.includes("sessionVersion: user.sessionVersion"));
+  assert.ok(route.includes("sessionVersion: { increment: 1 }"));
+  assert.ok(route.includes("transaction.securityOtp.updateMany"));
+  assert.ok(route.includes("transaction.passwordResetToken.deleteMany"));
+  assert.ok(route.includes("transaction.auditEvent.create"));
+  assert.ok(!route.includes("prisma."));
 });
 
 test("password-change OTP creation and failure cleanup are tenant scoped and exact-row bounded", () => {
   const route = read("src/app/api/profile/security-otp/route.ts");
-  assert.match(route, /withSchoolPrincipalContextTransaction\\(principal/);
-  assert.match(route, /withSchoolContextTransaction\\(user\\.schoolId/);
-  assert.match(route, /where:\\s*\\{\\s*id: otp\\.id, userId: user\\.id, purpose, target, usedAt: null/);
-  assert.doesNotMatch(route, /prisma\\./);
+  assert.ok(route.includes("withSchoolPrincipalContextTransaction(principal"));
+  assert.ok(route.includes("withSchoolContextTransaction(user.schoolId"));
+  assert.ok(route.includes("id: otp.id, userId: user.id, purpose, target, usedAt: null"));
+  assert.ok(route.includes("emailIdentityChangedAt: account.emailIdentityChangedAt"));
+  assert.ok(!route.includes("prisma."));
 });

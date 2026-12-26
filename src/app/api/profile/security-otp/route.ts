@@ -54,7 +54,7 @@ export async function POST(request: Request) {
     const account = await withSchoolPrincipalContextTransaction(principal, transaction =>
       transaction.user.findFirst({
         where: { id: user.id, schoolId: user.schoolId, disabledAt: null },
-        select: { passwordHash: true, email: true }
+        select: { passwordHash: true, email: true, emailIdentityChangedAt: true }
       })
     );
     if (!account || !(await bcrypt.compare(currentPassword, account.passwordHash))) {
@@ -68,6 +68,19 @@ export async function POST(request: Request) {
     const codeHash = await bcrypt.hash(code, 10);
     const target = account.email.toLowerCase();
     const otp = await withSchoolPrincipalContextTransaction(principal, async transaction => {
+      const currentAccount = await transaction.user.findFirst({
+        where: {
+          id: user.id,
+          schoolId: user.schoolId,
+          email: account.email,
+          emailIdentityChangedAt: account.emailIdentityChangedAt,
+          passwordHash: account.passwordHash,
+          disabledAt: null
+        },
+        select: { id: true }
+      });
+      if (!currentAccount) throw new SchoolPrincipalContextError();
+
       await transaction.securityOtp.deleteMany({
         where: { userId: user.id, purpose, usedAt: null }
       });
