@@ -541,8 +541,8 @@ test("school principal authorization locks the user and school rows through the 
 
 test("school-principal transactions preserve defaults while accepting bounded transaction-option overrides", () => {
   const source = readFileSync(new URL("../src/lib/tenant-context.ts", import.meta.url), "utf8");
-  assert.match(source, /withSchoolContextTransaction<TResult>\([\s\S]*?transactionOptions: Prisma\.TransactionOptions = TENANT_TRANSACTION_OPTIONS/);
+  assert.match(source, /withSchoolContextTransaction<TResult>\([\s\S]*?transactionOptions: SchoolPrincipalTransactionOptions = TENANT_TRANSACTION_OPTIONS/);
   assert.match(source, /prisma\.\$transaction\(callback, \{\s*\.\.\.TENANT_TRANSACTION_OPTIONS,\s*\.\.\.transactionOptions\s*\}\)/);
-  assert.match(source, /withSchoolPrincipalContextTransaction<TResult>\([\s\S]*?transactionOptions: Prisma\.TransactionOptions = TENANT_TRANSACTION_OPTIONS/);
+  assert.match(source, /withSchoolPrincipalContextTransaction<TResult>\([\s\S]*?transactionOptions: SchoolPrincipalTransactionOptions = TENANT_TRANSACTION_OPTIONS/);
   assert.match(source, /transaction => runWithValidatedSchoolPrincipal\(transaction, principal, operation\),\s*transactionOptions/);
 });
