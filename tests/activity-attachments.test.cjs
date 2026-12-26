@@ -128,9 +128,9 @@ test("teacher Assignment and Resource Studio supports multi-file class materials
   assert.match(lessonApi, /lessonR2KeysToDelete = previousAttachments/);
   assert.ok(lessonApi.indexOf("if (lessonR2KeysToDelete.length || unusedContentImageKeys.length)") > lessonApi.indexOf("if (\"failure\" in result"));
   assert.match(lessonApi, /keysToDelete = \[\.\.\.new Set\(\[\.\.\.lessonR2KeysToDelete, \.\.\.unusedContentImageKeys\]\)\]/);
-  assert.ok(api.indexOf("await verifyClassActivityAttachments(") < api.indexOf("const response = await prisma.$transaction"));
-  assert.ok(api.indexOf("// Delete replaced private objects only after the database transaction commits.") >
-    api.indexOf("const response = await prisma.$transaction"));
+  const activityWriteTransaction = api.indexOf("const response = await withSchoolPrincipalContextTransaction(principal");
+  assert.ok(api.indexOf("await verifyClassActivityAttachments(") < activityWriteTransaction);
+  assert.ok(api.indexOf("// Delete replaced private objects only after the database transaction commits.") > activityWriteTransaction);
   assert.match(api, /deletedR2Keys = activity\.attachments/);
   assert.ok(api.indexOf("for (const fileKey of deletedR2Keys)") >
     api.indexOf("export async function DELETE"));
