@@ -218,3 +218,15 @@ The transaction-context foundation is now used by the following protected applic
 - `feedback` POST validates the completed session, participant/enrollment membership and feedback upsert through one verified school-principal transaction. Feedback review GET checks the host session and loads anonymized feedback inside one such transaction.
 - SSE keeps its existing short stream lifetime and PostgreSQL fallback poll. Its initial session authorization runs in a school context; each later session/count poll independently opens a short principal-validated school transaction, so no interactive transaction remains open during streaming or provider subscription.
 - Source regression asserts all three routes use the verified context client and do not reference root Prisma. Production RLS, restricted DB roles, and the remaining quiz-to-subject parent-key chain are still open.
+
+
+## 2026-12-26 — Teacher Subject auxiliary access paths
+
+The following previously uncovered endpoints now have a source migration on `security/saga-subject-aux-routes-tenant-context-20261226`:
+
+| Handler | Transaction coverage |
+|---|---|
+| `src/app/api/teacher/subjects/[subjectId]/grade-history/route.ts` | Enrollment lookup constrained by enrollment ID, Subject ID, teacher ID and school ID; nested grade-change history and actor projection run through the verified teacher principal transaction. |
+| `src/app/api/teacher/subjects/[subjectId]/invite/route.ts` | Invitation status read, Draft-only code rotation and code revocation use the transaction client. Rotation repeats the Draft predicate in the mutation and writes AuditEvent atomically. |
+
+The existing teacher Subject CRUD routes remain separate in Draft PRs #367/#369/#370. This auxiliary tranche does not claim that the overall Subject family or the remaining 128 API handlers are fully migrated. Focused static contracts were added; test/type/lint/build execution remains pending.
