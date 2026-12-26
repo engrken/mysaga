@@ -3325,3 +3325,12 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added the audit regression test to the tenant test suite and restored the `audit:tenant-db:readonly` npm script. No package dependency was added.
 - This audit has **not** been run against Production or Neon. Database capacity/quota and a designated restricted runtime credential must be confirmed before any future read-only inspection. No migration, RLS policy, role/grant, environment, Neon branch, Production data, or deployment change was made.
 - The merged transaction-local context remains only a foundation for selected paths. Public registration, full endpoint/action/raw-SQL/worker inventory, remaining composite ownership chains, Drive/storage ownership, restricted-role negative tests, Production RLS design, and runtime grant reduction remain outstanding.
+
+## 2026-12-26 — Class Chat message and attachment tenant scope (source/CI only)
+
+- Added a transaction-aware Class Chat subject membership resolver for teacher ownership and same-school student enrollment (including the existing student-number compatibility path).
+- Moved Class Chat message pagination, cursor validation, read-receipt upsert, and message creation into verified principal transactions; membership is rechecked in the same transaction as each dependent read/write.
+- Moved pending attachment cleanup's class membership and sent-message linkage checks into one principal transaction. R2 DeleteObject runs only after commit and remains blocked for an attachment already linked to a sent message.
+- Moved attachment metadata lookup and access authorization into a principal transaction; R2 presigning remains post-commit. The existing upload-URL flow continues to delegate class authorization to the verified access helper and signs only after it returns.
+- Added a dedicated Learning Workspace regression step for Class Chat tenant-context source contracts. No provider operation is executed while the database transaction is open.
+- Source/CI only: no Production database, schema/RLS/grant, Neon resource, R2 object, secret/environment, merge or deployment change was performed.
