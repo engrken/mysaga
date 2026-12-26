@@ -3325,3 +3325,23 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added the audit regression test to the tenant test suite and restored the `audit:tenant-db:readonly` npm script. No package dependency was added.
 - This audit has **not** been run against Production or Neon. Database capacity/quota and a designated restricted runtime credential must be confirmed before any future read-only inspection. No migration, RLS policy, role/grant, environment, Neon branch, Production data, or deployment change was made.
 - The merged transaction-local context remains only a foundation for selected paths. Public registration, full endpoint/action/raw-SQL/worker inventory, remaining composite ownership chains, Drive/storage ownership, restricted-role negative tests, Production RLS design, and runtime grant reduction remain outstanding.
+
+
+## 2026-12-26 — Scope teacher quiz review writes to tenant context
+
+**Branch:** `security/saga-lms-quiz-review-writes-tenant-context-20261226`  
+**Status:** source changes and regression contracts committed; execution/build validation pending.
+
+- Migrated `src/app/api/lms/quizzes/[id]/manual-grade/route.ts` to `withSchoolPrincipalContextTransaction`. Verified teacher/school context is installed and revalidated before the attempt row lock.
+- Strengthened the attempt lock to join `LmsQuizAttempt → LmsQuiz → LmsActivity → LmsModule → Subject`, requiring the Subject's `teacherId` and `schoolId` to match the authenticated teacher before locking the attempt.
+- Kept written-response updates, attempt finalization, conditional official gradebook `Score.upsert`, and AuditEvent in the same transaction. Existing question snapshot, pending-response validation, score aggregation and Draft-grade guard remain.
+- Migrated `src/app/api/lms/quizzes/[id]/answer-release/route.ts` to the same verified principal transaction; quiz lookup, owning Subject verification and releaseAnswers update use the transaction client.
+- Added two focused regression contracts to `tests/lms-quiz-result-review-api.test.mjs` covering principal-context ordering, same-school parent joins, manual grading writes/audit, and answer-release ownership/update.
+- No schema or migration change. Student quiz submission and result-review routes remain covered by separate tenant-context PR work; no duplicate changes were made to those files.
+
+### Validation and operating boundaries
+
+- Branch is based on current `main` at `1de27d7a9b5b79ced4dc7fd0e05da10af85c6b72`.
+- Local checkout is unavailable because this runtime cannot resolve `github.com`; no Node test, TypeScript, lint or build result is claimed.
+- No GitHub Actions workflow was dispatched or rerun; no PR was opened.
+- No Neon/Production database operation, migration, RLS policy, DB role/grant, environment/secret change, provider permission, Vercel change, merge or deployment was performed.
