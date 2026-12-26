@@ -210,8 +210,8 @@ export async function POST(request: Request) {
     });
     if (!user) return NextResponse.json({ error: "The verification code is invalid, expired, or already used." }, { status: 400 });
     if (user.role === "STUDENT") {
-      const linked = await prisma.enrollment.findMany({ where: { studentUserId: user.id, subject: { schoolId: user.schoolId } }, select: { id: true } });
-      for (const enrollment of linked) { try { await syncGoogleChatEnrollment(enrollment.id, user.schoolId); } catch { /* Optional integration; registration must still succeed. */ } }
+      const linked = await prisma.enrollment.findMany({ where: { studentUserId: user.id, subject: { schoolId: user.schoolId } }, select: { id: true, subject: { select: { teacherId: true } } } });
+      for (const enrollment of linked) { try { await syncGoogleChatEnrollment(enrollment.id, user.schoolId, enrollment.subject.teacherId); } catch { /* Optional integration; registration must still succeed. */ } }
     }
     let classEnrollment: { enrollmentId: string; created: boolean; linked: boolean; class: { code: string; title: string } } | null = null;
     let classInviteMessage: string | null = null;
@@ -224,14 +224,14 @@ export async function POST(request: Request) {
             joinCodeExpiresAt: { gt: new Date() },
             gradeStatus: "DRAFT"
           },
-          select: { id: true, code: true, title: true }
+          select: { id: true, code: true, title: true, teacherId: true }
         });
         if (!invitedSubject) {
           classInviteMessage = "Your account was created, but this invitation has expired, was revoked, or is no longer accepting students. Ask your teacher for a new code, then join from Student Portal.";
         } else {
           const result = await enrollVerifiedStudent(invitedSubject.id, user.schoolId, user, user.id, classInviteHash);
           classEnrollment = { ...result, class: { code: invitedSubject.code, title: invitedSubject.title } };
-          try { await syncGoogleChatEnrollment(result.enrollmentId, user.schoolId); } catch { /* Optional integration; account creation must still succeed. */ }
+          try { await syncGoogleChatEnrollment(result.enrollmentId, user.schoolId, invitedSubject.teacherId); } catch { /* Optional integration; account creation must still succeed. */ }
         }
       } catch (error) {
         classInviteMessage = classEnrollmentError(error).error;
