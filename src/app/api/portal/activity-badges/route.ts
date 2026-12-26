@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { activityEnrollmentIdentity, activityHeaders } from "@/lib/class-activities";
 import { countUnreadLessons } from "@/lib/activity-badges";
 
@@ -66,82 +66,93 @@ export async function GET(request: Request) {
       }
 
       const enrollmentStartedAt = performance.now();
-      const enrollments = await prisma.enrollment.findMany({
-        where: {
-          OR: activityEnrollmentIdentity(student),
-          subject: { schoolId: student.schoolId, ...periodFilter(academicYear, term) }
-        },
-        orderBy: { id: "asc" },
-        take: 1000,
-        select: { id: true, subjectId: true }
-      });
-      enrollmentQueryMs = elapsedMs(enrollmentStartedAt);
-      const enrollmentIds = [...new Set(enrollments.map(row => row.id))];
-      const subjectIds = [...new Set(enrollments.map(row => row.subjectId))];
-      if (!subjectIds.length) {
-        return respond({ role: "STUDENT", unreadLessons: 0, pendingAssignments: 0, total: 0 });
-      }
-
-      const now = new Date();
-      const badgeStartedAt = performance.now();
-      const [lessons, pendingAssignments] = await Promise.all([
-        prisma.lmsLesson.findMany({
+      const studentData = await withSchoolPrincipalContextTransaction({
+        id: student.id,
+        schoolId: student.schoolId,
+        role: "STUDENT"
+      }, async tx => {
+        const enrollments = await tx.enrollment.findMany({
           where: {
-            activity: {
-              type: "LESSON",
-              isPublished: true,
-              OR: [{ availableAt: null }, { availableAt: { lte: now } }],
-              module: { isPublished: true, classId: { in: subjectIds } }
-            }
+            OR: activityEnrollmentIdentity(student),
+            subject: { schoolId: student.schoolId, ...periodFilter(academicYear, term) }
           },
-          select: {
-            id: true,
-            isLocked: true,
-            isPreview: true,
-            prerequisiteId: true,
-            progress: {
-              where: { studentId: student.id },
-              take: 1,
-              select: { isCompleted: true }
+          orderBy: { id: "asc" },
+          take: 1000,
+          select: { id: true, subjectId: true }
+        });
+        const enrollmentDurationMs = elapsedMs(enrollmentStartedAt);
+        const enrollmentIds = [...new Set(enrollments.map(row => row.id))];
+        const subjectIds = [...new Set(enrollments.map(row => row.subjectId))];
+        if (!subjectIds.length) {
+          return { lessons: [], pendingAssignments: 0, enrollmentDurationMs, badgeDurationMs: 0 };
+        }
+
+        const now = new Date();
+        const badgeStartedAt = performance.now();
+        const [lessons, pendingAssignments] = await Promise.all([
+          tx.lmsLesson.findMany({
+            where: {
+              activity: {
+                type: "LESSON",
+                isPublished: true,
+                OR: [{ availableAt: null }, { availableAt: { lte: now } }],
+                module: { isPublished: true, classId: { in: subjectIds } }
+              }
             },
-            prerequisite: {
-              select: {
-                progress: {
-                  where: { studentId: student.id },
-                  take: 1,
-                  select: { isCompleted: true }
+            select: {
+              id: true,
+              isLocked: true,
+              isPreview: true,
+              prerequisiteId: true,
+              progress: {
+                where: { studentId: student.id },
+                take: 1,
+                select: { isCompleted: true }
+              },
+              prerequisite: {
+                select: {
+                  progress: {
+                    where: { studentId: student.id },
+                    take: 1,
+                    select: { isCompleted: true }
+                  }
                 }
               }
             }
-          }
-        }),
-        prisma.classActivity.count({
-          where: {
-            subjectId: { in: subjectIds },
-            kind: "ASSIGNMENT",
-            status: "OPEN",
-            practice: false,
-            AND: [
-              { OR: [{ publishAt: null }, { publishAt: { lte: now } }] },
-              { OR: [{ availableAt: null }, { availableAt: { lte: now } }] }
-            ],
-            // Any saved submission, including work recorded offline by the teacher,
-            // satisfies the student's submission requirement.
-            submissions: { none: { enrollmentId: { in: enrollmentIds } } }
-          }
-        })
-      ]);
-      badgeQueryMs = elapsedMs(badgeStartedAt);
-
-      const unreadLessons = countUnreadLessons(lessons);
+          }),
+          tx.classActivity.count({
+            where: {
+              subjectId: { in: subjectIds },
+              kind: "ASSIGNMENT",
+              status: "OPEN",
+              practice: false,
+              AND: [
+                { OR: [{ publishAt: null }, { publishAt: { lte: now } }] },
+                { OR: [{ availableAt: null }, { availableAt: { lte: now } }] }
+              ],
+              // Any saved submission, including work recorded offline by the teacher,
+              // satisfies the student submission requirement.
+              submissions: { none: { enrollmentId: { in: enrollmentIds } } }
+            }
+          })
+        ]);
+        return {
+          lessons,
+          pendingAssignments,
+          enrollmentDurationMs,
+          badgeDurationMs: elapsedMs(badgeStartedAt)
+        };
+      });
+      enrollmentQueryMs = studentData.enrollmentDurationMs;
+      badgeQueryMs = studentData.badgeDurationMs;
+      const unreadLessons = countUnreadLessons(studentData.lessons);
       return respond({
         role: "STUDENT",
         unreadLessons,
-        pendingAssignments,
-        total: unreadLessons + pendingAssignments
+        pendingAssignments: studentData.pendingAssignments,
+        total: unreadLessons + studentData.pendingAssignments
       });
     }
-
     const teacher = actor;
     if (teacher.isDemo) {
       return respond({ role: "TEACHER", pendingReviews: 0, total: 0 });
@@ -153,42 +164,47 @@ export async function GET(request: Request) {
       teacherId: teacher.id,
       ...periodFilter(academicYear, term)
     };
-    const [pendingAssignments, pendingLegacyQuizAttempts, pendingLmsQuizAttempts] = await Promise.all([
-      prisma.activitySubmission.count({
-        where: {
-          offline: false,
-          gradedAt: null,
-          activity: {
-            kind: "ASSIGNMENT",
-            practice: false,
-            // Prior student work can still need review after a teacher closes or unpublishes the activity.
-            subject: subjectScope
-          }
-        }
-      }),
-      prisma.quizAttempt.count({
-        where: {
-          submittedAt: { not: null },
-          gradedAt: null,
-          activity: {
-            kind: "QUIZ",
-            practice: false,
-            subject: subjectScope
-          }
-        }
-      }),
-      prisma.lmsQuizAttempt.count({
-        where: {
-          status: "NEEDS_MANUAL_GRADING",
-          quiz: {
+    const [pendingAssignments, pendingLegacyQuizAttempts, pendingLmsQuizAttempts] =
+      await withSchoolPrincipalContextTransaction({
+        id: teacher.id,
+        schoolId: teacher.schoolId,
+        role: "TEACHER"
+      }, async tx => Promise.all([
+        tx.activitySubmission.count({
+          where: {
+            offline: false,
+            gradedAt: null,
             activity: {
+              kind: "ASSIGNMENT",
               practice: false,
-              module: { subject: subjectScope }
+              // Prior student work can still need review after a teacher closes or unpublishes the activity.
+              subject: subjectScope
             }
           }
-        }
-      })
-    ]);
+        }),
+        tx.quizAttempt.count({
+          where: {
+            submittedAt: { not: null },
+            gradedAt: null,
+            activity: {
+              kind: "QUIZ",
+              practice: false,
+              subject: subjectScope
+            }
+          }
+        }),
+        tx.lmsQuizAttempt.count({
+          where: {
+            status: "NEEDS_MANUAL_GRADING",
+            quiz: {
+              activity: {
+                practice: false,
+                module: { subject: subjectScope }
+              }
+            }
+          }
+        })
+      ]));
     badgeQueryMs = elapsedMs(badgeStartedAt);
     const pendingReviews = pendingAssignments + pendingLegacyQuizAttempts + pendingLmsQuizAttempts;
 
@@ -198,6 +214,9 @@ export async function GET(request: Request) {
       total: pendingReviews
     });
   } catch (error) {
+    if (error instanceof SchoolPrincipalContextError) {
+      return respond({ error: "Unauthorized." }, 401);
+    }
     outcome = "exception";
     statusCode = 500;
     throw error;
