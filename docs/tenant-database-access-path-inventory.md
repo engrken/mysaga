@@ -218,3 +218,10 @@ The transaction-context foundation is now used by the following protected applic
 - `feedback` POST validates the completed session, participant/enrollment membership and feedback upsert through one verified school-principal transaction. Feedback review GET checks the host session and loads anonymized feedback inside one such transaction.
 - SSE keeps its existing short stream lifetime and PostgreSQL fallback poll. Its initial session authorization runs in a school context; each later session/count poll independently opens a short principal-validated school transaction, so no interactive transaction remains open during streaming or provider subscription.
 - Source regression asserts all three routes use the verified context client and do not reference root Prisma. Production RLS, restricted DB roles, and the remaining quiz-to-subject parent-key chain are still open.
+
+
+## 2026-12-26 — LMS course-module rename route migration
+
+`src/app/api/lms/classes/[classId]/modules/route.ts` (PATCH) now uses a verified teacher-principal transaction from before its first protected SQL statement. The Subject row lock includes class ID, teacher ID and school ID; module lookup and update are constrained by the owning class; the Draft-state gate remains; and AuditEvent is written in the same transaction.
+
+The route no longer imports or calls root Prisma. The separate large `src/app/api/lms/classes/[classId]/activities/route.ts` authoring route remains unmigrated and requires its own operation-by-operation transaction/provider-boundary review. Regression contracts were added; execution remains pending.
