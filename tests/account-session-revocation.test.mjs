@@ -156,6 +156,15 @@ test("Google-first class invitation uses a dedicated four-selector pre-session s
   assert.ok(google.includes('FROM "Subject"') && google.includes("FOR SHARE"));
   assert.ok(google.includes('FROM "StudentDirectory"') && google.includes("FOR UPDATE"));
   assert.ok(google.includes("sessionVersion: completed.user.sessionVersion"));
+  const start = google.indexOf("async function completeGoogleClassInvitationOAuth");
+  const end = google.indexOf("export async function completeGoogleSignInOAuth", start);
+  const callback = google.slice(start, end);
+  assert.ok(start >= 0 && end > start);
+  assert.equal(callback.includes("prisma."), false,
+    "Google invitation database work must stay on the supplied scoped transaction client");
+  assert.ok(callback.includes("const generatedPasswordHash = await bcrypt.hash"),
+    "A random password hash is needed only in the new-account branch");
+
 });
 
 test("tenant-scoped protected operations carry the authenticated account session generation", () => {

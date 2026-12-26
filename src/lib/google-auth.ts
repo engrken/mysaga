@@ -201,7 +201,6 @@ async function completeGoogleClassInvitationOAuth(
   const email = identity.email.trim().toLowerCase();
   const studentNumber = invitation.studentNumber.trim().toUpperCase();
   const now = new Date();
-  const generatedPasswordHash = await bcrypt.hash(randomBytes(32).toString("base64url"), 12);
 
   let completed: {
     user: { id: string; role: "STUDENT"; schoolId: string; emailIdentityChangedAt: Date | null; sessionVersion: number };
@@ -363,6 +362,7 @@ async function completeGoogleClassInvitationOAuth(
               "This Student ID is not yet approved in the school's Student Directory. Use the registration fallback to request approval."
             );
           }
+          const generatedPasswordHash = await bcrypt.hash(randomBytes(32).toString("base64url"), 12);
           user = await userTx.user.create({
             data: {
               id: candidateUserId,
