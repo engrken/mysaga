@@ -1,0 +1,79 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test from "node:test";
+
+const root = path.resolve(import.meta.dirname, "..");
+const read = relative => fs.readFileSync(path.join(root, relative), "utf8");
+
+test("teacher Google Drive OAuth and refresh use the signed teacher principal", () => {
+  const service = read("src/lib/google-drive.ts");
+  assert.doesNotMatch(service, /\bprisma\./);
+  assert.match(service, /verifyGoogleDriveOAuthState\(state\)/);
+  assert.match(service, /payload\.uid as string/);
+  assert.match(service, /payload\.sid as string/);
+  assert.match(service, /teacherPrincipal|role: "TEACHER"/);
+  assert.match(service, /tx\.user\.findFirst/);
+  assert.match(service, /tx\.googleDriveConnection\.findUnique/);
+  assert.match(service, /tx\.googleDriveConnection\.upsert/);
+  assert.match(service, /tx\.googleDriveConnection\.updateMany/);
+  assert.match(service, /id: connection\.id,\s*schoolId: connection\.schoolId,\s*teacherId: connection\.teacherId/);
+  assert.match(service, /updated\.count !== 1/);
+  assert.match(service, /schoolId: string;\s*teacherId: string;/);
+
+  const exchange = service.indexOf('fetch("https://oauth2.googleapis.com/token"');
+  const identity = service.indexOf('fetch("https://openidconnect.googleapis.com/v1/userinfo"');
+  const persist = service.indexOf("tx.googleDriveConnection.upsert");
+  assert.ok(exchange >= 0 && identity > exchange && persist > identity);
+});
+
+test("student Google Drive OAuth and refresh use the verified student principal", () => {
+  const service = read("src/lib/google-drive-student.ts");
+  assert.doesNotMatch(service, /\bprisma\./);
+  assert.match(service, /verifyGoogleDriveStudentOAuthState\(state\)/);
+  assert.match(service, /role: "STUDENT"/);
+  assert.match(service, /tx\.user\.findFirst/);
+  assert.match(service, /tx\.googleDriveStudentConnection\.findUnique/);
+  assert.match(service, /tx\.googleDriveStudentConnection\.upsert/);
+  assert.match(service, /tx\.googleDriveStudentConnection\.updateMany/);
+  assert.match(service, /id: connection\.id,\s*schoolId: connection\.schoolId,\s*studentId: connection\.studentId/);
+  assert.match(service, /updated\.count !== 1/);
+  assert.match(service, /schoolId: string;\s*studentId: string;/);
+
+  const exchange = service.indexOf('fetch("https://oauth2.googleapis.com/token"');
+  const identity = service.indexOf('fetch("https://openidconnect.googleapis.com/v1/userinfo"');
+  const persist = service.indexOf("tx.googleDriveStudentConnection.upsert");
+  assert.ok(exchange >= 0 && identity > exchange && persist > identity);
+});
+
+test("student Drive connection and Google identity status endpoints are principal-scoped", () => {
+  const connection = read("src/app/api/student/google-drive/connection/route.ts");
+  const identity = read("src/app/api/student/google-identity/route.ts");
+  for (const route of [connection, identity]) {
+    assert.doesNotMatch(route, /\bprisma\./);
+    assert.match(route, /withSchoolPrincipalContextTransaction/);
+    assert.match(route, /role: "STUDENT"/);
+    assert.match(route, /student\.schoolId/);
+  }
+  assert.match(connection, /tx\.googleDriveStudentConnection\.findUnique/);
+  assert.match(connection, /tx\.googleDriveStudentConnection\.deleteMany/);
+  assert.match(identity, /tx\.googleIdentity\.findUnique/);
+  assert.match(identity, /maskEmail/);
+});
+
+test("Drive token consumers provide exact school and owner keys to principal-bound refresh", () => {
+  const permissions = read("src/lib/google-drive-permissions.ts");
+  const lifecycle = read("src/lib/google-drive-permission-lifecycle.ts");
+  assert.match(permissions, /id: true,\s*schoolId: true,\s*teacherId: true,\s*googleSubject: true/);
+  assert.match(lifecycle, /id: true,\s*schoolId: true,\s*teacherId: true,\s*googleSubject: true/);
+  assert.match(lifecycle, /schoolId: true,\s*studentId: true,\s*googleSubject: true/);
+});
+
+test("Drive OAuth tenant scoping does not change permission-management or owner-managed file permissions", () => {
+  const permissions = read("src/lib/google-drive-permissions.ts");
+  const lifecycle = read("src/lib/google-drive-permission-lifecycle.ts");
+  assert.match(permissions, /Never rewrite or downgrade a permission created outside SAGA/);
+  assert.match(permissions, /managedBySaga: false/);
+  assert.match(lifecycle, /if \(!row\.managedBySaga\)/);
+  assert.match(lifecycle, /permission was left unchanged because SAGA did not create it/);
+});
