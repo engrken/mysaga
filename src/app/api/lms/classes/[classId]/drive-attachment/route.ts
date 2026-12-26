@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { activityHeaders } from "@/lib/class-activities";
 import { assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { getGoogleDriveFile, type GoogleDriveFile } from "@/lib/google-drive";
@@ -23,38 +23,46 @@ export async function POST(request: Request, context: { params: Promise<{ classI
   const parsed = inputSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return error("Google Drive did not return a valid file identifier.");
   const { classId } = await context.params;
-  const subject = await prisma.subject.findFirst({
-    where: { id: classId, teacherId: teacher.id, schoolId: teacher.schoolId },
-    select: { id: true, gradeStatus: true }
-  });
-  if (!subject) return error("Class not found.", 404);
-  if (subject.gradeStatus !== "DRAFT") return error("Recall the class record to Draft before attaching lesson files.", 409);
+  const principal = { id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER" as const, isDemo: teacher.isDemo };
 
-  const connection = await prisma.googleDriveConnection.findUnique({
-    where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
-  });
-  if (!connection) return error("Connect Google Drive before attaching this file.", 409);
+  let records;
+  try {
+    records = await withSchoolPrincipalContextTransaction(principal, async tx => {
+      const subject = await tx.subject.findFirst({
+        where: { id: classId, teacherId: teacher.id, schoolId: teacher.schoolId },
+        select: { id: true, gradeStatus: true }
+      });
+      if (!subject) return { kind: "error" as const, response: error("Class not found.", 404) };
+      if (subject.gradeStatus !== "DRAFT") return { kind: "error" as const, response: error("Recall the class record to Draft before attaching lesson files.", 409) };
+      const connection = await tx.googleDriveConnection.findUnique({
+        where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
+      });
+      if (!connection) return { kind: "error" as const, response: error("Connect Google Drive before attaching this file.", 409) };
+      return { kind: "ok" as const, subject, connection };
+    });
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return error("Unauthorized.", 401);
+    throw cause;
+  }
+  if (records.kind === "error") return records.response;
 
   try {
-    const file: GoogleDriveFile = await getGoogleDriveFile(connection, parsed.data.fileId);
+    // Google Drive API access remains outside the database transaction.
+    const file: GoogleDriveFile = await getGoogleDriveFile(records.connection, parsed.data.fileId);
     const properties = file.appProperties ?? {};
     if (
       properties.sagaSchoolId !== teacher.schoolId ||
       properties.sagaClassId !== classId ||
       properties.sagaTeacherId !== teacher.id
-    ) {
-      return error("This Drive file was not uploaded by this teacher for this class.", 403);
-    }
+    ) return error("This Drive file was not uploaded by this teacher for this class.", 403);
     const fileSize = Number(file.size);
     if (!Number.isSafeInteger(fileSize) || fileSize <= 0 || fileSize > 5_120_000_000_000) {
       return error("Google Drive returned an invalid file size.", 422);
     }
-
-
     return reply({
       id: file.id,
       name: file.name,
-      url: file.webViewLink || `https://drive.google.com/file/d/${encodeURIComponent(file.id)}/view`,
+      url: file.webViewLink || "https://drive.google.com/file/d/" + encodeURIComponent(file.id) + "/view",
       driveFileId: file.id,
       storageProvider: "GOOGLE_DRIVE",
       fileType: file.mimeType,
