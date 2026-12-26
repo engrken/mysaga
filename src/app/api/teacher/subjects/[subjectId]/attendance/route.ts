@@ -106,7 +106,7 @@ export async function POST(request: Request, context: Context) {
   const principal = { id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER" as const, isDemo: teacher.isDemo };
   try {
     return await withSchoolPrincipalContextTransaction(principal, async tx => {
-      await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM "Subject" WHERE id = \${subjectId} AND "teacherId" = \${teacher.id} AND "schoolId" = \${teacher.schoolId} FOR UPDATE`;
+      await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM "Subject" WHERE id = ${subjectId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId} FOR UPDATE`;
       const subject = await tx.subject.findFirst({
         where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
         select: {
@@ -181,7 +181,7 @@ export async function PUT(request: Request, context: Context) {
   const principal = { id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER" as const, isDemo: teacher.isDemo };
   try {
     return await withSchoolPrincipalContextTransaction(principal, async tx => {
-      await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM "Subject" WHERE id = \${subjectId} AND "teacherId" = \${teacher.id} AND "schoolId" = \${teacher.schoolId} FOR UPDATE`;
+      await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM "Subject" WHERE id = ${subjectId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId} FOR UPDATE`;
       const subject = await tx.subject.findFirst({
         where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
         select: {
@@ -195,10 +195,10 @@ export async function PUT(request: Request, context: Context) {
       if (subject.enrollments.length !== enrollmentIds.length || subject.assessments.length !== assessmentIds.length) {
         return NextResponse.json({ error: "One or more attendance cells do not belong to this class." }, { status: 400 });
       }
-      const values = changes.map(change => Prisma.sql`(\${randomUUID()}, \${change.enrollmentId}, \${change.assessmentId}, NULL, \${change.remark}, CURRENT_TIMESTAMP)`);
+      const values = changes.map(change => Prisma.sql`(${randomUUID()}, ${change.enrollmentId}, ${change.assessmentId}, NULL, ${change.remark}, CURRENT_TIMESTAMP)`);
       await tx.$executeRaw(Prisma.sql`
         INSERT INTO "Score" ("id", "enrollmentId", "assessmentId", "points", "remark", "updatedAt")
-        VALUES \${Prisma.join(values)}
+        VALUES ${Prisma.join(values)}
         ON CONFLICT ("enrollmentId", "assessmentId") DO UPDATE SET
           "points" = NULL,
           "remark" = EXCLUDED."remark",

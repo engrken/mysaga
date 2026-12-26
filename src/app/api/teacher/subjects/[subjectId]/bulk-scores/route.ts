@@ -37,7 +37,7 @@ export async function POST(request: Request, context: Context) {
 
   try {
     return await withSchoolPrincipalContextTransaction(principal, async tx => {
-      await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM "Subject" WHERE id = \${subjectId} AND "teacherId" = \${teacher.id} AND "schoolId" = \${teacher.schoolId} FOR UPDATE`;
+      await tx.$queryRaw<Array<{ id: string }>>`SELECT id FROM "Subject" WHERE id = ${subjectId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId} FOR UPDATE`;
       const subject = await tx.subject.findFirst({
         where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
         select: {
@@ -75,10 +75,10 @@ export async function POST(request: Request, context: Context) {
       // Keep the existing chunked parameterized upsert strategy for large workbooks.
       for (let offset = 0; offset < parsed.data.scores.length; offset += 500) {
         const chunk = parsed.data.scores.slice(offset, offset + 500);
-        const values = chunk.map(entry => Prisma.sql`(\${randomUUID()}, \${entry.enrollmentId}, \${entry.assessmentId}, \${entry.points}, \${entry.remark}, CURRENT_TIMESTAMP)`);
+        const values = chunk.map(entry => Prisma.sql`(${randomUUID()}, ${entry.enrollmentId}, ${entry.assessmentId}, ${entry.points}, ${entry.remark}, CURRENT_TIMESTAMP)`);
         await tx.$executeRaw(Prisma.sql`
           INSERT INTO "Score" ("id", "enrollmentId", "assessmentId", "points", "remark", "updatedAt")
-          VALUES \${Prisma.join(values)}
+          VALUES ${Prisma.join(values)}
           ON CONFLICT ("enrollmentId", "assessmentId") DO UPDATE SET
             "points" = EXCLUDED."points",
             "remark" = EXCLUDED."remark",
