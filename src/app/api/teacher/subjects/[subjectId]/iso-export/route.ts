@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { classExportFilename } from "@/lib/export-filename";
 import { addStudentDisplayNames, sortRosterBySurname } from "@/lib/student-name-sort";
 import { calculateCategoryHierarchySummaries, calculateGradeBreakdown, equivalentFromBands, isNumericGradeSuppressedRemark, gradeRemarkExportCode } from "@/lib/grades";
@@ -158,27 +158,43 @@ export async function POST(request: Request, context: Context) {
   }
 
   const { subjectId } = await context.params;
-  const subject = await prisma.subject.findFirst({
-    where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
-    include: {
-      categories: { orderBy: { sortOrder: "asc" } },
-      gradeBands: { orderBy: { sortOrder: "asc" } },
-      assessments: { orderBy: [{ categoryId: "asc" }, { sortOrder: "asc" }, { createdAt: "asc" }] },
-      enrollments: {
-        orderBy: { studentName: "asc" },
-        include: { scores: { select: { assessmentId: true, points: true, remark: true } } }
-      }
-    }
-  });
-  if (!subject) return NextResponse.json({ error: "Subject not found." }, { status: 404 });
+  if (teacher.isDemo) return NextResponse.json({ error: "Demo teacher accounts cannot export grading sheets." }, { status: 403 });
+  const principal = { id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER" as const, isDemo: teacher.isDemo };
 
-  const studentNumbers = [...new Set(subject.enrollments.flatMap(enrollment =>
-    enrollment.studentNumber?.trim() ? [enrollment.studentNumber.trim()] : []
-  ))];
-  const directoryNames = studentNumbers.length ? await prisma.studentDirectory.findMany({
-    where: { schoolId: subject.schoolId, studentNumber: { in: studentNumbers, mode: "insensitive" } },
-    select: { studentNumber: true, firstName: true, middleName: true, lastName: true }
-  }) : [];
+  let records;
+  try {
+    records = await withSchoolPrincipalContextTransaction(principal, async tx => {
+      const subject = await tx.subject.findFirst({
+        where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
+        include: {
+          categories: { orderBy: { sortOrder: "asc" } },
+          gradeBands: { orderBy: { sortOrder: "asc" } },
+          assessments: { orderBy: [{ categoryId: "asc" }, { sortOrder: "asc" }, { createdAt: "asc" }] },
+          enrollments: {
+            orderBy: { studentName: "asc" },
+            include: { scores: { select: { assessmentId: true, points: true, remark: true } } }
+          }
+        }
+      });
+      if (!subject) return null;
+
+      const studentNumbers = [...new Set(subject.enrollments.flatMap(enrollment =>
+        enrollment.studentNumber?.trim() ? [enrollment.studentNumber.trim()] : []
+      ))];
+      const directoryNames = studentNumbers.length ? await tx.studentDirectory.findMany({
+        where: { schoolId: subject.schoolId, studentNumber: { in: studentNumbers, mode: "insensitive" } },
+        select: { studentNumber: true, firstName: true, middleName: true, lastName: true }
+      }) : [];
+      return { subject, directoryNames };
+    });
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) {
+      return NextResponse.json({ error: "Your school access is no longer active. Sign in again." }, { status: 401 });
+    }
+    throw cause;
+  }
+  if (!records) return NextResponse.json({ error: "Subject not found." }, { status: 404 });
+  const { subject, directoryNames } = records;
   const orderedEnrollments = addStudentDisplayNames(sortRosterBySurname(subject.enrollments, directoryNames), directoryNames);
 
   const configuredHeader = readHeaderConfig(teacher);
