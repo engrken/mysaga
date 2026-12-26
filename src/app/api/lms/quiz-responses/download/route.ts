@@ -29,7 +29,8 @@ export async function GET(request: Request) {
     return reply("File not found.", 404);
   }
 
-  const prepared = await withSchoolPrincipalContextTransaction({
+  const prepared = await telemetry.measureStage("lookup", () =>
+    withSchoolPrincipalContextTransaction({
     id: user.id,
     schoolId: user.schoolId,
     role: user.role,
@@ -67,7 +68,8 @@ export async function GET(request: Request) {
       return { kind: "response" as const, response: reply("Sign in to access this quiz response file.", 401) };
     }
     throw cause;
-  });
+    })
+  );
   if (prepared.kind === "response") return prepared.response;
   const attempt = prepared.attempt;
   if (!attempt) return reply("File not found.", 404);
