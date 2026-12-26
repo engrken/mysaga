@@ -504,7 +504,7 @@ export async function PATCH(request: Request, context: Context) {
       emailSummary = { ...emailSummary, deferred: false };
       try {
         const result = await emailVerifiedGradeNotifications({
-          subjectId, teacherId: teacher.id, schoolId: teacher.schoolId, actorId: teacher.id
+          subjectId, teacherId: teacher.id, schoolId: teacher.schoolId, actorId: teacher.id, isDemo: teacher.isDemo
         });
         emailSummary = { sent: result.sent, skipped: result.skipped, failed: result.failed, pending: result.pending, configured: result.configured, error: false, deferred: false };
       } catch {
