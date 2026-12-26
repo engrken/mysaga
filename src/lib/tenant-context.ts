@@ -677,6 +677,8 @@ export type SchoolTransactionPrincipal = {
   id: string;
   schoolId: string;
   role: "TEACHER" | "STUDENT";
+  /** Expected generation from the signed session; set by session-aware callers. */
+  sessionVersion?: number;
   isDemo?: boolean;
 };
 
@@ -694,16 +696,38 @@ async function runWithValidatedSchoolPrincipal<TResult>(
   // concurrent role/disable/session-generation changes and school lifecycle
   // changes until the protected callback commits or rolls back. A plain SELECT
   // inside the same transaction is not enough under READ COMMITTED.
-  const users = await transaction.$queryRaw<Array<{ id: string }>>`
-    SELECT "id"
-    FROM "User"
-    WHERE "id" = ${principal.id}
-      AND "schoolId" = ${principal.schoolId}
-      AND "role" = ${principal.role}
-      AND "disabledAt" IS NULL
-      AND "emailVerifiedAt" IS NOT NULL
-    FOR SHARE
-  `;
+  let users: Array<{ id: string }>;
+  if (principal.sessionVersion !== undefined) {
+    if (!Number.isSafeInteger(principal.sessionVersion) || principal.sessionVersion < 0) {
+      throw new SchoolPrincipalContextError();
+    }
+    // Bind the expected generation into the locked selector. A sessionVersion
+    // bump that commits first makes this principal fail; a later bump waits.
+    users = await transaction.$queryRaw<Array<{ id: string }>>`
+      SELECT "id"
+      FROM "User"
+      WHERE "id" = ${principal.id}
+        AND "schoolId" = ${principal.schoolId}
+        AND "role" = ${principal.role}
+        AND "disabledAt" IS NULL
+        AND "emailVerifiedAt" IS NOT NULL
+        AND "sessionVersion" = ${principal.sessionVersion}
+      FOR SHARE
+    `;
+  } else {
+    // Compatibility for the base transaction-context tranche before the
+    // stacked session-generation migration is included.
+    users = await transaction.$queryRaw<Array<{ id: string }>>`
+      SELECT "id"
+      FROM "User"
+      WHERE "id" = ${principal.id}
+        AND "schoolId" = ${principal.schoolId}
+        AND "role" = ${principal.role}
+        AND "disabledAt" IS NULL
+        AND "emailVerifiedAt" IS NOT NULL
+      FOR SHARE
+    `;
+  }
   if (users.length !== 1) throw new SchoolPrincipalContextError();
 
   const schools = await transaction.$queryRaw<Array<{

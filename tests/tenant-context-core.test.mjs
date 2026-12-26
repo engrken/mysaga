@@ -291,6 +291,8 @@ test("school principal context revalidates active tenant membership before callb
   assert.ok(start >= 0 && end > start);
   const validation = source.slice(start, end);
   assert.ok(validation.includes('FROM "User"') && validation.includes("FOR SHARE"));
+  assert.ok(validation.includes('"sessionVersion" = ${principal.sessionVersion}'));
+  assert.ok(validation.includes('principal.sessionVersion !== undefined'));
   assert.ok(validation.includes('"disabledAt" IS NULL'));
   assert.ok(validation.includes('"emailVerifiedAt" IS NOT NULL'));
   assert.ok(validation.includes('FROM "School"') && validation.includes("FOR SHARE"));

@@ -827,7 +827,7 @@ test("school principal row locks serialize account and school revocation", {
       'CREATE TABLE public.saga_principal_school_probe (school_id text PRIMARY KEY, is_active boolean NOT NULL, subscription_status text NOT NULL, subscription_expires_at timestamptz NULL)'
     );
     await lockPool.query(
-      'CREATE TABLE public.saga_principal_user_probe (user_id text PRIMARY KEY, school_id text NOT NULL REFERENCES public.saga_principal_school_probe(school_id), role text NOT NULL, disabled_at timestamptz NULL, email_verified_at timestamptz NULL)'
+      'CREATE TABLE public.saga_principal_user_probe (user_id text PRIMARY KEY, school_id text NOT NULL REFERENCES public.saga_principal_school_probe(school_id), role text NOT NULL, disabled_at timestamptz NULL, email_verified_at timestamptz NULL, session_version integer NOT NULL DEFAULT 0)'
     );
     await lockPool.query(
       "INSERT INTO public.saga_principal_school_probe VALUES ('school-a', true, 'ACTIVE', NULL)"
@@ -842,7 +842,7 @@ test("school principal row locks serialize account and school revocation", {
       try {
         await holder.query("BEGIN");
         const userLock = await holder.query(
-          'SELECT user_id FROM public.saga_principal_user_probe WHERE user_id = $1 AND school_id = $2 AND role = $3 AND disabled_at IS NULL AND email_verified_at IS NOT NULL FOR SHARE',
+          'SELECT user_id FROM public.saga_principal_user_probe WHERE user_id = $1 AND school_id = $2 AND role = $3 AND disabled_at IS NULL AND email_verified_at IS NOT NULL AND session_version = 0 FOR SHARE',
           ["teacher-a", "school-a", "TEACHER"]
         );
         assert.equal(userLock.rowCount, 1);
@@ -893,6 +893,10 @@ test("school principal row locks serialize account and school revocation", {
       ["STUDENT", "teacher-a"]
     );
     await lockPool.query("UPDATE public.saga_principal_user_probe SET role = 'TEACHER' WHERE user_id = 'teacher-a'");
+    await assertRevocationWaitsForPrincipal(
+      "UPDATE public.saga_principal_user_probe SET session_version = session_version + 1 WHERE user_id = $1",
+      ["teacher-a"]
+    );
     await assertRevocationWaitsForPrincipal(
       "UPDATE public.saga_principal_school_probe SET is_active = false WHERE school_id = $1",
       ["school-a"]
