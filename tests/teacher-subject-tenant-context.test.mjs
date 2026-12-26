@@ -42,7 +42,7 @@ test("teacher Subject detail GET reads the owned Subject and Student Directory t
   assert.ok(getStart >= 0 && getEnd > getStart);
   const get = subjectDetailRoute.slice(getStart, getEnd);
   const helperStart = subjectDetailRoute.indexOf("async function ownedSubjectForRead");
-  const helperEnd = subjectDetailRoute.indexOf("\\nasync function ownedSubjectForMutation", helperStart);
+  const helperEnd = subjectDetailRoute.indexOf("\nasync function ownedSubjectForMutation", helperStart);
   assert.ok(helperStart >= 0 && helperEnd > helperStart);
   const helper = subjectDetailRoute.slice(helperStart, helperEnd);
   assert.ok(get.includes("withSchoolPrincipalContextTransaction"));
