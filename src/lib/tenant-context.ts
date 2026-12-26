@@ -722,6 +722,53 @@ export async function hasTenantManagerIdentityOwner(email: string): Promise<bool
   }, TENANT_TRANSACTION_OPTIONS);
 }
 
+export class TenantManagerContextError extends Error {
+  constructor(message = "A verified tenant-manager identity is required for this school operation.") {
+    super(message);
+    this.name = "TenantManagerContextError";
+  }
+}
+
+/**
+ * Runs a single target-school transaction after revalidating the configured
+ * tenant-manager identity. The manager identity bootstrap context is read-only
+ * and only resolves the configured owner row ID; the following school context
+ * is limited to the requested school.
+ */
+export function withTenantManagerSchoolContextTransaction<TResult>(
+  principal: { id: string; tenantManagerEmail: string; schoolId: string },
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+) {
+  const tenantManagerEmail = principal.tenantManagerEmail.trim().toLowerCase();
+  if (!principal.id || !principal.schoolId || !tenantManagerEmail) {
+    throw new TenantManagerContextError();
+  }
+
+  const runTransaction = <T>(
+    callback: (transaction: Prisma.TransactionClient) => Promise<T>
+  ) => prisma.$transaction(callback, TENANT_TRANSACTION_OPTIONS);
+
+  return withTransactionLocalTenantContext(
+    runTransaction,
+    "tenant-manager-identity-bootstrap-v1",
+    TENANT_CONTEXT_SETTING_NAMES.tenantManagerIdentity,
+    async transaction => {
+      const owner = await transaction.user.findUnique({
+        where: { tenantManagerEmail },
+        select: { id: true }
+      });
+      if (!owner || owner.id !== principal.id) throw new TenantManagerContextError();
+
+      return withTransactionLocalTenantContext(
+        async callback => callback(transaction),
+        principal.schoolId,
+        TENANT_CONTEXT_SETTING_NAMES.school,
+        operation
+      );
+    }
+  );
+}
+
 export function withSchoolContextTransaction<TResult>(
   schoolId: string,
   operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
