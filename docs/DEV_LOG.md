@@ -3346,3 +3346,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Local checkout remains unavailable because this runtime cannot resolve `github.com`; no Node tests, TypeScript, lint or build result is claimed.
 - No GitHub Actions workflow dispatch/rerun; no PR opened.
 - No Neon/Production database operation, migration, RLS policy, database role/grant, environment/secret, provider permission, Vercel change, merge or deployment.
+
+
+### Teacher Overview final source-review correction
+
+- Rebuilt `src/app/api/teacher/overview/route.ts` from the unchanged `main` version after the first automated source splice placed the helper at the wrong boundary. The final handler now has a separate `loadOverviewRecords(tx, input)` helper, a restored exported `GET`, and a clear post-transaction calculation section.
+- Kept the directory lookup inside the tenant transaction but moved only the in-memory `rosterRows` flattening and display-name projection after it.
+- Re-fetched the final route from GitHub and confirmed the GET export is present, all six record-query groups use the tx client, the route has no root-Prisma calls, and attendance calculations happen after the loaded records return.
+- Added a regression assertion for the post-transaction roster projection. No new workflow or local test execution was performed.
