@@ -73,3 +73,6 @@ On `security/saga-teacher-overview-tenant-context-20261226`, the Teacher Overvie
 
 
 Teacher Overview final review confirmed the handler boundary: `loadOverviewRecords(tx, input)` owns all database reads including the school-filtered directory-name lookup; only in-memory roster flattening, display-name mapping, attendance-risk calculation and response shaping run after the transaction. The exported GET handler was restored and the final GitHub source re-fetch confirmed no root-Prisma callsites.
+
+
+Teacher Overview's final regression contract now checks source ordering directly: roster flattening/display-name processing and attendance-risk calculation must follow the result returned from the principal transaction. This replaces a text-only regex that could match the roster array built inside the query helper.
