@@ -33,49 +33,52 @@ export async function POST(request: Request) {
   let prepared;
   try {
     prepared = await withSchoolPrincipalContextTransaction({ id: student.id, schoolId: student.schoolId, role: "STUDENT" }, async tx => {
-  const now = new Date();
-  const activity = await tx.classActivity.findFirst({
-    where: {
-      id: input.assignmentId,
-      kind: "ASSIGNMENT",
-      status: "OPEN",
-      AND: [{ OR: [{ publishAt: null }, { publishAt: { lte: now } }] }],
-      subject: {
-        schoolId: student.schoolId,
-        enrollments: { some: { OR: activityEnrollmentIdentity(student) } }
+      const now = new Date();
+      const activity = await tx.classActivity.findFirst({
+        where: {
+          id: input.assignmentId,
+          kind: "ASSIGNMENT",
+          status: "OPEN",
+          AND: [{ OR: [{ publishAt: null }, { publishAt: { lte: now } }] }],
+          subject: {
+            schoolId: student.schoolId,
+            enrollments: { some: { OR: activityEnrollmentIdentity(student) } }
+          }
+        },
+        select: {
+          id: true, subjectId: true, publishAt: true, dueAt: true, availableAt: true, practice: true,
+          subject: { select: { gradeStatus: true } }
+        }
+      });
+      if (!activity || !isPublicationDue(activity.publishAt, now)) {
+        return { kind: "response" as const, response: error("Assignment not found or not yet published.", 404) };
       }
-    },
-    select: {
-      id: true, subjectId: true, publishAt: true, dueAt: true, availableAt: true, practice: true,
-      subject: { select: { gradeStatus: true } }
-    }
-  });
-  if (!activity || !isPublicationDue(activity.publishAt, now)) return error("Assignment not found or not yet published.", 404);
-  if (activity.availableAt && activity.availableAt > now) {
-    return error("This assignment is not open for submissions yet.", 409);
-  }
-  if (!activity.practice && activity.subject.gradeStatus !== "DRAFT") {
-    return error("The class record is locked for grading.", 409);
-  }
-  const enrollments = await tx.enrollment.findMany({
-    where: { subjectId: activity.subjectId, OR: activityEnrollmentIdentity(student) },
-    orderBy: { id: "asc" },
-    select: { id: true, studentUserId: true }
-  });
-  const enrollment = enrollments.find(row => row.studentUserId === student.id) ?? enrollments[0];
-  if (!enrollment) return error("Class enrollment not found.", 404);
-  const existingSubmission = await tx.activitySubmission.findUnique({
-    where: { activityId_enrollmentId: { activityId: activity.id, enrollmentId: enrollment.id } },
-    select: { offline: true }
-  });
-  if (existingSubmission?.offline) {
-    return error("This assignment is recorded as offline work by the teacher.", 409);
-  }
-
-  const connection = await tx.googleDriveStudentConnection.findUnique({
-    where: { schoolId_studentId: { schoolId: student.schoolId, studentId: student.id } }
-  });
-      if (!connection) return { kind: "response" as const, response: error("Connect your Google Drive account before uploading files larger than 3 MB.", 409) };
+      if (activity.availableAt && activity.availableAt > now) {
+        return { kind: "response" as const, response: error("This assignment is not open for submissions yet.", 409) };
+      }
+      if (!activity.practice && activity.subject.gradeStatus !== "DRAFT") {
+        return { kind: "response" as const, response: error("The class record is locked for grading.", 409) };
+      }
+      const enrollments = await tx.enrollment.findMany({
+        where: { subjectId: activity.subjectId, OR: activityEnrollmentIdentity(student) },
+        orderBy: { id: "asc" },
+        select: { id: true, studentUserId: true }
+      });
+      const enrollment = enrollments.find(row => row.studentUserId === student.id) ?? enrollments[0];
+      if (!enrollment) return { kind: "response" as const, response: error("Class enrollment not found.", 404) };
+      const existingSubmission = await tx.activitySubmission.findUnique({
+        where: { activityId_enrollmentId: { activityId: activity.id, enrollmentId: enrollment.id } },
+        select: { offline: true }
+      });
+      if (existingSubmission?.offline) {
+        return { kind: "response" as const, response: error("This assignment is recorded as offline work by the teacher.", 409) };
+      }
+      const connection = await tx.googleDriveStudentConnection.findUnique({
+        where: { schoolId_studentId: { schoolId: student.schoolId, studentId: student.id } }
+      });
+      if (!connection) {
+        return { kind: "response" as const, response: error("Connect your Google Drive account before uploading files larger than 3 MB.", 409) };
+      }
       return { kind: "data" as const, data: { activityId: activity.id, connection } };
     });
   } catch (cause) {
@@ -83,7 +86,6 @@ export async function POST(request: Request) {
     throw cause;
   }
   if (prepared.kind === "response") return prepared.response;
-  if (!connection) return error("Connect your Google Drive account before uploading files larger than 3 MB.", 409);
 
   try {
     const token = await googleDriveStudentAccessToken(prepared.data.connection);
