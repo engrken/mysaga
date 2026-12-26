@@ -102,7 +102,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
         });
         if (!progress?.isCompleted) return { kind: "prerequisite" as const };
       }
-      return { kind: "file" as const, fileKey: loaded.fileKey, fileName: attachment.fileName };
+      return { kind: "file" as const, fileKey: attachment.fileKey, fileName: attachment.fileName };
     })
   ).catch(cause => {
     if (cause instanceof SchoolPrincipalContextError) return { kind: "unauthorized" as const };
