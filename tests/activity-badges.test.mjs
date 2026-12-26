@@ -61,8 +61,16 @@ test("badge summary API is authenticated, tenant-scoped, period-filtered, and re
   assert.match(route, /kind: "ASSIGNMENT"/);
   assert.match(route, /submissions: \{ none:/);
   assert.match(route, /Cache-Control.*private, no-store/);
+  assert.match(route, /withSchoolPrincipalContextTransaction/);
+  assert.match(route, /tx\.enrollment\.findMany/);
+  assert.match(route, /tx\.lmsLesson\.findMany/);
+  assert.match(route, /tx\.classActivity\.count/);
+  assert.match(route, /tx\.activitySubmission\.count/);
+  assert.match(route, /tx\.quizAttempt\.count/);
+  assert.match(route, /tx\.lmsQuizAttempt\.count/);
+  assert.doesNotMatch(route, /\bprisma\./);
 
-  const assignmentCount = route.slice(route.indexOf("prisma.activitySubmission.count"), route.indexOf("prisma.quizAttempt.count"));
+  const assignmentCount = route.slice(route.indexOf("tx.activitySubmission.count"), route.indexOf("tx.quizAttempt.count"));
   assert.match(assignmentCount, /offline: false/);
   assert.match(assignmentCount, /gradedAt: null/);
   assert.match(assignmentCount, /practice: false/);
@@ -70,14 +78,14 @@ test("badge summary API is authenticated, tenant-scoped, period-filtered, and re
   assert.doesNotMatch(assignmentCount, /status:/,
     "previously submitted work remains reviewable even if the activity is later unpublished");
 
-  const legacyQuizCount = route.slice(route.indexOf("prisma.quizAttempt.count"), route.indexOf("prisma.lmsQuizAttempt.count"));
+  const legacyQuizCount = route.slice(route.indexOf("tx.quizAttempt.count"), route.indexOf("tx.lmsQuizAttempt.count"));
   assert.match(legacyQuizCount, /submittedAt: \{ not: null \}/);
   assert.match(legacyQuizCount, /gradedAt: null/);
   assert.match(legacyQuizCount, /kind: "QUIZ"/);
   assert.match(legacyQuizCount, /practice: false/);
   assert.match(legacyQuizCount, /subject: subjectScope/);
 
-  const lmsQuizCount = route.slice(route.indexOf("prisma.lmsQuizAttempt.count"));
+  const lmsQuizCount = route.slice(route.indexOf("tx.lmsQuizAttempt.count"));
   assert.match(lmsQuizCount, /status: "NEEDS_MANUAL_GRADING"/);
   assert.match(lmsQuizCount, /practice: false/);
   assert.match(lmsQuizCount, /module: \{ subject: subjectScope \}/);
