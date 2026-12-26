@@ -115,6 +115,16 @@ test("Content Canvas accepts clipboard paste and drag-and-drop image uploads to 
   assert.match(upload, /authorizedClass\(classId, false\)/);
   assert.match(storage, /HeadObjectCommand/);
   assert.match(storage, /ContentLength !== image\.sizeBytes/);
+  assert.match(imageRoute, /withSchoolPrincipalContextTransaction/);
+  assert.match(imageRoute, /tx\.lmsLessonAttachment\.findFirst/);
+  assert.match(imageRoute, /tx\.lmsLessonProgress\.findUnique/);
+  assert.match(imageRoute, /tx\.classActivityAttachment\.findFirst/);
+  assert.match(imageRoute, /tx\.enrollment\.findFirst/);
+  assert.match(imageRoute, /tx\.subject\.findFirst/);
+  assert.doesNotMatch(imageRoute, /\bprisma\./);
+  assert.match(imageRoute, /kind: "locked"/);
+  assert.match(imageRoute, /kind: "prerequisite"/);
+  assert.ok(imageRoute.indexOf('telemetry.measureStage("provider"') > imageRoute.indexOf("withSchoolPrincipalContextTransaction"));
   assert.match(imageRoute, /getSession\(\)/);
   assert.match(imageRoute, /HeadObjectCommand/);
   assert.match(imageRoute, /head\.ContentLength > 5 \* 1024 \* 1024/);
