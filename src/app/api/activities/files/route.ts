@@ -1,7 +1,7 @@
 import { get } from "@vercel/blob";
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { activityEnrollmentIdentity, activityHeaders } from "@/lib/class-activities";
 import { createPortalFileDeliveryTelemetry } from "@/lib/portal-performance";
 
@@ -32,39 +32,47 @@ export async function GET(request: Request) {
     }
 
     const lookupStartedAt = telemetry.startStage();
-    let file: { pathname: string; filename: string; contentType: string } | undefined;
-    if (user.role === "TEACHER") {
-      const activity = await prisma.classActivity.findFirst({ where: {
-        id: activityId, subject: { teacherId: user.id, schoolId: user.schoolId }
-      }, select: { id: true } });
-      if (!activity) {
-        telemetry.recordStage("lookup", lookupStartedAt);
-        return respond("File not found.", 404);
+    const file = await withSchoolPrincipalContextTransaction({
+      id: user.id,
+      schoolId: user.schoolId,
+      role: user.role,
+      isDemo: user.isDemo
+    }, async tx => {
+      if (user.role === "TEACHER") {
+        const activity = await tx.classActivity.findFirst({
+          where: { id: activityId, subject: { teacherId: user.id, schoolId: user.schoolId } },
+          select: { id: true }
+        });
+        if (!activity) return null;
+        const submissions = await tx.activitySubmission.findMany({
+          where: { activityId },
+          select: { files: true }
+        });
+        for (const submission of submissions) {
+          if (!Array.isArray(submission.files)) continue;
+          const match = submission.files.find((value): value is { pathname: string; filename: string; contentType: string } =>
+            !!value && typeof value === "object" && !Array.isArray(value) &&
+            "pathname" in value && value.pathname === pathname && "filename" in value && "contentType" in value);
+          if (match) return match;
+        }
+        return null;
       }
-      const submissions = await prisma.activitySubmission.findMany({
-        where: { activityId }, select: { files: true }
-      });
-      for (const submission of submissions) {
-        if (!Array.isArray(submission.files)) continue;
-        const match = submission.files.find((value): value is { pathname: string; filename: string; contentType: string } =>
-          !!value && typeof value === "object" && !Array.isArray(value) &&
-          "pathname" in value && value.pathname === pathname && "filename" in value && "contentType" in value);
-        if (match) { file = match; break; }
-      }
-    } else {
-      const submission = await prisma.activitySubmission.findFirst({
-        where: { activityId, enrollment: { OR: activityEnrollmentIdentity(user) },
-          activity: { subject: { schoolId: user.schoolId },
-            AND: [{ OR: [{ publishAt: null }, { publishAt: { lte: new Date() } }] }] } },
+      const submission = await tx.activitySubmission.findFirst({
+        where: {
+          activityId,
+          enrollment: { OR: activityEnrollmentIdentity(user) },
+          activity: {
+            subject: { schoolId: user.schoolId },
+            AND: [{ OR: [{ publishAt: null }, { publishAt: { lte: new Date() } }] }]
+          }
+        },
         select: { files: true }
       });
-      if (submission && Array.isArray(submission.files)) {
-        const match = submission.files.find((value): value is { pathname: string; filename: string; contentType: string } =>
-          !!value && typeof value === "object" && !Array.isArray(value) &&
-          "pathname" in value && value.pathname === pathname && "filename" in value && "contentType" in value);
-        if (match) file = match;
-      }
-    }
+      if (!submission || !Array.isArray(submission.files)) return null;
+      return submission.files.find((value): value is { pathname: string; filename: string; contentType: string } =>
+        !!value && typeof value === "object" && !Array.isArray(value) &&
+        "pathname" in value && value.pathname === pathname && "filename" in value && "contentType" in value) ?? null;
+    });
     telemetry.recordStage("lookup", lookupStartedAt);
     if (!file) return respond("File not found.", 404);
 
@@ -82,7 +90,8 @@ export async function GET(request: Request) {
       "Cache-Control": "private, no-store",
       "X-Content-Type-Options": "nosniff"
     } });
-  } catch {
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return respond("Unauthorized.", 401);
     return respond("The private file could not be retrieved.", 503);
   } finally {
     telemetry.finish();

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { activityEnrollmentIdentity, activityHeaders, isPublicationDue } from "@/lib/class-activities";
 import { getGoogleDriveStudentFile } from "@/lib/google-drive-student";
@@ -25,52 +25,66 @@ export async function POST(request: Request) {
   }
   const parsed = inputSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return error("Google Drive did not return a valid file identifier.");
-  const now = new Date();
-  const activity = await prisma.classActivity.findFirst({
-    where: {
-      id: parsed.data.assignmentId,
-      kind: "ASSIGNMENT",
-      status: "OPEN",
-      AND: [{ OR: [{ publishAt: null }, { publishAt: { lte: now } }] }],
-      subject: {
-        schoolId: student.schoolId,
-        enrollments: { some: { OR: activityEnrollmentIdentity(student) } }
+  const prepared = await withSchoolPrincipalContextTransaction({ id: student.id, schoolId: student.schoolId, role: "STUDENT" }, async tx => {
+      const now = new Date();
+      const activity = await tx.classActivity.findFirst({
+        where: {
+          id: parsed.data.assignmentId,
+          kind: "ASSIGNMENT",
+          status: "OPEN",
+          AND: [{ OR: [{ publishAt: null }, { publishAt: { lte: now } }] }],
+          subject: {
+            schoolId: student.schoolId,
+            enrollments: { some: { OR: activityEnrollmentIdentity(student) } }
+          }
+        },
+        select: { id: true, subjectId: true, publishAt: true, dueAt: true, availableAt: true, practice: true, subject: { select: { gradeStatus: true } } }
+      });
+      if (!activity || !isPublicationDue(activity.publishAt, now)) {
+        return { kind: "response" as const, response: error("Assignment not found or not yet published.", 404) };
       }
-    },
-    select: { id: true, subjectId: true, publishAt: true, dueAt: true, availableAt: true, practice: true, subject: { select: { gradeStatus: true } } }
-  });
-  if (!activity || !isPublicationDue(activity.publishAt, now)) return error("Assignment not found or not yet published.", 404);
-  if (activity.availableAt && activity.availableAt > now) {
-    return error("This assignment is not open for submissions yet.", 409);
-  }
-  if (!activity.practice && activity.subject.gradeStatus !== "DRAFT") {
-    return error("The class record is locked for grading.", 409);
-  }
-  const enrollments = await prisma.enrollment.findMany({
-    where: { subjectId: activity.subjectId, OR: activityEnrollmentIdentity(student) },
-    orderBy: { id: "asc" },
-    select: { id: true, studentUserId: true }
-  });
-  const enrollment = enrollments.find(row => row.studentUserId === student.id) ?? enrollments[0];
-  if (!enrollment) return error("Class enrollment not found.", 404);
-  const existingSubmission = await prisma.activitySubmission.findUnique({
-    where: { activityId_enrollmentId: { activityId: activity.id, enrollmentId: enrollment.id } },
-    select: { offline: true }
-  });
-  if (existingSubmission?.offline) return error("This assignment is recorded as offline work by the teacher.", 409);
-
-  const connection = await prisma.googleDriveStudentConnection.findUnique({
-    where: { schoolId_studentId: { schoolId: student.schoolId, studentId: student.id } }
-  });
-  if (!connection) return error("Connect your Google Drive account before attaching this file.", 409);
+      if (activity.availableAt && activity.availableAt > now) {
+        return { kind: "response" as const, response: error("This assignment is not open for submissions yet.", 409) };
+      }
+      if (!activity.practice && activity.subject.gradeStatus !== "DRAFT") {
+        return { kind: "response" as const, response: error("The class record is locked for grading.", 409) };
+      }
+      const enrollments = await tx.enrollment.findMany({
+        where: { subjectId: activity.subjectId, OR: activityEnrollmentIdentity(student) },
+        orderBy: { id: "asc" },
+        select: { id: true, studentUserId: true }
+      });
+      const enrollment = enrollments.find(row => row.studentUserId === student.id) ?? enrollments[0];
+      if (!enrollment) return { kind: "response" as const, response: error("Class enrollment not found.", 404) };
+      const existingSubmission = await tx.activitySubmission.findUnique({
+        where: { activityId_enrollmentId: { activityId: activity.id, enrollmentId: enrollment.id } },
+        select: { offline: true }
+      });
+      if (existingSubmission?.offline) {
+        return { kind: "response" as const, response: error("This assignment is recorded as offline work by the teacher.", 409) };
+      }
+      const connection = await tx.googleDriveStudentConnection.findUnique({
+        where: { schoolId_studentId: { schoolId: student.schoolId, studentId: student.id } }
+      });
+      if (!connection) {
+        return { kind: "response" as const, response: error("Connect your Google Drive account before attaching this file.", 409) };
+      }
+      return { kind: "data" as const, data: { activityId: activity.id, connection } };
+    }).catch(cause => {
+      if (cause instanceof SchoolPrincipalContextError) {
+        return { kind: "response" as const, response: error("A verified student account is required.", 401) };
+      }
+      throw cause;
+    });
+  if (prepared.kind === "response") return prepared.response;
 
   try {
-    const file = await getGoogleDriveStudentFile(connection, parsed.data.fileId);
+    const file = await getGoogleDriveStudentFile(prepared.data.connection, parsed.data.fileId);
     const properties = file.appProperties ?? {};
     if (
       properties.sagaSchoolId !== student.schoolId ||
       properties.sagaStudentId !== student.id ||
-      properties.sagaAssignmentId !== activity.id ||
+      properties.sagaAssignmentId !== prepared.data.activityId ||
       properties.sagaPurpose !== "student-assignment-submission" ||
       file.id !== parsed.data.fileId
     ) return error("This Drive file was not uploaded by you for this assignment.", 403);

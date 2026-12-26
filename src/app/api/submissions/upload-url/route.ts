@@ -4,7 +4,7 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { activityEnrollmentIdentity, activityHeaders, isPublicationDue } from "@/lib/class-activities";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
@@ -28,6 +28,7 @@ export async function POST(request: Request) {
   return withPortalFileUploadUrlTelemetry("submission-upload-url", async telemetry => {
     const student = await telemetry.measureStage("session", () => requireRole("STUDENT"));
     if (!student) return error("Unauthorized.", 401);
+    if (student.isDemo) return error("Demo student accounts cannot submit assignments.", 423);
     telemetry.setRole("STUDENT");
 
     const prepared = await telemetry.measureStage("lookup", async () => {
@@ -43,8 +44,10 @@ export async function POST(request: Request) {
       const mimeType = input.fileType || "application/octet-stream";
       const safeName = sanitizeR2FileName(input.fileName);
 
+      try {
+        return await withSchoolPrincipalContextTransaction({ id: student.id, schoolId: student.schoolId, role: "STUDENT", isDemo: student.isDemo }, async tx => {
       const now = new Date();
-      const activity = await prisma.classActivity.findFirst({
+      const activity = await tx.classActivity.findFirst({
         where: {
           id: input.assignmentId,
           kind: "ASSIGNMENT",
@@ -70,12 +73,12 @@ export async function POST(request: Request) {
         return { kind: "response" as const, response: error("The class record is locked for grading.", 409) };
       }
 
-      const enrollment = await prisma.enrollment.findFirst({
+      const enrollment = await tx.enrollment.findFirst({
         where: { subjectId: activity.subjectId, OR: activityEnrollmentIdentity(student) },
         select: { id: true }
       });
       if (!enrollment) return { kind: "response" as const, response: error("Class enrollment not found.", 404) };
-      const existingSubmission = await prisma.activitySubmission.findUnique({
+      const existingSubmission = await tx.activitySubmission.findUnique({
         where: { activityId_enrollmentId: { activityId: activity.id, enrollmentId: enrollment.id } },
         select: { offline: true }
       });
@@ -84,6 +87,11 @@ export async function POST(request: Request) {
       }
 
       return { kind: "data" as const, data: { activityId: activity.id, studentId: student.id, input, mimeType, safeName } };
+        });
+      } catch (cause) {
+        if (cause instanceof SchoolPrincipalContextError) return { kind: "response" as const, response: error("Unauthorized.", 401) };
+        throw cause;
+      }
     });
     if (prepared.kind === "response") return prepared.response;
 
