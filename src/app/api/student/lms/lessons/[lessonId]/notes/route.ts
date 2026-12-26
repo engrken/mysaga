@@ -57,7 +57,7 @@ async function accessibleLesson(
  * demo User ID and the requested Lesson parent. Mutations explicitly reject
  * demo accounts and use the fully revalidated principal transaction.
  */
-function withStudentReadTransaction<T>(
+function withStudentLessonTransaction<T>(
   student: Student,
   operation: (tx: Prisma.TransactionClient) => Promise<T>
 ) {
@@ -84,7 +84,7 @@ export async function GET(_request: Request, context: { params: Promise<{ lesson
   const { lessonId } = await context.params;
 
   try {
-    const result = await withStudentReadTransaction(student, async tx => {
+    const result = await withStudentLessonTransaction(student, async tx => {
       const lesson = await accessibleLesson(tx, student, lessonId);
       if (!lesson) return null;
       const note = await tx.lmsLessonNote.findUnique({
@@ -111,7 +111,7 @@ export async function PUT(request: Request, context: { params: Promise<{ lessonI
   const { lessonId } = await context.params;
 
   try {
-    const updatedAt = await withStudentReadTransaction(student, async tx => {
+    const updatedAt = await withStudentLessonTransaction(student, async tx => {
       const lesson = await accessibleLesson(tx, student, lessonId);
       if (!lesson) return null;
       const note = await tx.lmsLessonNote.upsert({
@@ -136,7 +136,7 @@ export async function DELETE(_request: Request, context: { params: Promise<{ les
   const { lessonId } = await context.params;
 
   try {
-    const deleted = await withStudentReadTransaction(student, async tx => {
+    const deleted = await withStudentLessonTransaction(student, async tx => {
       const lesson = await accessibleLesson(tx, student, lessonId);
       if (!lesson) return null;
       const result = await tx.lmsLessonNote.deleteMany({
