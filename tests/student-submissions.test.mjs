@@ -12,9 +12,14 @@ test("student submissions endpoint is authenticated and limited to the student's
   assert.match(route, /requireRole\("STUDENT"\)/);
   assert.match(route, /activityEnrollmentIdentity\(student\)/);
   assert.match(route, /subject: \{ schoolId: student\.schoolId \}/);
-  assert.match(route, /prisma\.activitySubmission\.findMany/);
-  assert.match(route, /prisma\.quizAttempt\.findMany/);
-  assert.match(route, /prisma\.lmsQuizAttempt\.findMany/);
+  assert.match(route, /withSchoolPrincipalContextTransaction\(principal, async tx =>/);
+  assert.match(route, /tx\.enrollment\.findMany/);
+  assert.match(route, /tx\.classActivity\.findMany/);
+  assert.match(route, /tx\.activitySubmission\.findMany/);
+  assert.match(route, /tx\.quizAttempt\.findMany/);
+  assert.match(route, /tx\.lmsQuizAttempt\.findMany/);
+  assert.match(route, /SchoolPrincipalContextError/);
+  assert.doesNotMatch(route, /\bprisma\./);
   assert.match(route, /studentId: student\.id/);
   assert.match(route, /deriveSubmissionStatus/);
   assert.match(route, /offline: false/);
