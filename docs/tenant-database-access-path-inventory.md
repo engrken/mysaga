@@ -228,3 +228,13 @@ The transaction-context foundation is now used by the following protected applic
 - PR #360's R2 cleanup utility has not been run. Exact bucket configuration, Cloudflare token scope, lifecycle/public-access/retention settings and the dedicated maintenance role remain unverified.
 - PR #365 remains Draft. Its automatic checks passed on the recorded head; its manual-only comprehensive account/session/auth/tenant workflow is still outstanding.
 - Production RLS, FORCE RLS, runtime privilege reduction and a two-school restricted-runtime-role acceptance suite are not enabled or certified.
+
+
+## 14. School roster removal/restoration transaction (2026-12-27; source/CI only)
+
+- `src/app/api/tenant-management/schools/[schoolId]/student-removals/route.ts` now has a streamed 8 KiB request boundary for POST and PATCH. Ordinary school administrators are revalidated through `withSchoolPrincipalContextTransaction`, with the administrator flag and current password checked inside the same transaction as the archive/restore writes.
+- The platform tenant-manager path remains a deliberately separate cross-school transaction: exact actor `FOR SHARE` lock, configured/linked identity recheck, then current-password verification before roster work. Do not infer that this exception is RLS-ready; its dedicated platform capability and restricted database role remain unimplemented.
+- Archive still serializes on `StudentDirectory`, then checks active removal state, then locks the matching student User. Restore still locks the removal row before the target student User. Student account disable/restore, credential-token invalidation and audit event remain atomic.
+- Google Drive entitlement reconciliation remains outside the committed archive transaction. It was not invoked during this source-only change.
+- Regression assertions were added to `tests/tenant-roster-manual-actions.test.cjs`. GitHub Actions validation for the branch is pending.
+- This closes only the administrator/password boundary on this endpoint. Student-directory bulk import, invitations, student-directory request decisions, school settings, the other authorization inventory entries, platform-manager RLS design, restricted-role two-school tests and Production RLS/grants remain open.
