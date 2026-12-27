@@ -3347,3 +3347,12 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added unit coverage for exact ID/hash scope, failed-delivery cleanup, no global expired-row deletion, and quick-check transaction use. Added `tests/email-verification.test.cjs` to `npm run test:identity`.
 - The final challenge/identity work remains source/CI-only. It does not complete the entire public registration transaction: invitation claim, school creation, User creation, StudentDirectory/Enrollment linking and other pre-session identity paths still need a purpose-bound registration scope before any Production RLS rollout.
 - No SAGA Neon endpoint, compute, branch, query, migration, Production data, RLS policy, role/grant, R2 object/bucket, Cloudflare token, Vercel setting/environment, secret, email dispatch, restore, workflow dispatch or deployment was used.
+
+## 2026-12-27 — Serialize student registration with school roster removal (source/CI only)
+
+- Opened PR #391 after review found that student registration checked `StudentSchoolRemoval` only before OTP completion, while the final transaction separately locked and rechecked the matching `StudentDirectory` email.
+- Student registration now checks for an active removal record inside its transaction after taking `FOR UPDATE` on the exact `StudentDirectory` row; an archived student receives a safe 409 and no account is created.
+- The tenant-manager removal transaction now takes the same directory-row lock before reading/locking an existing portal User. This makes the interleaving deterministic: if registration wins first, the subsequent removal sees/disables the newly created account; if removal wins first, the subsequent registration observes the committed active-removal record and stops.
+- Extended the tenant roster regression suite to assert the shared `StudentDirectory` then `User` lock ordering and the in-transaction removal recheck.
+- This is a targeted race fix only. The wider public registration transaction still needs a purpose-bound capability for invitation claim, school creation, User creation and student-directory/enrollment linking before Production RLS can be considered.
+- No schema/migration, SAGA Neon endpoint/compute/branch/query, Production data, role/grant, RLS policy, R2 object/bucket, Cloudflare setting, Vercel environment, secret, provider dispatch, manual workflow or deployment was changed.
