@@ -166,6 +166,12 @@ async function withConfirmedAdminTransaction<TResult>(
 }
 
 function adminAuthorizationFailure(error: unknown): NextResponse | null {
+  if (error instanceof Error && error.message === "SCHOOL_NOT_ACTIVE") {
+    return NextResponse.json(
+      { error: "This school is not active for Student Directory imports." },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
   if (error instanceof SchoolPrincipalContextError ||
       (error instanceof Error && (
         error.message === "SCHOOL_ADMIN_ACCESS_REVOKED" ||
