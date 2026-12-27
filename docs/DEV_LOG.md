@@ -3356,3 +3356,14 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Extended the tenant roster regression suite to assert the shared `StudentDirectory` then `User` lock ordering and the in-transaction removal recheck.
 - This is a targeted race fix only. The wider public registration transaction still needs a purpose-bound capability for invitation claim, school creation, User creation and student-directory/enrollment linking before Production RLS can be considered.
 - No schema/migration, SAGA Neon endpoint/compute/branch/query, Production data, role/grant, RLS policy, R2 object/bucket, Cloudflare setting, Vercel environment, secret, provider dispatch, manual workflow or deployment was changed.
+
+
+## 2026-12-27 — Revalidate authority during student portal account provisioning (source/CI only)
+
+- Hardened `POST /api/tenant-management/schools/[schoolId]/portal-account` with a streamed 2 KiB JSON body limit and explicit 400/413 handling.
+- Moved current-password verification into the same database transaction as student account creation/resend, activation-token issuance, enrollment linking and the audit event.
+- For ordinary school administrators, use `withSchoolPrincipalContextTransaction` so the current User and School rows are locked/revalidated for the operation; additionally require the same actor to remain an active, verified TEACHER with `isSchoolAdmin=true` inside the transaction before provisioning.
+- The platform tenant-manager path remains a distinct cross-school exception: it locks the exact actor User row with `FOR SHARE`, rechecks active/verified teacher state and the configured/linked tenant-manager identity inside the transaction, then performs the target-school operation. This does not yet supply the future dedicated restricted-role/RLS platform-manager capability.
+- SMTP remains after commit. On delivery failure the existing exact activation-token cleanup and redacted audit event remain outside the provisioning transaction.
+- Added regression checks to `tests/tenant-roster-manual-actions.test.cjs`; that test is included in `npm run test:tenant` and the full `npm run test` CI job.
+- No SAGA Neon endpoint/compute/branch/query, Production database, migration, RLS policy, role/grant, R2 object/bucket, Cloudflare setting, Vercel environment, secret, external provider permission, email dispatch, manual workflow dispatch, merge or deployment was changed.
