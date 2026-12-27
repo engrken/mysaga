@@ -1,7 +1,6 @@
 import type { Prisma } from "@/generated/prisma/client";
 import {
   SchoolPrincipalContextError,
-  TenantManagerContextError,
   withSchoolPrincipalContextTransaction,
   withTenantManagerSchoolContextTransaction
 } from "@/lib/tenant-context";
@@ -47,7 +46,7 @@ type ReconcileInput = {
 
 type Summary = { attempted: number; revoked: number; preserved: number; pending: number };
 
-const ACTIVE_OR_FAILED = { in: ["ACTIVE", "FAILED"] } as const;
+const ACTIVE_OR_FAILED: Prisma.GoogleDriveFilePermissionWhereInput["status"] = { in: ["ACTIVE", "FAILED"] };
 
 function isDriveNotFound(cause: unknown) {
   return Boolean(cause && typeof cause === "object" && "status" in cause &&
