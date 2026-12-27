@@ -26,6 +26,10 @@ test("Student Directory CSV import is school-admin-only and reauthenticates the 
   assert.ok(route.includes("bcrypt.compare(currentPassword, passwordHash)"));
   assert.ok(route.includes("configuredTenantManagerEmail()"));
   assert.ok(route.includes("FOR SHARE"));
+  assert.ok(route.includes('FROM "School"'));
+  assert.ok(route.includes('WHERE "id" = ${schoolId}'));
+  assert.ok(route.includes("SCHOOL_NOT_ACTIVE"));
+  assert.ok(route.includes('subscriptionStatus !== "ACTIVE"'));
   assert.ok(route.includes("SCHOOL_ADMIN_ACCESS_REVOKED"));
   assert.ok(route.includes("TENANT_MANAGER_ACCESS_REVOKED"));
   assert.ok(route.includes("SchoolPrincipalContextError"));
