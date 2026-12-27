@@ -33,7 +33,7 @@ try {
     "SELECT column_name, is_nullable FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'GoogleDrivePermissionLease'",
     [schema]
   );
-  assert.equal(table.rowCount, 16, "lease table must contain its full operation and audit projection");
+  assert.equal(table.rowCount, 22, "lease table must contain its full operation, ownership and audit projection");
   const primary = await client.query(
     "SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conrelid = 'GoogleDrivePermissionLease'::regclass AND contype = 'p'"
   );
@@ -54,6 +54,8 @@ try {
     ownerUserId: "owner-a",
     recipientUserId: "student-a",
     recipientGoogleEmail: "student@example.test",
+    ownerGoogleSubject: "google-owner-1",
+    subjectId: "subject-1",
     purpose: "CLASS_MATERIAL"
   };
   const insert = async (record, onConflict = false) => {
@@ -64,14 +66,15 @@ try {
       `INSERT INTO "GoogleDrivePermissionLease" (
         "schoolId", "fileId", "googleSubject", "action", "status",
         "operationToken", "ownerUserId", "recipientUserId",
-        "recipientGoogleEmail", "purpose"
+        "recipientGoogleEmail", "ownerGoogleSubject", "subjectId", "purpose"
       ) VALUES ($1, $2, $3, $4::"GoogleDrivePermissionLeaseAction",
-        $5::"GoogleDrivePermissionLeaseStatus", $6, $7, $8, $9,
-        $10::"GoogleDrivePermissionPurpose") ${conflictClause}`,
+        $5::"GoogleDrivePermissionLeaseStatus", $6, $7, $8, $9, $10, $11,
+        $12::"GoogleDrivePermissionPurpose") ${conflictClause}`,
       [
         record.schoolId, record.fileId, record.googleSubject, record.action,
         record.status, record.operationToken, record.ownerUserId,
-        record.recipientUserId, record.recipientGoogleEmail, record.purpose
+        record.recipientUserId, record.recipientGoogleEmail,
+        record.ownerGoogleSubject, record.subjectId, record.purpose
       ]
     );
   };
