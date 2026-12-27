@@ -3370,3 +3370,6 @@ The all-user rollout remains the release target: all regular authenticated teach
 
 
 - Tracking: opened [Draft PR #395](https://github.com/engrken/mysaga/pull/395). Exact-head GitHub Actions validation is pending; keep the PR Draft until full regression/build, secret scan, dependency security and focused review complete.
+
+
+- First exact-head Learning Workspace CI attempt exposed a test-contract naming mismatch only: the new assertion used `tenantManagerIdentityValid` while the implementation variable is `managerIdentityValid`. The source change compiled through Prisma validation and the learning/LMS regression step; the tenant test stopped at that assertion before later build steps. Corrected the regression assertion in commit `c15fb7fb1af347a1c25446753b2e18467248e434`; rerun is pending.
