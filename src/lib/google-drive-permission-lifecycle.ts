@@ -302,6 +302,10 @@ export async function reconcileGoogleDrivePermissionEntitlements(input: Reconcil
             ownerGoogleSubject: true,
             recipientUserId: true,
             entitlementKey: true,
+            subjectId: true,
+            activityId: true,
+            lmsActivityId: true,
+            submissionId: true,
             purpose: true,
             managedBySaga: true
           }
@@ -316,6 +320,11 @@ export async function reconcileGoogleDrivePermissionEntitlements(input: Reconcil
           ownerUserId: current.ownerUserId,
           recipientUserId: current.recipientUserId,
           recipientGoogleEmail: current.googleEmail,
+          ownerGoogleSubject: current.ownerGoogleSubject,
+          subjectId: current.subjectId,
+          activityId: current.activityId,
+          lmsActivityId: current.lmsActivityId,
+          submissionId: current.submissionId,
           purpose: current.purpose,
           entitlementKey: current.entitlementKey,
           permissionRecordId: current.id,
