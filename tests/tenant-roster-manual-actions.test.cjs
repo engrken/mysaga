@@ -129,9 +129,10 @@ test("school-level student removal is reversible, audited, and preserves academi
   assert.match(registration, /error\.message === "STUDENT_REMOVED"[\s\S]*?status: 409/);
 
   const removalDirectoryLock = removal.indexOf('FROM "StudentDirectory"');
+  const removalStateCheck = removal.indexOf("studentSchoolRemoval.findUnique");
   const removalUserLock = removal.indexOf('FROM "User"');
-  assert.ok(removalDirectoryLock >= 0 && removalUserLock > removalDirectoryLock,
-    "Roster removal must lock StudentDirectory before it reads/locks the User row.");
+  assert.ok(removalDirectoryLock >= 0 && removalStateCheck > removalDirectoryLock && removalUserLock > removalStateCheck,
+    "Roster removal must lock StudentDirectory, recheck archive state, then read/lock the User row.");
 });
 
 
