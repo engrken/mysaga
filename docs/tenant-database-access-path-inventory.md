@@ -228,3 +228,12 @@ The transaction-context foundation is now used by the following protected applic
 - PR #360's R2 cleanup utility has not been run. Exact bucket configuration, Cloudflare token scope, lifecycle/public-access/retention settings and the dedicated maintenance role remain unverified.
 - PR #365 remains Draft. Its automatic checks passed on the recorded head; its manual-only comprehensive account/session/auth/tenant workflow is still outstanding.
 - Production RLS, FORCE RLS, runtime privilege reduction and a two-school restricted-runtime-role acceptance suite are not enabled or certified.
+
+
+## 2026-12-27 follow-up — student portal account provisioning authority
+
+`POST /api/tenant-management/schools/[schoolId]/portal-account` now caps streamed JSON at 2 KiB and verifies the administrator's current password in the same transaction as student provisioning. For a normal school administrator, the route uses `withSchoolPrincipalContextTransaction`, which holds the verified User/School principal locks; inside that callback it rechecks that the exact actor remains an active, verified TEACHER with `isSchoolAdmin=true`. Account creation or pending-account refresh, activation token rotation, enrollment linking and the audit event then share that transaction.
+
+The platform tenant-manager route remains a separately implemented cross-school exception. It locks and rechecks the exact manager row and configured/linked manager identity in its transaction, but the dedicated platform-manager context for eventual restricted-role RLS is still an open design requirement. SMTP remains post-commit; failed-delivery cleanup continues to target only the exact activation-token hash.
+
+Source regression coverage is added to `tests/tenant-roster-manual-actions.test.cjs`. This improves the school-admin revocation boundary for account provisioning only; it is not a full route-by-route authorization certification.
