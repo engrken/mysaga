@@ -79,6 +79,27 @@ function assertLifecycleScope(actor: GoogleDrivePermissionLifecycleActor, input:
   return "CLASS_MATERIAL" as const;
 }
 
+function actorRecordScope(
+  actor: GoogleDrivePermissionLifecycleActor,
+  schoolId: string,
+  recipientUserId?: string
+): Prisma.GoogleDriveFilePermissionWhereInput {
+  if (actor.kind === "OWNER" && actor.role === "TEACHER") {
+    return {
+      subject: { is: { schoolId, teacherId: actor.id } },
+      recipient: { is: { schoolId, role: "STUDENT" } }
+    };
+  }
+  if (actor.kind === "OWNER") {
+    return {
+      owner: { is: { id: actor.id, schoolId, role: "STUDENT" } }
+    };
+  }
+  return {
+    recipient: { is: { id: recipientUserId, schoolId, role: "STUDENT" } }
+  };
+}
+
 function withLifecycleTransaction<TResult>(
   actor: GoogleDrivePermissionLifecycleActor,
   schoolId: string,
@@ -192,6 +213,7 @@ export async function reconcileGoogleDrivePermissionEntitlements(input: Reconcil
     ...(input.actor.kind === "OWNER"
       ? { ownerUserId: input.actor.id }
       : { recipientUserId: input.recipientUserId }),
+    ...actorRecordScope(input.actor, input.schoolId, input.recipientUserId),
     ...(input.subjectId ? { subjectId: input.subjectId } : {}),
     ...(input.recipientUserId ? { recipientUserId: input.recipientUserId } : {}),
     ...(input.activityId ? { activityId: input.activityId } : {}),
@@ -238,7 +260,8 @@ export async function reconcileGoogleDrivePermissionEntitlements(input: Reconcil
             schoolId: input.schoolId,
             purpose,
             status: ACTIVE_OR_FAILED,
-            ...(input.actor.kind === "OWNER" ? { ownerUserId: input.actor.id } : { recipientUserId: input.recipientUserId })
+            ...(input.actor.kind === "OWNER" ? { ownerUserId: input.actor.id } : { recipientUserId: input.recipientUserId }),
+            ...actorRecordScope(input.actor, input.schoolId, input.recipientUserId)
           },
           select: {
             id: true,
@@ -394,7 +417,8 @@ export async function reconcileGoogleDrivePermissionEntitlements(input: Reconcil
             purpose,
             status: ACTIVE_OR_FAILED,
             managedBySaga: true,
-            permissionId: preflight.row.permissionId
+            permissionId: preflight.row.permissionId,
+            ...actorRecordScope(input.actor, input.schoolId, input.recipientUserId)
           },
           select: { id: true }
         });
@@ -412,6 +436,12 @@ export async function reconcileGoogleDrivePermissionEntitlements(input: Reconcil
       });
 
       if (!stillLast) {
+        await markRevoked(
+          input.actor,
+          input.schoolId,
+          preflight.row.id,
+          "SAGA entitlement ended; provider permission was preserved because another entitlement was still active."
+        );
         summary.preserved += 1;
         continue;
       }
