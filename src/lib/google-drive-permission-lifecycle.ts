@@ -320,6 +320,7 @@ export async function reconcileGoogleDrivePermissionEntitlements(input: Reconcil
           ownerUserId: current.ownerUserId,
           recipientUserId: current.recipientUserId,
           recipientGoogleEmail: current.googleEmail,
+          managedBySaga: current.managedBySaga,
           ownerGoogleSubject: current.ownerGoogleSubject,
           subjectId: current.subjectId,
           activityId: current.activityId,
