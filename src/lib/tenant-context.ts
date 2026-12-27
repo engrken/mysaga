@@ -722,6 +722,109 @@ export async function hasTenantManagerIdentityOwner(email: string): Promise<bool
   }, TENANT_TRANSACTION_OPTIONS);
 }
 
+export class TenantManagerContextError extends Error {
+  constructor() {
+    super("A verified, active configured tenant-manager account is required.");
+    this.name = "TenantManagerContextError";
+  }
+}
+
+/**
+ * Creates a narrowly scoped cross-school transaction for the configured
+ * tenant manager. The configured identity is locked and verified before the
+ * requested school's context is installed. The target school is also locked
+ * and checked for an active subscription. No unscoped data access is exposed.
+ */
+export function withTenantManagerSchoolContextTransaction<TResult>(
+  principal: { id: string; tenantManagerEmail: string; schoolId: string },
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  const tenantManagerEmail = typeof principal.tenantManagerEmail === "string"
+    ? principal.tenantManagerEmail.trim().toLowerCase()
+    : "";
+  const schoolId = typeof principal.schoolId === "string" ? principal.schoolId.trim() : "";
+  if (!principal.id || !schoolId || !tenantManagerEmail ||
+      principal.id.length > 255 || schoolId.length > 255 || tenantManagerEmail.length > 200) {
+    throw new TenantManagerContextError();
+  }
+
+  const runTransaction = <T>(
+    callback: (transaction: Prisma.TransactionClient) => Promise<T>
+  ) => prisma.$transaction(callback, TENANT_TRANSACTION_OPTIONS);
+
+  return withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+    runTransaction,
+    "tenant-manager-identity-bootstrap-v1",
+    TENANT_CONTEXT_SETTING_NAMES.tenantManagerIdentity,
+    async transaction => {
+      const registeredOwners = await transaction.$queryRaw<Array<{
+        id: string;
+        role: Role;
+        emailVerifiedAt: Date | null;
+        disabledAt: Date | null;
+      }>>`
+        SELECT "id", "role", "emailVerifiedAt", "disabledAt"
+        FROM "User"
+        WHERE "tenantManagerEmail" = ${tenantManagerEmail}
+        FOR SHARE
+      `;
+
+      if (registeredOwners.length > 1) throw new TenantManagerContextError();
+
+      if (registeredOwners.length === 1) {
+        const owner = registeredOwners[0];
+        if (
+          owner.id !== principal.id ||
+          owner.role !== "TEACHER" ||
+          !owner.emailVerifiedAt ||
+          owner.disabledAt
+        ) throw new TenantManagerContextError();
+      } else {
+        // First-use bootstrap is allowed only while no linked owner exists.
+        // Lock the exact authenticated TEACHER account that owns the configured email.
+        const bootstrapOwners = await transaction.$queryRaw<Array<{ id: string }>>`
+          SELECT "id"
+          FROM "User"
+          WHERE "id" = ${principal.id}
+            AND lower(btrim("email")) = ${tenantManagerEmail}
+            AND "tenantManagerEmail" IS NULL
+            AND "role" = 'TEACHER'
+            AND "emailVerifiedAt" IS NOT NULL
+            AND "disabledAt" IS NULL
+          FOR SHARE
+        `;
+        if (bootstrapOwners.length !== 1) throw new TenantManagerContextError();
+      }
+
+      return withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+        async callback => callback(transaction),
+        schoolId,
+        TENANT_CONTEXT_SETTING_NAMES.school,
+        async contextualTransaction => {
+          const schools = await contextualTransaction.$queryRaw<Array<{
+            slug: string;
+            isActive: boolean;
+            subscriptionStatus: string;
+            subscriptionExpiresAt: Date | null;
+          }>>`
+            SELECT "slug", "isActive", "subscriptionStatus", "subscriptionExpiresAt"
+            FROM "School"
+            WHERE "id" = ${schoolId}
+            FOR SHARE
+          `;
+          const school = schools[0];
+          if (!school || school.slug === "demo" || !school.isActive ||
+              school.subscriptionStatus !== "ACTIVE" ||
+              (school.subscriptionExpiresAt && school.subscriptionExpiresAt <= new Date())) {
+            throw new TenantManagerContextError();
+          }
+          return operation(contextualTransaction);
+        }
+      );
+    }
+  );
+}
+
 export function withSchoolContextTransaction<TResult>(
   schoolId: string,
   operation: (transaction: Prisma.TransactionClient) => Promise<TResult>

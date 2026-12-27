@@ -322,7 +322,7 @@ export async function PATCH(request: Request, context: Context) {
   if ("deleteSubject" in input) {
     if (input.deleteSubject !== true) return NextResponse.json({ error: "Confirm class deletion." }, { status: 400 });
     if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "Recall submitted grades before deleting this class." }, { status: 409 });
-    const driveCleanup = await reconcileGoogleDrivePermissionEntitlements({ schoolId: teacher.schoolId, subjectId });
+    const driveCleanup = await reconcileGoogleDrivePermissionEntitlements({ actor: { kind: "OWNER", id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER" }, schoolId: teacher.schoolId, subjectId });
     if (driveCleanup.pending) return NextResponse.json({ error: "Reconnect the original Google Drive account(s) before deleting this class so SAGA can safely reconcile all tracked file permissions.", driveAccessCleanupPending: driveCleanup.pending }, { status: 502 });
     const chatCleanup = await removeGoogleChatSubjectMembers(subjectId, teacher.schoolId);
     if (!chatCleanup.ok) return NextResponse.json({ error: "Could not remove all students from the linked Google Chat Space. Reconnect Google Chat and retry." }, { status: 502 });
@@ -543,7 +543,7 @@ export async function PATCH(request: Request, context: Context) {
     let driveAccessCleanupPending = false;
     if (enrollment.studentUserId && enrollment.studentUserId !== (matchingStudent?.id ?? null)) {
       try {
-        const cleanup = await reconcileGoogleDrivePermissionEntitlements({ schoolId: teacher.schoolId, subjectId, recipientUserId: enrollment.studentUserId, purpose: "CLASS_MATERIAL" });
+        const cleanup = await reconcileGoogleDrivePermissionEntitlements({ actor: { kind: "OWNER", id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER" }, schoolId: teacher.schoolId, subjectId, recipientUserId: enrollment.studentUserId, purpose: "CLASS_MATERIAL" });
         driveAccessCleanupPending = cleanup.pending > 0;
       } catch (cause) {
         console.error("Transferred student Drive permission cleanup deferred:", cause);
@@ -639,7 +639,7 @@ export async function PATCH(request: Request, context: Context) {
     let driveAccessCleanupPending = false;
     if (deleted.studentUserId) {
       try {
-        const cleanup = await reconcileGoogleDrivePermissionEntitlements({ schoolId: teacher.schoolId, subjectId, recipientUserId: deleted.studentUserId, purpose: "CLASS_MATERIAL" });
+        const cleanup = await reconcileGoogleDrivePermissionEntitlements({ actor: { kind: "OWNER", id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER" }, schoolId: teacher.schoolId, subjectId, recipientUserId: deleted.studentUserId, purpose: "CLASS_MATERIAL" });
         driveAccessCleanupPending = cleanup.pending > 0;
       } catch (cause) {
         console.error("Withdrawn student Drive permission cleanup deferred:", cause);

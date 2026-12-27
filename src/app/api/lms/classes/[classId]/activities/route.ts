@@ -786,6 +786,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
 
     try {
       const cleanup = await reconcileGoogleDrivePermissionEntitlements({
+        actor: { kind: "OWNER", id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER" },
         schoolId: teacher.schoolId,
         subjectId: classId,
         lmsActivityId: result.activityId,
@@ -974,6 +975,7 @@ export async function DELETE(request: Request, context: { params: Promise<{ clas
     if (!result.success) return error(result.failure, result.status);
     try {
       const cleanup = await reconcileGoogleDrivePermissionEntitlements({
+        actor: { kind: "OWNER", id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER" },
         schoolId: teacher.schoolId,
         entitlementKey: `lms-activity:${result.activityId}`,
         purpose: "CLASS_MATERIAL"

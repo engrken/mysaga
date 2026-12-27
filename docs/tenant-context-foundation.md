@@ -67,3 +67,14 @@ The generic pre-session `EmailVerificationChallenge` table remains a global iden
 The disposable PostgreSQL 16 integration suite adds a synthetic challenge table with forced RLS and the restricted fixture role. It verifies visibility and mutation with the exact ID/hash pair, denial when the ID is paired with another challenge's hash, denial without either setting, and cleanup of both transaction-local values on pooled connection reuse. The existing `live-quiz-postgres-integration.yml` already runs this tenant-context integration test on its local PostgreSQL service.
 
 **Remaining identity boundaries:** this does not complete the entire account-registration/tenant-creation transaction, Google-first invitation callback, Google identity-link bootstrap, public recovery mechanisms not yet moved to their own exact capability, or restricted Production-role grant design. These must remain separately reviewed before RLS is enabled. This tranche changes no schema, Production database policy, database grant or tenant data.
+
+
+## 15. Google Drive permission revocation authority (2026-12-27; source/CI only)
+
+Permission reconciliation is no longer an unscoped root-Prisma utility. Each caller supplies one explicit authority: (1) the original teacher owner for class material, (2) the original student owner for submission files, (3) a same-school administrator for one student recipient's class-material entitlements, or (4) the configured tenant manager for the same recipient-targeted school removal in another school.
+
+The tenant-manager school transaction locks the registered configured manager identity (or the exact first-use configured-email owner only when no linked manager exists), then locks and validates the requested active non-demo School before installing the target school setting. Ordinary school administrators are revalidated as `isSchoolAdmin` inside their teacher principal transaction.
+
+Provider permissions are considered for deletion only when SAGA created the exact permission ID and the provider still reports a direct `type=user`, `role=reader` grant with the recorded recipient email and no inherited permission details. Shared entitlement rows are retired while the provider permission is preserved. Owner-managed permissions remain untouched. Provider requests remain outside database transactions.
+
+**Not yet race-free:** a narrow concurrency window remains between the final transaction that rechecks the last entitlement and the external Google DELETE. A durable per-file revocation lease/claim, also enforced by the grant writer, is still required before the revocation path can be considered race-free. No provider permission was changed by this source/CI tranche; no RLS policy or Production grant was enabled.

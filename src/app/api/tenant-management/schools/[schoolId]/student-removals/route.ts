@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
-import { requireSchoolAdmin } from "@/lib/auth";
+import { configuredTenantManagerEmail, requireSchoolAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle, clearAuthThrottle } from "@/lib/rate-limit";
 import { reconcileGoogleDrivePermissionEntitlements } from "@/lib/google-drive-permission-lifecycle";
@@ -52,7 +52,7 @@ export async function POST(request:Request,{params}:Context){
   let driveAccessCleanupPending = false;
   if (result.hadPortalAccount && parsed.data.accountId) {
    try {
-    const cleanup = await reconcileGoogleDrivePermissionEntitlements({schoolId,recipientUserId:parsed.data.accountId,purpose:"CLASS_MATERIAL"});
+    const cleanup = await reconcileGoogleDrivePermissionEntitlements({actor:manager.isTenantManager?{kind:"TENANT_MANAGER",id:manager.id,schoolId,tenantManagerEmail:configuredTenantManagerEmail()}:{kind:"SCHOOL_ADMIN",id:manager.id,schoolId},schoolId,recipientUserId:parsed.data.accountId,purpose:"CLASS_MATERIAL"});
     driveAccessCleanupPending = cleanup.pending > 0;
    } catch (cause) {
     console.error("Archived student Drive permission cleanup deferred:", cause);

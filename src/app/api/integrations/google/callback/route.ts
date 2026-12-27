@@ -107,7 +107,7 @@ export async function GET(request: Request) {
     try {
       const result = await completeGoogleDriveStudentOAuth(code, state);
       try {
-        await retryGoogleDrivePermissionRevocationsForOwner({ schoolId: result.student.schoolId, ownerUserId: result.student.id, purpose: "STUDENT_SUBMISSION" });
+        await retryGoogleDrivePermissionRevocationsForOwner({ actor: { kind: "OWNER", id: result.student.id, schoolId: result.student.schoolId, role: "STUDENT" }, schoolId: result.student.schoolId, ownerUserId: result.student.id, purpose: "STUDENT_SUBMISSION" });
       } catch (cause) {
         console.error("Student Drive permission revocation retry deferred:", cause);
       }
@@ -129,7 +129,7 @@ export async function GET(request: Request) {
     try {
       const result = await completeGoogleDriveOAuth(code, state);
       try {
-        await retryGoogleDrivePermissionRevocationsForOwner({ schoolId: result.user.schoolId, ownerUserId: result.user.id, purpose: "CLASS_MATERIAL" });
+        await retryGoogleDrivePermissionRevocationsForOwner({ actor: { kind: "OWNER", id: result.user.id, schoolId: result.user.schoolId, role: "TEACHER" }, schoolId: result.user.schoolId, ownerUserId: result.user.id, purpose: "CLASS_MATERIAL" });
       } catch (cause) {
         console.error("Teacher Drive permission revocation retry deferred:", cause);
       }

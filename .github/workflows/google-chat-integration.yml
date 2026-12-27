@@ -8,6 +8,8 @@ on:
     branches:
       - main
       - security/saga-google-drive-oauth-tenant-20261226
+      - security/saga-google-drive-permission-grants-tenant-20261226
+      - security/saga-google-drive-permission-lifecycle-authority-20261227
     paths:
       - "src/app/api/teacher/google-chat/**"
       - "src/app/api/class-chats/**"
@@ -31,6 +33,7 @@ on:
       - "tests/school-announcements-migration*"
       - "tests/tenant-migration*"
       - "scripts/validate-school-announcements-migration.mjs"
+      - "scripts/validate-google-drive-permission-lease-migration.mjs"
       - "docs/google-chat-oauth-reviewer-guide.md"
       - "prisma/migrations/*google_chat*"
       - "prisma/migrations/*google-chat*"
@@ -121,6 +124,8 @@ jobs:
         run: node --test tests/google-drive-oauth-tenant-context.test.mjs
       - name: Run Google Drive permission-grant tenant-context regression tests
         run: node --test tests/google-drive-permission-grants-tenant-context.test.mjs
+      - name: Run Google Drive permission-lifecycle tenant-context regression tests
+        run: node --test tests/google-drive-permission-lifecycle-tenant-context.test.mjs
       - name: Run TypeScript checks
         run: npx tsc --noEmit
       - name: Run full application build and test suite

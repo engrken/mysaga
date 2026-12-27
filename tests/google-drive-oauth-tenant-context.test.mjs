@@ -83,6 +83,8 @@ test("OAuth-only scoping does not change Drive permission grants or owner-manage
   const lifecycle = read("src/lib/google-drive-permission-lifecycle.ts");
   assert.match(permissions, /Never rewrite or downgrade a permission created outside SAGA/);
   assert.match(permissions, /managedBySaga: false/);
-  assert.match(lifecycle, /if \(!row\.managedBySaga\)/);
-  assert.match(lifecycle, /permission was left unchanged because SAGA did not create it/);
+  assert.match(lifecycle, /if \(!current\.managedBySaga\)/);
+  assert.match(lifecycle, /provider permission was left unchanged because SAGA did not create it/);
+  assert.match(lifecycle, /managedBySaga: true/);
+  assert.match(lifecycle, /providerPermission\.permissionDetails\?\.some/);
 });
