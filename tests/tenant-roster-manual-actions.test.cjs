@@ -110,7 +110,7 @@ test("school-level student removal is reversible, audited, and preserves academi
   assert.match(removal, /export async function PATCH/);
   assert.match(removal, /studentSchoolRemoval\.upsert/);
   assert.ok(removal.includes("restoredAt: null"));
-  assert.match(removal, /emailVerifiedAt:null/);
+  assert.ok(removal.includes("emailVerifiedAt: null"));
   assert.match(removal, /passwordResetToken\.deleteMany/);
   assert.match(removal, /manually removed student from active school roster/);
   assert.match(roster, /RESTORE_REQUIRES_EMAIL_OTP/);
