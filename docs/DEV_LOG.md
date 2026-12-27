@@ -3335,3 +3335,6 @@ The all-user rollout remains the release target: all regular authenticated teach
 - The last-administrator count and the privilege update remain serialized; the audit event remains in the same transaction. Added a source regression to the existing tenant roster test suite, which is already part of `test:tenant`.
 - This is an endpoint-specific guard, not completion of the platform-manager RLS capability design or the remaining tenant-management route inventory.
 - No SAGA Neon endpoint/compute/branch/query, Production database, RLS policy, role/grant, R2 object/bucket, Cloudflare setting, Vercel environment, secret, provider permission, manual workflow dispatch, merge or deployment was changed.
+
+
+- Follow-up tracking: opened [Draft PR #393](https://github.com/engrken/mysaga/pull/393) for this source/CI-only change. On 2026-12-27, the initial exact-head Actions/status lookup returned no workflow runs or commit statuses; CI validation remains pending and the PR remains Draft.
