@@ -9,6 +9,7 @@ on:
       - main
       - security/saga-google-drive-oauth-tenant-20261226
       - security/saga-google-drive-permission-grants-tenant-20261226
+      - security/saga-google-drive-permission-lifecycle-authority-20261227
     paths:
       - "src/app/api/teacher/google-chat/**"
       - "src/app/api/class-chats/**"
@@ -32,6 +33,7 @@ on:
       - "tests/school-announcements-migration*"
       - "tests/tenant-migration*"
       - "scripts/validate-school-announcements-migration.mjs"
+      - "scripts/validate-google-drive-permission-lease-migration.mjs"
       - "docs/google-chat-oauth-reviewer-guide.md"
       - "prisma/migrations/*google_chat*"
       - "prisma/migrations/*google-chat*"
