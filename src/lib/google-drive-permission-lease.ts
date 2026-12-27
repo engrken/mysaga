@@ -13,6 +13,7 @@ export type GoogleDrivePermissionLeaseInput = {
   ownerUserId: string;
   recipientUserId: string;
   recipientGoogleEmail: string;
+  managedBySaga?: boolean;
   ownerGoogleSubject: string;
   subjectId: string;
   activityId?: string | null;
@@ -45,7 +46,7 @@ export async function claimGoogleDrivePermissionLease(
     INSERT INTO "GoogleDrivePermissionLease" (
       "schoolId", "fileId", "googleSubject", "action", "status",
       "operationToken", "ownerUserId", "recipientUserId",
-      "recipientGoogleEmail", "ownerGoogleSubject", "subjectId", "activityId",
+      "recipientGoogleEmail", "managedBySaga", "ownerGoogleSubject", "subjectId", "activityId",
       "lmsActivityId", "submissionId", "purpose", "entitlementKey",
       "permissionRecordId", "permissionId", "createdAt", "updatedAt"
     )
@@ -54,7 +55,7 @@ export async function claimGoogleDrivePermissionLease(
       ${input.action}::"GoogleDrivePermissionLeaseAction",
       'ACTIVE'::"GoogleDrivePermissionLeaseStatus",
       ${operationToken}, ${input.ownerUserId}, ${input.recipientUserId},
-      ${input.recipientGoogleEmail.trim().toLowerCase()}, ${input.ownerGoogleSubject},
+      ${input.recipientGoogleEmail.trim().toLowerCase()}, ${input.managedBySaga ?? false}, ${input.ownerGoogleSubject},
       ${input.subjectId}, ${input.activityId ?? null}, ${input.lmsActivityId ?? null},
       ${input.submissionId ?? null}, ${input.purpose}::"GoogleDrivePermissionPurpose",
       ${input.entitlementKey ?? null}, ${input.permissionRecordId ?? null},
@@ -77,6 +78,7 @@ export async function updateGoogleDrivePermissionLease(
     status?: "ACTIVE" | "RECOVERY_REQUIRED";
     permissionRecordId?: string | null;
     permissionId?: string | null;
+    managedBySaga?: boolean;
     lastError?: string | null;
   }
 ) {
@@ -92,6 +94,7 @@ export async function updateGoogleDrivePermissionLease(
       ...(data.status ? { status: data.status } : {}),
       ...(data.permissionRecordId !== undefined ? { permissionRecordId: data.permissionRecordId } : {}),
       ...(data.permissionId !== undefined ? { permissionId: data.permissionId } : {}),
+      ...(data.managedBySaga !== undefined ? { managedBySaga: data.managedBySaga } : {}),
       ...(data.lastError !== undefined ? { lastError: data.lastError?.slice(0, 1000) ?? null } : {})
     }
   });
