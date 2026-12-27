@@ -25,14 +25,16 @@ export async function POST(request:Request,{params}:Context){
  try{
   const result=await prisma.$transaction(async tx=>{
    const existing=await tx.studentSchoolRemoval.findUnique({where:{schoolId_studentNumber:{schoolId,studentNumber}},select:{restoredAt:true}});if(existing&&!existing.restoredAt)throw new Error("ALREADY_REMOVED");
-   const accounts=await tx.$queryRaw<{id:string;fullName:string;email:string;updatedAt:Date;disabledAt:Date|null}[]> `
-    SELECT "id","fullName","email","updatedAt","disabledAt" FROM "User" WHERE "schoolId"=${schoolId} AND "role"='STUDENT' AND upper(btrim("studentNumber"))=${studentNumber} FOR UPDATE
-   `;
-   const account=accounts[0]??null;
+   // Match public registration's serialization order on the directory row,
+   // then re-read/lock a portal account that may have been created concurrently.
    const directories=await tx.$queryRaw<{fullName:string;email:string;updatedAt:Date}[]> `
     SELECT "fullName","email","updatedAt" FROM "StudentDirectory" WHERE "schoolId"=${schoolId} AND upper(btrim("studentNumber"))=${studentNumber} FOR UPDATE
    `;
    const directory=directories[0]??null;
+   const accounts=await tx.$queryRaw<{id:string;fullName:string;email:string;updatedAt:Date;disabledAt:Date|null}[]> `
+    SELECT "id","fullName","email","updatedAt","disabledAt" FROM "User" WHERE "schoolId"=${schoolId} AND "role"='STUDENT' AND upper(btrim("studentNumber"))=${studentNumber} FOR UPDATE
+   `;
+   const account=accounts[0]??null;
    const classCount=await tx.enrollment.count({where:{studentNumber:{equals:studentNumber,mode:"insensitive"},subject:{schoolId}}});
    if(!account&&!directory&&!classCount)throw new Error("STUDENT_NOT_FOUND");
    if(Boolean(account)!==Boolean(parsed.data.accountId)||(account&&account.id!==parsed.data.accountId))throw new Error("ROSTER_CHANGED");
