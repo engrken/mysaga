@@ -15,7 +15,7 @@ test("Drive permission lease schema is unique per school, file and recipient Goo
   assert.match(schema, /enum GoogleDrivePermissionLeaseAction\s*\{\s*GRANT\s+REVOKE\s*\}/);
   assert.match(schema, /enum GoogleDrivePermissionLeaseStatus\s*\{\s*ACTIVE\s+RECOVERY_REQUIRED\s*\}/);
   assert.match(model, /@@id\(\[schoolId, fileId, googleSubject\]/);
-  assert.match(model, /operationToken\s+String\s+@unique/);
+  assert.match(model, /operationToken\s+String\s+@unique/);\n  assert.match(model, /ownerGoogleSubject\s+String/);\n  assert.match(model, /subjectId\s+String/);\n  assert.match(model, /managedBySaga\s+Boolean/);
   assert.match(model, /owner\s+User[\s\S]*?fields: \[schoolId, ownerUserId\]/);
   assert.match(model, /recipient\s+User[\s\S]*?fields: \[schoolId, recipientUserId\]/);
   assert.match(schema, /googleDrivePermissionLeases GoogleDrivePermissionLease\[\]/);
@@ -91,4 +91,21 @@ test("lease-busy and ambiguous provider outcomes fail closed without automatical
 test("Drive permission grant and revoke share the same lease utility", () => {
   assert.match(read("src/lib/google-drive-permissions.ts"), /from "@\/lib\/google-drive-permission-lease"/);
   assert.match(read("src/lib/google-drive-permission-lifecycle.ts"), /from "@\/lib\/google-drive-permission-lease"/);
+});
+
+test("owner reconnect performs exact-scope recovery before retrying revocations", () => {
+  const lifecycle = read("src/lib/google-drive-permission-lifecycle.ts");
+  const recoveryStart = lifecycle.indexOf("export async function recoverGoogleDrivePermissionLeasesForOwner");
+  const retryStart = lifecycle.indexOf("export async function retryGoogleDrivePermissionRevocationsForOwner");
+  const recovery = lifecycle.slice(recoveryStart, retryStart);
+  const retry = lifecycle.slice(retryStart);
+  assert.ok(recoveryStart >= 0 && retryStart > recoveryStart);
+  assert.match(recovery, /status: "RECOVERY_REQUIRED"/);
+  assert.match(recovery, /input\.actor\.id !== input\.ownerUserId/);
+  assert.match(recovery, /ownerConnection\.googleSubject !== lease\.ownerGoogleSubject/);
+  assert.match(recovery, /verifyGoogleDrivePermissionGrantOwnerScope\(tx, grantInput\)/);
+  assert.match(recovery, /lease\.managedBySaga && lease\.permissionId === providerPermission\.id/);
+  assert.match(recovery, /releaseGoogleDrivePermissionLease/);
+  assert.match(recovery, /The lease remains locked for manual review/);
+  assert.match(retry, /await recoverGoogleDrivePermissionLeasesForOwner\(input\)/);
 });
