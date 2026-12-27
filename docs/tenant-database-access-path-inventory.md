@@ -237,3 +237,6 @@ The transaction-context foundation is now used by the following protected applic
 The platform tenant-manager route remains a separately implemented cross-school exception. It locks and rechecks the exact manager row and configured/linked manager identity in its transaction, but the dedicated platform-manager context for eventual restricted-role RLS is still an open design requirement. SMTP remains post-commit; failed-delivery cleanup continues to target only the exact activation-token hash.
 
 Source regression coverage is added to `tests/tenant-roster-manual-actions.test.cjs`. This improves the school-admin revocation boundary for account provisioning only; it is not a full route-by-route authorization certification.
+
+
+Tracking: [Draft PR #395](https://github.com/engrken/mysaga/pull/395) contains this source/CI-only hardening. The new exact-head test/build checks are pending; do not treat this route as Production-hardened until the PR is reviewed and released.
