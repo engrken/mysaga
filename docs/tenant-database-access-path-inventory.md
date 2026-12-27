@@ -248,3 +248,6 @@ The transaction-context foundation is now used by the following protected applic
 - `tests/tenant-student-directory-import.test.cjs` adds source regressions for streamed body size, principal authorization, password timing and manager exception. Existing tests still assert that import cannot create portal accounts or overwrite records.
 - This is a source/CI hardening change only. Student-directory requests, invitations, settings, remaining tenant-management operations, the complete route/action/raw-SQL inventory, dedicated platform-manager capability, restricted-role two-school tests and Production RLS/grants remain open.
 - The import hardening branch is stacked on the student-removal Draft branch; do not merge it independently of that base until the base branch has landed or this PR is retargeted/rebased.
+
+
+- On stacked PR #397 head `13d13d0cc32ef9eedea6ab70d733529782dee974`, Dependency Security and Secret scan passed. The Learning Workspace regression did not trigger because its PR-base filter excludes this dependent branch; tenant-specific tests, type-check, lint and production build remain unverified until PR #397 is retargeted/rebased onto `main`. No manual workflow was dispatched.
