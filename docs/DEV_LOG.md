@@ -3356,3 +3356,13 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Extended the tenant roster regression suite to assert the shared `StudentDirectory` then `User` lock ordering and the in-transaction removal recheck.
 - This is a targeted race fix only. The wider public registration transaction still needs a purpose-bound capability for invitation claim, school creation, User creation and student-directory/enrollment linking before Production RLS can be considered.
 - No schema/migration, SAGA Neon endpoint/compute/branch/query, Production data, role/grant, RLS policy, R2 object/bucket, Cloudflare setting, Vercel environment, secret, provider dispatch, manual workflow or deployment was changed.
+
+
+## 2026-12-27 — Student roster removal/restoration authorization transaction (source/CI only)
+
+- Continued the tenant-management audit in `/api/tenant-management/schools/[schoolId]/student-removals`. Both archive (POST) and restore (PATCH) now read streamed JSON bodies with an 8 KiB hard cap, returning 413 for oversized input and 400 for malformed JSON.
+- Moved current-password verification into the same database transaction as each roster mutation. Ordinary school administrators use `withSchoolPrincipalContextTransaction`; the helper locks/revalidates the authenticated teacher and school lifecycle, and the route separately rechecks `isSchoolAdmin`, active/verified actor state and the current password before touching the roster.
+- Retained the platform tenant-manager path as a separate cross-school exception: lock the exact active, verified teacher row `FOR SHARE`, re-evaluate the configured/linked manager identity and compare the password in that same transaction. This is not the future restricted-role platform-manager capability or an RLS policy.
+- Preserved the archive lock order (`StudentDirectory` → active removal state → matching student User), the restore removal/User locks, credential-token invalidation, audit events, password-throttle behavior, and post-commit Google Drive entitlement reconciliation. Successful password-throttle clearing occurs only after the mutation transaction commits.
+- Updated `tests/tenant-roster-manual-actions.test.cjs` to assert bounded body parsing, transactional actor/password checks, the explicit platform-manager branch, post-commit Drive reconciliation and student-row lock ordering.
+- Source changes are on branch `security/saga-student-removal-admin-context-20261227`; exact-head GitHub Actions validation is pending. No Production database, SAGA Neon endpoint/compute/branch/query, migration, RLS policy, database role/grant, R2 object/bucket, Cloudflare setting, Vercel environment, secret, provider dispatch, manual workflow, merge or deployment was changed.
