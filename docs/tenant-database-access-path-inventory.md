@@ -12,7 +12,7 @@ This first pass used the recursive Git tree, schema-derived ownership matrix, ta
 |---|---:|---|
 | API Route Handlers | 128 | Enumerated by path and grouped below. Each handler remains an individual authorization/query review item. |
 | `actions.ts` / `action.ts` modules | 0 dedicated files found | SAGA is currently API-route-led. Still search for inline Server Actions before final route migration; do not infer zero server-side mutations from this filename check alone. |
-| Prisma transaction/raw SQL | Multiple files and operation types | Existing transactions are local workflow boundaries, not a common tenant-context boundary. Targeted examples are listed below. |
+| Prisma transaction/raw SQL | Multiple files and operation types | Some business workflows still transact directly; merged PR #357 added verified transaction-local context to selected boundaries, not a universal tenant-context guarantee. Targeted examples and remaining gaps are listed below. |
 | Scheduled/background handlers | 2 cron routes | Both now have fixed transaction-local worker markers after CRON_SECRET validation. The marker is not an RLS policy; least-privilege worker grants and forced-RLS tests remain open. |
 | Health/read-only tools | Health route and Drive audit tools | Keep operational diagnostics and owner-authorized audits separate from tenant traffic. |
 
