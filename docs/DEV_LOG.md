@@ -3325,3 +3325,13 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added the audit regression test to the tenant test suite and restored the `audit:tenant-db:readonly` npm script. No package dependency was added.
 - This audit has **not** been run against Production or Neon. Database capacity/quota and a designated restricted runtime credential must be confirmed before any future read-only inspection. No migration, RLS policy, role/grant, environment, Neon branch, Production data, or deployment change was made.
 - The merged transaction-local context remains only a foundation for selected paths. Public registration, full endpoint/action/raw-SQL/worker inventory, remaining composite ownership chains, Drive/storage ownership, restricted-role negative tests, Production RLS design, and runtime grant reduction remain outstanding.
+
+
+## 2026-12-27 — Harden school administrator assignment boundary (source/CI only)
+
+- Updated `PATCH /api/tenant-management/schools/[schoolId]/administrators` to parse JSON through the streamed 2 KiB request-body limiter and return 413 for oversized requests.
+- Moved target-teacher lookup and platform-manager identity classification into the same mutation transaction. The transaction first serializes administrator changes with the school advisory lock, then selects the exact same-school TEACHER row `FOR UPDATE`.
+- The locked row is rechecked against the configured platform-manager email/link before any school-admin privilege change. The update is conditional on the exact teacher ID, school, role, current admin flag, email and tenant-manager identity.
+- The last-administrator count and the privilege update remain serialized; the audit event remains in the same transaction. Added a source regression to the existing tenant roster test suite, which is already part of `test:tenant`.
+- This is an endpoint-specific guard, not completion of the platform-manager RLS capability design or the remaining tenant-management route inventory.
+- No SAGA Neon endpoint/compute/branch/query, Production database, RLS policy, role/grant, R2 object/bucket, Cloudflare setting, Vercel environment, secret, provider permission, manual workflow dispatch, merge or deployment was changed.
