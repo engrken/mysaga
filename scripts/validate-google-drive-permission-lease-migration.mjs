@@ -35,7 +35,7 @@ try {
   );
   assert.equal(table.rowCount, 22, "lease table must contain its full operation, ownership and audit projection");
   const primary = await client.query(
-    "SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conrelid = '"GoogleDrivePermissionLease"'::regclass AND contype = 'p'"
+    `SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conrelid = '"GoogleDrivePermissionLease"'::regclass AND contype = 'p'`,
   );
   assert.match(primary.rows[0]?.definition ?? "", /schoolId.*fileId.*googleSubject/);
 
