@@ -41,7 +41,7 @@ export function issueEmailChallenge(binding: string[], email: string) {
   return issueChallenge(binding, code, () => sendPortalEmail({
     to: email,
     subject: "Your SAGA email verification code",
-    text: `Enter this verification code in SAGA: ${code}\\n\\nThe code expires in 10 minutes. If you did not request it, you can ignore this email.`
+    text: `Enter this verification code in SAGA: ${code}\n\nThe code expires in 10 minutes. If you did not request it, you can ignore this message.`
   }));
 }
 
@@ -53,12 +53,12 @@ export function issueEmailChangeChallenge(binding: string[], currentEmail: strin
       sendPortalEmail({
         to: currentEmail,
         subject: "SAGA email change code for your current address",
-        text: `Use ${currentCode} in SAGA to approve changing your sign-in email to ${newEmail}.\\n\\nThe code expires in 10 minutes. If you did not request this change, do not share this code and contact your portal administrator.`
+        text: `Use ${currentCode} in SAGA to approve changing your sign-in email to ${newEmail}.\n\nThe code expires in 10 minutes. If you did not request this change, do not share this code and contact your portal administrator.`
       }),
       sendPortalEmail({
         to: newEmail,
         subject: "SAGA email change code for your new address",
-        text: `Use ${newCode} in SAGA to verify this as your new sign-in email.\\n\\nThe code expires in 10 minutes. If you did not request this change, you can ignore this email.`
+        text: `Use ${newCode} in SAGA to verify this as your new sign-in email.\n\nThe code expires in 10 minutes. If you did not request this change, you can ignore this email.`
       })
     ]);
     if (results.some(result => result.status === "rejected")) throw new Error("EMAIL_CHANGE_DELIVERY_FAILED");
