@@ -3347,3 +3347,16 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added regression coverage for teacher/student principal use, active owner/recipient checks, exact submission/enrollment ownership, provider-after-preflight ordering and owner-managed permission preservation.
 - Source/CI only: no Production DB, schema/RLS/grant, Drive permission, Google OAuth scope, Neon resource, secret/environment, merge or deployment change was performed.
 - The separate permission revocation/reconciliation lifecycle and cross-school tenant-manager authority remain a separate high-risk audit item; no revoke operation was changed here.
+
+## 2026-12-27 — Google Drive permission revocation and tenant-manager authority (source/CI only)
+
+- Removed root Prisma model access from the Google Drive permission reconciliation service. Entitlement reads, shared-entitlement counts, connection lookup and status updates now use an explicit authority-scoped transaction.
+- Added an owner actor for original teachers and students. Teacher cleanup is constrained to class materials for subjects owned by that teacher; student cleanup is constrained to that student's submission permissions.
+- Added a same-school SCHOOL_ADMIN actor that is revalidated inside a teacher principal transaction and may clean only class-material entitlements for one same-school STUDENT recipient.
+- Added a TENANT_MANAGER actor for cross-school student-removal cleanup. The configured manager account is locked and verified (or the first-use configured-email bootstrap is verified only while no linked manager exists) before the target active, non-demo school is locked and its school context is installed.
+- All cleanup callers now pass the authenticated owner, school administrator, or configured tenant-manager authority. Owner retry after Google reconnect is restricted to the exact owner ID and matching teacher/student purpose.
+- Preserved the non-SAGA permission rule. Shared provider permissions remain while another entitlement exists; external/owner-managed permissions are recorded as retired without provider modification; provider deletion is attempted only for the exact direct user reader permission with matching recipient email and no inherited details.
+- Provider token refresh, permission inspection and deletion remain outside database transactions. The service rechecks the row and remaining entitlements immediately before the provider delete.
+- Added source regression tests for the actor model, owner/recipient relation scope, manager identity/school locking, exact-owner retries, provider-call ordering, and non-SAGA/inherited permission preservation. Wired into Learning Workspace and Google Drive integration validation.
+- Residual concurrency risk is documented: because provider deletion must remain outside the DB transaction, a new entitlement could still race in the narrow interval after the final database recheck and before the external DELETE. A durable per-file revocation lease/claim that is also honored by the grant writer is needed before claiming race-free revocation.
+- Source/CI only: no Drive permission was actually granted or revoked, no Google OAuth scope/provider grant changed, and no Production DB, RLS/grant, Neon resource, secret/environment, merge or deployment change was performed.
