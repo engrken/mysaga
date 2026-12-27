@@ -35,6 +35,10 @@ test("school administrators and tenant managers can only clean one recipient's s
   assert.match(lifecycle, /purpose !== "CLASS_MATERIAL"/);
   assert.match(lifecycle, /isSchoolAdmin: true/);
   assert.match(lifecycle, /kind: "TENANT_MANAGER"/);
+  assert.match(lifecycle, /recipient: \{ is: \{ id: recipientUserId, schoolId, role: "STUDENT" \} \}/);
+  assert.match(lifecycle, /recipient: \{ is: \{ schoolId, role: "STUDENT" \} \}/);
+  assert.match(lifecycle, /subject: \{ is: \{ schoolId, teacherId: actor\.id \} \}/);
+  assert.match(lifecycle, /owner: \{ is: \{ id: actor\.id, schoolId, role: "STUDENT" \} \}/);
 
   const managerRoute = read("src/app/api/tenant-management/schools/[schoolId]/student-removals/route.ts");
   assert.match(managerRoute, /configuredTenantManagerEmail/);
@@ -72,6 +76,7 @@ test("revocation preserves shared entitlements and never modifies owner-managed 
   assert.match(lifecycle, /detail\.inherited === true \|\| Boolean\(detail\.inheritedFrom\)/);
   assert.match(lifecycle, /normalizedEmail\(providerPermission\.emailAddress \|\| ""\)/);
   assert.match(lifecycle, /status: ACTIVE_OR_FAILED/);
+  assert.match(lifecycle, /provider permission was preserved because another entitlement was still active/);
 });
 
 test("Drive provider inspection and deletion occur outside the principal transactions and are rechecked before delete", () => {
