@@ -1,6 +1,6 @@
 # SAGA incident response and recovery runbook
 
-**Version:** 2026-12-26  
+**Version:** 2026-12-27  
 **Scope:** SAGA Portal source, Vercel Production, Neon PostgreSQL, Cloudflare R2, Google OAuth/Drive/Chat and GitHub Actions. This is a response procedure, not evidence of a successful restore rehearsal.
 
 ## 1. Trigger and classify
@@ -49,9 +49,26 @@ Escalate Critical/High incidents immediately to the platform owner and the insti
 
 Maintain a private incident timeline with decision owner, UTC/PHT timestamps, exact deployment/database recovery point, changes made, and validation results. Notify affected institutions/users through approved channels after scope and legal/privacy obligations are assessed. Close only after the root cause, affected data scope, containment, recovery test evidence, credential rotation and follow-up controls are recorded.
 
-## 7. Recovery limitations currently known
+## 7. Current implementation and operational limits (reviewed 2026-12-27)
 
-- SAGA's R2 Vercel environment inventory did not include `R2_BUCKET_NAME`; storage operations must not proceed until the owner confirms the exact value.
-- Cloudflare bucket limits, lifecycle policy, public access, versioning/retention and scoped-key permissions were not accessible through the connected tools.
-- PR #356/#357/#365 and PR #360 remain separate source proposals until reviewed and released. Do not use their proposed controls as Production capabilities before their deployment is verified.
-- No Production database restore, Cloudflare object operation, credential rotation, deployment rollback or incident simulation was performed while preparing this runbook.
+### Source changes merged to `main`
+
+- **PR #356 — read-only database posture audit:** merged. It adds a guarded catalog audit and static schema ownership inventory. The audit has not been run against SAGA Neon or Production; its presence is not evidence of the live role/grant/RLS posture.
+- **PR #357 — transaction-scoped school context foundation:** merged. It supplies transaction-local context, principal revalidation helpers and selected source/CI coverage. A transaction-local GUC is not an isolation boundary by itself. No Production RLS policy, FORCE RLS, runtime grant reduction or Production migration was performed as part of this foundation.
+- **PR #360 — guarded manual R2 orphan cleanup:** merged. The script is available on `main`, but it has not been executed. It requires an explicitly configured, verified restricted read-only PostgreSQL maintenance role, the exact owner-confirmed bucket name, an reviewed candidate report and a maintenance window with relevant upload/finalization writes paused. It must not be treated as an automated cleanup job.
+- The current SAGA repository config disables Git-triggered Vercel deployments. A merge to `main` is not proof of a Production release; any controlled release must use the separately reviewed release process.
+
+### Controls still awaiting release or provider verification
+
+- **PR #365 — account-wide session revocation:** remains Draft. Six automatic GitHub Actions passed on exact head `627a41cc99d3f7278a3330fdf0da34bfe21d2784`; the separate manual-only comprehensive session/auth/tenant workflow was not dispatched. Do not assume the new all-device revocation action exists in Production until the PR is reviewed, merged, released and verified.
+- **Tenant isolation:** selected routes use the merged transaction-context foundation, but the complete API/Server Action/page-local action/raw SQL/nested-write/callback/worker inventory and restricted-role negative tests remain open. Production RLS and least-privilege grants have not been enabled.
+- **R2 provider configuration:** application-side per-file caps are 3 MiB for ordinary attachments and 5 MiB for Content Canvas/Class Chat attachments. The six private presigned-PUT handlers bind the validated `Content-Length`; finalization performs provider object verification. These controls do not establish a cross-tenant monthly quota or finite bucket storage ceiling.
+- The last documented environment inventory (2026-12-26) did not expose `R2_BUCKET_NAME`. Current connected Vercel access did not resolve the SAGA project, and Cloudflare bucket/token settings are not available through the connected GitHub/Vercel view. Therefore the exact bucket name, token bucket scope, object permissions, public-access state, lifecycle, retention and versioning remain provider-side verification tasks. Do not infer them from the presence of secret variables.
+- Do not add expiry rules to active attachment prefixes: permanent and abandoned complete objects share those namespaces. Cloudflare's incomplete multipart cleanup must not be confused with an expiration policy for completed objects.
+- GitHub Actions review (see `docs/github-actions-security-review-2026-12-26.md`) records read-only permissions for ordinary CI workflows and a narrow `contents: write` exception for the dedicated security-remediation branch. Recheck new workflows and pin any remaining floating third-party action tags in a separately validated pass.
+
+### Recovery evidence still required
+
+- A successful restore rehearsal has not been recorded. Backup/snapshot existence alone is not proof that the data can be restored, decrypted and reconciled.
+- No SAGA Production database restore, catalog audit, Cloudflare object operation, credential rotation, deployment rollback or incident simulation was performed while preparing this runbook.
+- Routine development must not create or delete SAGA Neon resources, run a live catalog audit or query Production merely to complete this checklist. Any emergency Production recovery requires its own incident decision, verified recovery point, restricted access, maintenance window and evidence trail.
