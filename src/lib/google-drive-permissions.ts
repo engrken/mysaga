@@ -263,6 +263,15 @@ async function verifyPermissionOwnerScope(
   }
 }
 
+export type GoogleDrivePermissionGrantInput = GrantRecordInput;
+
+export async function verifyGoogleDrivePermissionGrantOwnerScope(
+  tx: import("@/generated/prisma/client").Prisma.TransactionClient,
+  input: GoogleDrivePermissionGrantInput
+) {
+  await verifyPermissionOwnerScope(tx, input);
+}
+
 async function withPermissionOwnerTransaction<TResult>(
   input: GrantRecordInput,
   operation: (tx: import("@/generated/prisma/client").Prisma.TransactionClient) => Promise<TResult>
