@@ -238,3 +238,13 @@ The transaction-context foundation is now used by the following protected applic
 - Google Drive entitlement reconciliation remains outside the committed archive transaction. It was not invoked during this source-only change.
 - Regression assertions were added to `tests/tenant-roster-manual-actions.test.cjs`. Exact source/test commit `09e4181bd848280ced024a4a3c67d09b560636fc` passed all three automatic checks: Learning Workspace regression (Prisma, LMS/learning, tenant roster/navigation, private R2 safety, release manifest, type-check, lint and Next.js production build), Secret scan and Dependency security. Follow-on commits changed only the two audit-note files; application/test files are unchanged from the validated commit.
 - This closes only the administrator/password boundary on this endpoint. Student-directory bulk import, invitations, student-directory request decisions, school settings, the other authorization inventory entries, platform-manager RLS design, restricted-role two-school tests and Production RLS/grants remain open.
+
+
+## 15. Bulk Student Directory import transaction (2026-12-27; source/CI only)
+
+- `src/app/api/tenant-management/schools/[schoolId]/student-directory/import/route.ts` now parses the request stream under a 2 MiB byte cap while retaining the existing 250-row schema maximum. Oversized JSON receives 413; malformed JSON receives 400.
+- Current-password verification and import writes now share one transaction. Ordinary school admins are revalidated with `withSchoolPrincipalContextTransaction` and a same-school `isSchoolAdmin` check. The platform manager remains a separate cross-school exception with locked actor/configured identity revalidation; it is not an installed platform RLS capability.
+- School import advisory locking, directory/User/removal duplicate lookups, non-overwriting `createMany(skipDuplicates: true)`, skipped-row results and the audit event remain within the transaction. Rate-limit clearing happens only after commit.
+- `tests/tenant-student-directory-import.test.cjs` adds source regressions for streamed body size, principal authorization, password timing and manager exception. Existing tests still assert that import cannot create portal accounts or overwrite records.
+- This is a source/CI hardening change only. Student-directory requests, invitations, settings, remaining tenant-management operations, the complete route/action/raw-SQL inventory, dedicated platform-manager capability, restricted-role two-school tests and Production RLS/grants remain open.
+- The import hardening branch is stacked on the student-removal Draft branch; do not merge it independently of that base until the base branch has landed or this PR is retargeted/rebased.
