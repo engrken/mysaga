@@ -388,6 +388,7 @@ async function recordDrivePermission(input: GrantRecordInput, accessToken: strin
       await updateGoogleDrivePermissionLease(tx, leaseInput, claim.operationToken, {
         permissionRecordId: record.id,
         permissionId: permission!.permissionId,
+        managedBySaga,
         status: "ACTIVE",
         lastError: null
       });
@@ -437,7 +438,7 @@ async function recordDrivePermission(input: GrantRecordInput, accessToken: strin
         await updateGoogleDrivePermissionLease(tx, leaseInput, claim.operationToken, {
           status: "RECOVERY_REQUIRED",
           permissionRecordId: failedRecord.id,
-          ...(permission ? { permissionId: permission.permissionId } : {}),
+          ...(permission ? { permissionId: permission.permissionId, managedBySaga } : {}),
           lastError: message
         });
       });
