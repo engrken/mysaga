@@ -722,6 +722,84 @@ export async function hasTenantManagerIdentityOwner(email: string): Promise<bool
   }, TENANT_TRANSACTION_OPTIONS);
 }
 
+export class TenantManagerContextError extends Error {
+  constructor() {
+    super("A verified, active configured tenant-manager account is required.");
+    this.name = "TenantManagerContextError";
+  }
+}
+
+/**
+ * Creates a narrowly scoped cross-school transaction for the configured
+ * tenant manager. The configured identity is checked against the exact active
+ * TEACHER account before the requested school's transaction-local context is
+ * installed. This does not expose an unscoped User lookup or accept a manager
+ * email supplied by a client.
+ *
+ * The configured email must come from trusted server configuration and the
+ * caller must already have validated its signed tenant-manager session.
+ */
+export function withTenantManagerSchoolContextTransaction<TResult>(
+  principal: { id: string; tenantManagerEmail: string; schoolId: string },
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  const tenantManagerEmail = typeof principal.tenantManagerEmail === "string"
+    ? principal.tenantManagerEmail.trim().toLowerCase()
+    : "";
+  const schoolId = typeof principal.schoolId === "string" ? principal.schoolId.trim() : "";
+  if (!principal.id || !schoolId || !tenantManagerEmail ||
+      principal.id.length > 255 || schoolId.length > 255 || tenantManagerEmail.length > 200) {
+    throw new TenantManagerContextError();
+  }
+
+  const runTransaction = <T>(
+    callback: (transaction: Prisma.TransactionClient) => Promise<T>
+  ) => prisma.$transaction(callback, TENANT_TRANSACTION_OPTIONS);
+
+  return withTransactionLocalTenantContext(
+    runTransaction,
+    "tenant-manager-identity-bootstrap-v1",
+    TENANT_CONTEXT_SETTING_NAMES.tenantManagerIdentity,
+    async transaction => {
+      const registeredOwner = await transaction.user.findUnique({
+        where: { tenantManagerEmail },
+        select: { id: true, role: true, emailVerifiedAt: true, disabledAt: true }
+      });
+
+      if (registeredOwner) {
+        if (
+          registeredOwner.id !== principal.id ||
+          registeredOwner.role !== "TEACHER" ||
+          !registeredOwner.emailVerifiedAt ||
+          registeredOwner.disabledAt
+        ) throw new TenantManagerContextError();
+      } else {
+        // First-use bootstrap is permitted only while no owner is linked.
+        // The exact signed-in user must still own the configured email.
+        const bootstrapOwner = await transaction.user.findFirst({
+          where: {
+            id: principal.id,
+            email: tenantManagerEmail,
+            tenantManagerEmail: null,
+            role: "TEACHER",
+            emailVerifiedAt: { not: null },
+            disabledAt: null
+          },
+          select: { id: true }
+        });
+        if (!bootstrapOwner) throw new TenantManagerContextError();
+      }
+
+      return withTransactionLocalTenantContext(
+        async callback => callback(transaction),
+        schoolId,
+        TENANT_CONTEXT_SETTING_NAMES.school,
+        operation
+      );
+    }
+  );
+}
+
 export function withSchoolContextTransaction<TResult>(
   schoolId: string,
   operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
