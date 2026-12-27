@@ -253,3 +253,6 @@ Two adjacent privileged operations remain open after the student portal-account 
 2. `src/app/api/tenant-management/schools/[schoolId]/student-directory/import/route.ts` also checks the actor password via root Prisma before its import transaction. Move current-admin verification into the same transaction as directory inserts and audit. Apply a streamed byte cap sized for up to 250 schema-bounded rows (not the 2 KiB cap used by small JSON operations).
 
 Both routes retain a deliberate platform tenant-manager cross-school path today; design and test that separately instead of treating it as an ordinary school principal. These are identified follow-ups, not completed fixes.
+
+
+Final validation update for [PR #395](https://github.com/engrken/mysaga/pull/395): the corrected Learning Workspace run passed through Prisma validation, all scheduled regression suites, R2/release checks, TypeScript, lint and Next.js production build. Secret Scan and Dependency Security also passed. The checks ran on source/test commit `c15fb7fb1af347a1c25446753b2e18467248e434`; a compare against current PR head showed only later documentation changes, with no application/test source changes after the checked commit. PR #395 remains Draft pending focused review and is not merged/released.
