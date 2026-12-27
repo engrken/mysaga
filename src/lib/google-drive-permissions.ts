@@ -139,8 +139,7 @@ async function verifyPermissionOwnerScope(
             googleIdentity: {
               is: {
                 schoolId: input.schoolId,
-                googleSubject: input.recipientGoogleSubject,
-                emailVerifiedAt: { not: null }
+                googleSubject: input.recipientGoogleSubject
               }
             }
           }
@@ -525,6 +524,11 @@ export async function syncStudentClassMaterialDrivePermissions(input: {
   googleSubject: string;
   googleEmail: string;
 }) {
+  let granted = 0;
+  let pending = 0;
+  let failed = 0;
+  const now = new Date();
+
   // The signed Google identity must still belong to this exact active student.
   // Resolve the student and all eligible classes/materials in one principal transaction.
   const subjects = await withSchoolPrincipalContextTransaction({
