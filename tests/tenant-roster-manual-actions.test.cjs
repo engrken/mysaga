@@ -179,7 +179,7 @@ test("student portal provisioning revalidates and locks the administrator before
   assert.ok(enrollmentLink > activationTokenWrite, "enrollment linking must share the provisioning transaction");
   assert.ok(auditWrite > enrollmentLink, "the provisioning audit event must share the transaction");
 
-  assert.match(provision, /tenantManagerIdentityValid/);
+  assert.match(provision, /managerIdentityValid/);
   assert.match(provision, /TENANT_MANAGER_ACCESS_REVOKED/);
   assert.match(provision, /FROM "User"[\s\S]*?FOR SHARE/);
   assert.match(route, /manager\.isTenantManager\s*\?\s*await prisma\.\$transaction\(provision\)/);
