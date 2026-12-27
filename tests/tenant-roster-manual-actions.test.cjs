@@ -130,9 +130,42 @@ test("school-level student removal is reversible, audited, and preserves academi
 
   const removalDirectoryLock = removal.indexOf('FROM "StudentDirectory"');
   const removalStateCheck = removal.indexOf("studentSchoolRemoval.findUnique");
-  const removalUserLock = removal.indexOf('FROM "User"');
-  assert.ok(removalDirectoryLock >= 0 && removalStateCheck > removalDirectoryLock && removalUserLock > removalStateCheck,
-    "Roster removal must lock StudentDirectory, recheck archive state, then read/lock the User row.");
+  const removalStudentUserLock = removal.indexOf(`AND "role" = 'STUDENT'`);
+  assert.ok(
+    removalDirectoryLock >= 0 &&
+    removalStateCheck > removalDirectoryLock &&
+    removalStudentUserLock > removalStateCheck,
+    "Roster removal must lock StudentDirectory, recheck archive state, then read/lock the student User row."
+  );
+});
+
+test("student removal and restoration revalidate administrators and bound request bodies", () => {
+  const removal = read("src/app/api/tenant-management/schools/[schoolId]/student-removals/route.ts");
+
+  assert.match(removal, /STUDENT_REMOVAL_REQUEST_BODY_LIMIT = 8 \* 1024/);
+  assert.match(removal, /readJsonBodyLimited\(request, STUDENT_REMOVAL_REQUEST_BODY_LIMIT\)/);
+  assert.match(removal, /RequestBodyTooLargeError/);
+  assert.match(removal, /status: 413/);
+  assert.match(removal, /InvalidRequestBodyError/);
+  assert.doesNotMatch(removal, /request\.json\(\)/);
+
+  assert.match(removal, /withConfirmedAdminTransaction/);
+  assert.equal((removal.match(/withConfirmedAdminTransaction\(/g) || []).length, 2);
+  assert.match(removal, /withSchoolPrincipalContextTransaction/);
+  assert.match(removal, /isSchoolAdmin: true/);
+  assert.match(removal, /bcrypt\.compare\(currentPassword, passwordHash\)/);
+  assert.match(removal, /configuredTenantManagerEmail\(\)/);
+  assert.match(removal, /FOR SHARE/);
+  assert.match(removal, /SCHOOL_ADMIN_ACCESS_REVOKED/);
+  assert.match(removal, /TENANT_MANAGER_ACCESS_REVOKED/);
+  assert.match(removal, /SchoolPrincipalContextError/);
+  assert.doesNotMatch(removal, /prisma\.user\.findUnique/);
+
+  const archiveTransaction = removal.indexOf("const result = await withConfirmedAdminTransaction(");
+  const throttleClear = removal.indexOf("await clearAuthThrottle(throttle.key)", archiveTransaction);
+  const driveCleanup = removal.indexOf("const cleanup = await reconcileGoogleDrivePermissionEntitlements", archiveTransaction);
+  assert.ok(archiveTransaction >= 0 && throttleClear > archiveTransaction && driveCleanup > throttleClear,
+    "Drive entitlement reconciliation must remain post-commit, after successful administrator/password verification.");
 });
 
 
