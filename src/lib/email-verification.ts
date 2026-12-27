@@ -41,7 +41,7 @@ export function issueEmailChallenge(binding: string[], email: string) {
   return issueChallenge(binding, code, () => sendPortalEmail({
     to: email,
     subject: "Your SAGA email verification code",
-    text: `Enter this verification code in SAGA: ${code}\n\nThe code expires in 10 minutes. If you did not request it, you can ignore this message.`
+    text: `Enter this verification code in SAGA: ${code}\n\nThe code expires in 10 minutes. If you did not request it, you can ignore this email.`
   }));
 }
 
