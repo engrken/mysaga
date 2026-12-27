@@ -731,13 +731,9 @@ export class TenantManagerContextError extends Error {
 
 /**
  * Creates a narrowly scoped cross-school transaction for the configured
- * tenant manager. The configured identity is checked against the exact active
- * TEACHER account before the requested school's transaction-local context is
- * installed. This does not expose an unscoped User lookup or accept a manager
- * email supplied by a client.
- *
- * The configured email must come from trusted server configuration and the
- * caller must already have validated its signed tenant-manager session.
+ * tenant manager. The configured identity is locked and verified before the
+ * requested school's context is installed. The target school is also locked
+ * and checked for an active subscription. No unscoped data access is exposed.
  */
 export function withTenantManagerSchoolContextTransaction<TResult>(
   principal: { id: string; tenantManagerEmail: string; schoolId: string },
@@ -761,40 +757,69 @@ export function withTenantManagerSchoolContextTransaction<TResult>(
     "tenant-manager-identity-bootstrap-v1",
     TENANT_CONTEXT_SETTING_NAMES.tenantManagerIdentity,
     async transaction => {
-      const registeredOwner = await transaction.user.findUnique({
-        where: { tenantManagerEmail },
-        select: { id: true, role: true, emailVerifiedAt: true, disabledAt: true }
-      });
+      const registeredOwners = await transaction.$queryRaw<Array<{
+        id: string;
+        role: Role;
+        emailVerifiedAt: Date | null;
+        disabledAt: Date | null;
+      }>>`
+        SELECT "id", "role", "emailVerifiedAt", "disabledAt"
+        FROM "User"
+        WHERE "tenantManagerEmail" = ${tenantManagerEmail}
+        FOR SHARE
+      `;
 
-      if (registeredOwner) {
+      if (registeredOwners.length > 1) throw new TenantManagerContextError();
+
+      if (registeredOwners.length === 1) {
+        const owner = registeredOwners[0];
         if (
-          registeredOwner.id !== principal.id ||
-          registeredOwner.role !== "TEACHER" ||
-          !registeredOwner.emailVerifiedAt ||
-          registeredOwner.disabledAt
+          owner.id !== principal.id ||
+          owner.role !== "TEACHER" ||
+          !owner.emailVerifiedAt ||
+          owner.disabledAt
         ) throw new TenantManagerContextError();
       } else {
-        // First-use bootstrap is permitted only while no owner is linked.
-        // The exact signed-in user must still own the configured email.
-        const bootstrapOwner = await transaction.user.findFirst({
-          where: {
-            id: principal.id,
-            email: tenantManagerEmail,
-            tenantManagerEmail: null,
-            role: "TEACHER",
-            emailVerifiedAt: { not: null },
-            disabledAt: null
-          },
-          select: { id: true }
-        });
-        if (!bootstrapOwner) throw new TenantManagerContextError();
+        // First-use bootstrap is allowed only while no linked owner exists.
+        // Lock the exact authenticated TEACHER account that owns the configured email.
+        const bootstrapOwners = await transaction.$queryRaw<Array<{ id: string }>>`
+          SELECT "id"
+          FROM "User"
+          WHERE "id" = ${principal.id}
+            AND lower(btrim("email")) = ${tenantManagerEmail}
+            AND "tenantManagerEmail" IS NULL
+            AND "role" = 'TEACHER'
+            AND "emailVerifiedAt" IS NOT NULL
+            AND "disabledAt" IS NULL
+          FOR SHARE
+        `;
+        if (bootstrapOwners.length !== 1) throw new TenantManagerContextError();
       }
 
       return withTransactionLocalTenantContext(
         async callback => callback(transaction),
         schoolId,
         TENANT_CONTEXT_SETTING_NAMES.school,
-        operation
+        async contextualTransaction => {
+          const schools = await contextualTransaction.$queryRaw<Array<{
+            slug: string;
+            isActive: boolean;
+            subscriptionStatus: string;
+            subscriptionExpiresAt: Date | null;
+          }>>`
+            SELECT "slug", "isActive", "subscriptionStatus", "subscriptionExpiresAt"
+            FROM "School"
+            WHERE "id" = ${schoolId}
+            FOR SHARE
+          `;
+          const school = schools[0];
+          if (!school || school.slug === "demo" || !school.isActive ||
+              school.subscriptionStatus !== "ACTIVE" ||
+              (school.subscriptionExpiresAt && school.subscriptionExpiresAt <= new Date())) {
+            throw new TenantManagerContextError();
+          }
+          return operation(contextualTransaction);
+        }
       );
     }
   );
