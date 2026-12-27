@@ -6,6 +6,17 @@ import {
 } from "@/lib/tenant-context";
 import { googleDriveAccessToken, googleDriveRequest } from "@/lib/google-drive";
 import { googleDriveStudentAccessToken } from "@/lib/google-drive-student";
+import {
+  verifyGoogleDrivePermissionGrantOwnerScope,
+  type GoogleDrivePermissionGrantInput
+} from "@/lib/google-drive-permissions";
+import {
+  claimGoogleDrivePermissionLease,
+  GoogleDrivePermissionLeaseBusyError,
+  releaseGoogleDrivePermissionLease,
+  retainGoogleDrivePermissionLeaseForRecovery,
+  type GoogleDrivePermissionLeaseInput
+} from "@/lib/google-drive-permission-lease";
 
 type PermissionPurpose = "CLASS_MATERIAL" | "STUDENT_SUBMISSION";
 
@@ -45,6 +56,11 @@ type ReconcileInput = {
 };
 
 type Summary = { attempted: number; revoked: number; preserved: number; pending: number };
+
+type ActiveDrivePermissionLease = {
+  input: GoogleDrivePermissionLeaseInput;
+  operationToken: string;
+};
 
 const ACTIVE_OR_FAILED: Prisma.GoogleDriveFilePermissionWhereInput["status"] = { in: ["ACTIVE", "FAILED"] };
 
@@ -153,11 +169,12 @@ async function markRevoked(
   actor: GoogleDrivePermissionLifecycleActor,
   schoolId: string,
   id: string,
-  note: string | null = null
+  note: string | null = null,
+  lease?: ActiveDrivePermissionLease
 ) {
   const now = new Date();
-  return withLifecycleTransaction(actor, schoolId, tx =>
-    tx.googleDriveFilePermission.updateMany({
+  return withLifecycleTransaction(actor, schoolId, async tx => {
+    const updated = await tx.googleDriveFilePermission.updateMany({
       where: { id, schoolId, status: ACTIVE_OR_FAILED },
       data: {
         status: "REVOKED",
@@ -165,29 +182,40 @@ async function markRevoked(
         lastVerifiedAt: now,
         lastError: note
       }
-    })
-  );
+    });
+    if (lease) {
+      await releaseGoogleDrivePermissionLease(tx, lease.input, lease.operationToken);
+    }
+    return updated;
+  });
 }
 
 async function markFailed(
   actor: GoogleDrivePermissionLifecycleActor,
   schoolId: string,
   id: string,
-  cause: unknown
+  cause: unknown,
+  lease?: ActiveDrivePermissionLease
 ) {
   const message = cause instanceof Error
     ? cause.message
     : "Drive permission cleanup requires manual review.";
-  return withLifecycleTransaction(actor, schoolId, tx =>
-    tx.googleDriveFilePermission.updateMany({
+  return withLifecycleTransaction(actor, schoolId, async tx => {
+    const updated = await tx.googleDriveFilePermission.updateMany({
       where: { id, schoolId, status: ACTIVE_OR_FAILED },
       data: {
         status: "FAILED",
         lastVerifiedAt: new Date(),
         lastError: message.slice(0, 1000)
       }
-    })
-  );
+    });
+    if (lease) {
+      // A provider read/delete may have completed despite an ambiguous network
+      // or database failure. Keep the durable claim until explicit recovery.
+      await retainGoogleDrivePermissionLeaseForRecovery(tx, lease.input, lease.operationToken, cause);
+    }
+    return updated;
+  });
 }
 
 export async function reconcileGoogleDrivePermissionEntitlements(input: ReconcileInput): Promise<Summary> {
@@ -255,6 +283,7 @@ export async function reconcileGoogleDrivePermissionEntitlements(input: Reconcil
 
   for (const row of rows) {
     summary.attempted += 1;
+    let activeLease: ActiveDrivePermissionLease | undefined;
     try {
       const preflight = await withLifecycleTransaction(input.actor, input.schoolId, async tx => {
         const current = await tx.googleDriveFilePermission.findFirst({
@@ -276,11 +305,37 @@ export async function reconcileGoogleDrivePermissionEntitlements(input: Reconcil
             ownerUserId: true,
             ownerGoogleSubject: true,
             recipientUserId: true,
+            entitlementKey: true,
+            subjectId: true,
+            activityId: true,
+            lmsActivityId: true,
+            submissionId: true,
             purpose: true,
             managedBySaga: true
           }
         });
         if (!current) return { kind: "gone" as const };
+
+        const leaseInput: GoogleDrivePermissionLeaseInput = {
+          schoolId: current.schoolId,
+          fileId: current.fileId,
+          googleSubject: current.googleSubject,
+          action: "REVOKE",
+          ownerUserId: current.ownerUserId,
+          recipientUserId: current.recipientUserId,
+          recipientGoogleEmail: current.googleEmail,
+          managedBySaga: current.managedBySaga,
+          ownerGoogleSubject: current.ownerGoogleSubject,
+          subjectId: current.subjectId,
+          activityId: current.activityId,
+          lmsActivityId: current.lmsActivityId,
+          submissionId: current.submissionId,
+          purpose: current.purpose,
+          entitlementKey: current.entitlementKey,
+          permissionRecordId: current.id,
+          permissionId: current.permissionId
+        };
+        const operationToken = await claimGoogleDrivePermissionLease(tx, leaseInput);
 
         const remainingEntitlements = await tx.googleDriveFilePermission.count({
           where: {
@@ -302,6 +357,7 @@ export async function reconcileGoogleDrivePermissionEntitlements(input: Reconcil
               lastError: "SAGA entitlement ended; the shared provider permission was preserved because another active entitlement remains."
             }
           });
+          await releaseGoogleDrivePermissionLease(tx, leaseInput, operationToken);
           return { kind: "preserved" as const };
         }
 
@@ -315,6 +371,7 @@ export async function reconcileGoogleDrivePermissionEntitlements(input: Reconcil
               lastError: "SAGA entitlement ended; provider permission was left unchanged because SAGA did not create it."
             }
           });
+          await releaseGoogleDrivePermissionLease(tx, leaseInput, operationToken);
           return { kind: "preserved" as const };
         }
 
@@ -338,7 +395,13 @@ export async function reconcileGoogleDrivePermissionEntitlements(input: Reconcil
           if (!connection || connection.googleSubject !== current.ownerGoogleSubject) {
             throw new Error("Reconnect the original teacher Google Drive account before SAGA can safely remove this permission.");
           }
-          return { kind: "ready" as const, row: current, ownerConnection: { kind: "TEACHER" as const, value: connection } };
+          return {
+            kind: "ready" as const,
+            row: current,
+            ownerConnection: { kind: "TEACHER" as const, value: connection },
+            leaseInput,
+            operationToken
+          };
         }
 
         const connection = await tx.googleDriveStudentConnection.findUnique({
@@ -357,7 +420,13 @@ export async function reconcileGoogleDrivePermissionEntitlements(input: Reconcil
         if (!connection || connection.googleSubject !== current.ownerGoogleSubject) {
           throw new Error("Reconnect the original student Google Drive account before SAGA can safely remove this permission.");
         }
-        return { kind: "ready" as const, row: current, ownerConnection: { kind: "STUDENT" as const, value: connection } };
+        return {
+          kind: "ready" as const,
+          row: current,
+          ownerConnection: { kind: "STUDENT" as const, value: connection },
+          leaseInput,
+          operationToken
+        };
       });
 
       if (preflight.kind === "gone") continue;
@@ -366,6 +435,7 @@ export async function reconcileGoogleDrivePermissionEntitlements(input: Reconcil
         continue;
       }
 
+      activeLease = { input: preflight.leaseInput, operationToken: preflight.operationToken };
       const accessToken = preflight.ownerConnection.kind === "TEACHER"
         ? await googleDriveAccessToken(preflight.ownerConnection.value)
         : await googleDriveStudentAccessToken(preflight.ownerConnection.value);
@@ -391,12 +461,11 @@ export async function reconcileGoogleDrivePermissionEntitlements(input: Reconcil
           permissionDetails?: Array<{ inherited?: boolean; inheritedFrom?: string; permissionType?: string }>;
         }>(accessToken, permissionPath);
       } catch (cause) {
-        if (isDriveNotFound(cause)) {
-          await markRevoked(input.actor, input.schoolId, preflight.row.id);
-          summary.revoked += 1;
-          continue;
-        }
-        throw cause;
+        if (!isDriveNotFound(cause)) throw cause;
+        await markRevoked(input.actor, input.schoolId, preflight.row.id, null, activeLease);
+        activeLease = undefined;
+        summary.revoked += 1;
+        continue;
       }
 
       if (
@@ -409,9 +478,21 @@ export async function reconcileGoogleDrivePermissionEntitlements(input: Reconcil
         throw new Error("The Drive permission is no longer the exact direct SAGA-managed reader grant (or is inherited). It was not changed and requires manual review.");
       }
 
-      // Recheck that this entitlement is still active and remains the final
-      // entitlement before making the provider delete request.
+      // The durable lease blocks every grant writer for this file/recipient.
+      // Recheck the exact claim and final entitlement before provider deletion.
       const stillLast = await withLifecycleTransaction(input.actor, input.schoolId, async tx => {
+        const held = await tx.googleDrivePermissionLease.findFirst({
+          where: {
+            schoolId: activeLease!.input.schoolId,
+            fileId: activeLease!.input.fileId,
+            googleSubject: activeLease!.input.googleSubject,
+            operationToken: activeLease!.operationToken,
+            action: "REVOKE",
+            status: "ACTIVE"
+          },
+          select: { operationToken: true }
+        });
+        if (!held) return false;
         const current = await tx.googleDriveFilePermission.findFirst({
           where: {
             id: preflight.row.id,
@@ -443,13 +524,16 @@ export async function reconcileGoogleDrivePermissionEntitlements(input: Reconcil
           input.actor,
           input.schoolId,
           preflight.row.id,
-          "SAGA entitlement ended; provider permission was preserved because another entitlement was still active."
+          "SAGA entitlement ended; provider permission was preserved because another entitlement was still active or the lease changed.",
+          activeLease
         );
+        activeLease = undefined;
         summary.preserved += 1;
         continue;
       }
 
-      // No provider API request is made inside a database transaction.
+      // Provider calls stay outside the transaction; the durable lease remains
+      // held until this result and the ledger mutation are both committed.
       try {
         await googleDriveRequest(
           accessToken,
@@ -461,14 +545,452 @@ export async function reconcileGoogleDrivePermissionEntitlements(input: Reconcil
         if (!isDriveNotFound(cause)) throw cause;
       }
 
-      await markRevoked(input.actor, input.schoolId, preflight.row.id);
+      await markRevoked(input.actor, input.schoolId, preflight.row.id, null, activeLease);
+      activeLease = undefined;
       summary.revoked += 1;
     } catch (cause) {
-      await markFailed(input.actor, input.schoolId, row.id, cause);
+      if (cause instanceof GoogleDrivePermissionLeaseBusyError) {
+        // Another grant/revoke operation or unresolved provider result owns the
+        // slot. Do not alter the existing entitlement or the competing lease.
+        summary.pending += 1;
+        continue;
+      }
+      await markFailed(input.actor, input.schoolId, row.id, cause, activeLease);
       summary.pending += 1;
     }
   }
 
+  return summary;
+}
+
+/**
+ * Resolve only durable uncertain operations for the exact owner who has
+ * reconnected the original Google account. This never takes over another
+ * actor's lease and never treats an unknown provider permission as SAGA-owned.
+ */
+export async function recoverGoogleDrivePermissionLeasesForOwner(input: {
+  actor: Extract<GoogleDrivePermissionLifecycleActor, { kind: "OWNER" }>;
+  schoolId: string;
+  ownerUserId: string;
+  purpose: PermissionPurpose;
+}): Promise<Summary> {
+  const expectedRole = input.purpose === "CLASS_MATERIAL" ? "TEACHER" : "STUDENT";
+  if (
+    input.actor.schoolId !== input.schoolId ||
+    input.actor.id !== input.ownerUserId ||
+    input.actor.role !== expectedRole
+  ) {
+    throw new Error("Drive lease recovery must be requested by the exact original permission owner.");
+  }
+
+  // Only an operation that explicitly recorded an uncertain provider result
+  // is recoverable here. An abandoned ACTIVE claim is never taken over based
+  // on age because the original provider request could still be in flight.
+  const leases = await withLifecycleTransaction(input.actor, input.schoolId, tx =>
+    tx.googleDrivePermissionLease.findMany({
+      where: {
+        schoolId: input.schoolId,
+        ownerUserId: input.ownerUserId,
+        purpose: input.purpose,
+        status: "RECOVERY_REQUIRED"
+      },
+      orderBy: { updatedAt: "asc" },
+      select: {
+        schoolId: true,
+        fileId: true,
+        googleSubject: true,
+        action: true,
+        status: true,
+        operationToken: true,
+        ownerUserId: true,
+        recipientUserId: true,
+        recipientGoogleEmail: true,
+        managedBySaga: true,
+        ownerGoogleSubject: true,
+        subjectId: true,
+        activityId: true,
+        lmsActivityId: true,
+        submissionId: true,
+        purpose: true,
+        entitlementKey: true,
+        permissionRecordId: true,
+        permissionId: true
+      }
+    })
+  );
+
+  const summary: Summary = { attempted: 0, revoked: 0, preserved: 0, pending: 0 };
+  for (const lease of leases) {
+    summary.attempted += 1;
+    try {
+      const grantInput: GoogleDrivePermissionGrantInput = {
+        schoolId: lease.schoolId,
+        fileId: lease.fileId,
+        ownerUserId: lease.ownerUserId,
+        ownerGoogleSubject: lease.ownerGoogleSubject,
+        recipientUserId: lease.recipientUserId,
+        recipientGoogleSubject: lease.googleSubject,
+        recipientGoogleEmail: lease.recipientGoogleEmail,
+        subjectId: lease.subjectId,
+        activityId: lease.activityId,
+        lmsActivityId: lease.lmsActivityId,
+        submissionId: lease.submissionId,
+        purpose: lease.purpose
+      };
+
+      const preflight = await withLifecycleTransaction(input.actor, input.schoolId, async tx => {
+        const held = await tx.googleDrivePermissionLease.findFirst({
+          where: {
+            schoolId: lease.schoolId,
+            fileId: lease.fileId,
+            googleSubject: lease.googleSubject,
+            operationToken: lease.operationToken,
+            status: "RECOVERY_REQUIRED"
+          },
+          select: { operationToken: true }
+        });
+        if (!held) return null;
+
+        const ownerConnection = lease.purpose === "CLASS_MATERIAL"
+          ? await tx.googleDriveConnection.findUnique({
+              where: {
+                schoolId_teacherId: {
+                  schoolId: lease.schoolId,
+                  teacherId: lease.ownerUserId
+                }
+              },
+              select: {
+                id: true,
+                schoolId: true,
+                teacherId: true,
+                googleSubject: true,
+                encryptedAccessToken: true,
+                encryptedRefreshToken: true,
+                accessTokenExpiresAt: true
+              }
+            })
+          : await tx.googleDriveStudentConnection.findUnique({
+              where: {
+                schoolId_studentId: {
+                  schoolId: lease.schoolId,
+                  studentId: lease.ownerUserId
+                }
+              },
+              select: {
+                id: true,
+                schoolId: true,
+                studentId: true,
+                googleSubject: true,
+                googleEmail: true,
+                encryptedAccessToken: true,
+                encryptedRefreshToken: true,
+                accessTokenExpiresAt: true
+              }
+            });
+        if (!ownerConnection || ownerConnection.googleSubject !== lease.ownerGoogleSubject) {
+          throw new Error("Reconnect the original Google Drive account before recovering this operation.");
+        }
+
+        if (lease.action === "GRANT") {
+          await verifyGoogleDrivePermissionGrantOwnerScope(tx, grantInput);
+        } else {
+          const recipientRole = lease.purpose === "CLASS_MATERIAL" ? "STUDENT" : "TEACHER";
+          const recipient = await tx.user.findFirst({
+            where: {
+              id: lease.recipientUserId,
+              schoolId: lease.schoolId,
+              role: recipientRole
+            },
+            select: { id: true }
+          });
+          if (!recipient) throw new Error("The original same-school Drive recipient is no longer available.");
+        }
+
+        const previouslyManagedPermissions = await tx.googleDriveFilePermission.findMany({
+          where: {
+            schoolId: lease.schoolId,
+            fileId: lease.fileId,
+            googleSubject: lease.googleSubject,
+            ownerGoogleSubject: lease.ownerGoogleSubject,
+            managedBySaga: true,
+            permissionId: { not: null }
+          },
+          select: { permissionId: true }
+        });
+
+        const otherEntitlements = lease.action === "REVOKE"
+          ? await tx.googleDriveFilePermission.count({
+              where: {
+                schoolId: lease.schoolId,
+                fileId: lease.fileId,
+                googleSubject: lease.googleSubject,
+                ...(lease.permissionRecordId ? { id: { not: lease.permissionRecordId } } : {}),
+                status: ACTIVE_OR_FAILED
+              }
+            })
+          : 0;
+
+        return { ownerConnection, previouslyManagedPermissions, otherEntitlements };
+      });
+      if (!preflight) continue;
+
+      const accessToken = lease.purpose === "CLASS_MATERIAL"
+        ? await googleDriveAccessToken(preflight.ownerConnection as Parameters<typeof googleDriveAccessToken>[0])
+        : await googleDriveStudentAccessToken(preflight.ownerConnection as Parameters<typeof googleDriveStudentAccessToken>[0]);
+
+      type ProviderPermission = {
+        id?: string;
+        type?: string;
+        role?: string;
+        emailAddress?: string;
+        permissionDetails?: Array<{ inherited?: boolean; inheritedFrom?: string; permissionType?: string }>;
+      };
+
+      let providerPermission: ProviderPermission | null = null;
+      let providerMissing = false;
+      if (lease.action === "REVOKE" && !lease.permissionId) {
+        throw new Error("The SAGA revocation lease has no exact provider permission ID; manual review is required.");
+      }
+
+      if (lease.permissionId) {
+        try {
+          providerPermission = await googleDriveRequest<ProviderPermission>(
+            accessToken,
+            "files/" + encodeURIComponent(lease.fileId) + "/permissions/" +
+              encodeURIComponent(lease.permissionId) +
+              "?supportsAllDrives=true&fields=id,type,role,emailAddress,permissionDetails(inherited,inheritedFrom,permissionType,role)"
+          );
+        } catch (cause) {
+          if (!isDriveNotFound(cause)) throw cause;
+          providerMissing = true;
+        }
+      }
+
+      // A timed-out GRANT may have created a permission before the response was
+      // lost. Search by exact recipient email, but never claim an unknown ID as
+      // SAGA-managed: pre-existing owner-managed access remains owner-managed.
+      if (lease.action === "GRANT" && (!providerPermission || !lease.permissionId)) {
+        let pageToken: string | undefined;
+        do {
+          const query = new URLSearchParams({
+            pageSize: "100",
+            supportsAllDrives: "true",
+            fields: "nextPageToken,permissions(id,type,role,emailAddress,permissionDetails(inherited,inheritedFrom,permissionType,role))"
+          });
+          if (pageToken) query.set("pageToken", pageToken);
+          const page = await googleDriveRequest<{
+            permissions?: ProviderPermission[];
+            nextPageToken?: string;
+          }>(
+            accessToken,
+            "files/" + encodeURIComponent(lease.fileId) + "/permissions?" + query.toString()
+          );
+          providerPermission = page.permissions?.find(permission =>
+            permission.type === "user" &&
+            normalizedEmail(permission.emailAddress || "") === normalizedEmail(lease.recipientGoogleEmail)
+          ) ?? null;
+          pageToken = providerPermission ? undefined : page.nextPageToken;
+        } while (pageToken);
+      }
+
+      const recipientMatches = Boolean(
+        providerPermission?.id &&
+        providerPermission.type === "user" &&
+        normalizedEmail(providerPermission.emailAddress || "") === normalizedEmail(lease.recipientGoogleEmail)
+      );
+      const directManagedReader = Boolean(
+        recipientMatches &&
+        providerPermission?.role === "reader" &&
+        !providerPermission.permissionDetails?.some(detail =>
+          detail.inherited === true || Boolean(detail.inheritedFrom)
+        )
+      );
+
+      if (lease.action === "REVOKE" && providerPermission && (!directManagedReader || !lease.managedBySaga)) {
+        throw new Error("The unresolved revocation no longer points to the exact direct SAGA-managed reader permission. The lease remains locked for manual review.");
+      }
+      if (lease.action === "GRANT" && providerPermission && !recipientMatches) {
+        throw new Error("The unresolved grant now points to a different Google Drive recipient. The lease remains locked for manual review.");
+      }
+      if (lease.action === "GRANT" && lease.managedBySaga && lease.permissionId && providerPermission &&
+          providerPermission.id === lease.permissionId && !directManagedReader) {
+        throw new Error("The known SAGA-created permission is no longer a direct reader grant. The lease remains locked for manual review.");
+      }
+
+      if (lease.action === "REVOKE" && preflight.otherEntitlements === 0 && providerPermission) {
+        try {
+          await googleDriveRequest(
+            accessToken,
+            "files/" + encodeURIComponent(lease.fileId) + "/permissions/" +
+              encodeURIComponent(lease.permissionId!) + "?supportsAllDrives=true",
+            { method: "DELETE" }
+          );
+        } catch (cause) {
+          if (!isDriveNotFound(cause)) throw cause;
+        }
+      }
+
+      const managedBySaga = lease.action === "GRANT" && Boolean(
+        providerPermission &&
+        directManagedReader &&
+        (
+          (lease.managedBySaga && lease.permissionId === providerPermission.id) ||
+          preflight.previouslyManagedPermissions.some(record => record.permissionId === providerPermission!.id)
+        )
+      );
+
+      await withLifecycleTransaction(input.actor, input.schoolId, async tx => {
+        const stillHeld = await tx.googleDrivePermissionLease.findFirst({
+          where: {
+            schoolId: lease.schoolId,
+            fileId: lease.fileId,
+            googleSubject: lease.googleSubject,
+            operationToken: lease.operationToken,
+            status: "RECOVERY_REQUIRED"
+          },
+          select: { operationToken: true }
+        });
+        if (!stillHeld) throw new Error("The Google Drive recovery lease changed before final reconciliation.");
+
+        if (lease.action === "GRANT") {
+          await verifyGoogleDrivePermissionGrantOwnerScope(tx, grantInput);
+          const hasProviderPermission = Boolean(providerPermission && recipientMatches);
+          const errorNote = hasProviderPermission
+            ? null
+            : "Lease recovery verified that no matching provider permission exists; a later owner-authorized sync may retry the grant.";
+          await tx.googleDriveFilePermission.upsert({
+            where: {
+              schoolId_fileId_googleSubject_entitlementKey: {
+                schoolId: lease.schoolId,
+                fileId: lease.fileId,
+                googleSubject: lease.googleSubject,
+                entitlementKey: lease.entitlementKey ?? ""
+              }
+            },
+            create: {
+              schoolId: lease.schoolId,
+              fileId: lease.fileId,
+              permissionId: hasProviderPermission ? providerPermission!.id! : null,
+              googleSubject: lease.googleSubject,
+              googleEmail: normalizedEmail(lease.recipientGoogleEmail),
+              entitlementKey: lease.entitlementKey ?? "",
+              ownerUserId: lease.ownerUserId,
+              ownerGoogleSubject: lease.ownerGoogleSubject,
+              recipientUserId: lease.recipientUserId,
+              subjectId: lease.subjectId,
+              activityId: lease.activityId,
+              lmsActivityId: lease.lmsActivityId,
+              submissionId: lease.submissionId,
+              purpose: lease.purpose,
+              status: hasProviderPermission ? "ACTIVE" : "FAILED",
+              managedBySaga: hasProviderPermission ? managedBySaga : false,
+              grantedAt: hasProviderPermission ? new Date() : null,
+              revokedAt: null,
+              lastVerifiedAt: new Date(),
+              lastError: errorNote
+            },
+            update: {
+              permissionId: hasProviderPermission ? providerPermission!.id! : null,
+              googleEmail: normalizedEmail(lease.recipientGoogleEmail),
+              ownerUserId: lease.ownerUserId,
+              ownerGoogleSubject: lease.ownerGoogleSubject,
+              recipientUserId: lease.recipientUserId,
+              subjectId: lease.subjectId,
+              activityId: lease.activityId,
+              lmsActivityId: lease.lmsActivityId,
+              submissionId: lease.submissionId,
+              purpose: lease.purpose,
+              status: hasProviderPermission ? "ACTIVE" : "FAILED",
+              managedBySaga: hasProviderPermission ? managedBySaga : false,
+              grantedAt: hasProviderPermission ? new Date() : null,
+              revokedAt: null,
+              lastVerifiedAt: new Date(),
+              lastError: errorNote
+            }
+          });
+        } else {
+          const recordWhere = lease.permissionRecordId
+            ? { id: lease.permissionRecordId, schoolId: lease.schoolId }
+            : {
+                schoolId: lease.schoolId,
+                fileId: lease.fileId,
+                googleSubject: lease.googleSubject,
+                entitlementKey: lease.entitlementKey ?? ""
+              };
+          const noProviderPermission = !providerPermission || providerMissing;
+          await tx.googleDriveFilePermission.updateMany({
+            where: { ...recordWhere, status: ACTIVE_OR_FAILED },
+            data: noProviderPermission || preflight.otherEntitlements > 0
+              ? {
+                  status: "REVOKED",
+                  revokedAt: new Date(),
+                  lastVerifiedAt: new Date(),
+                  lastError: preflight.otherEntitlements > 0
+                    ? "Lease recovery preserved the provider permission because another SAGA entitlement remains active."
+                    : null
+                }
+              : {
+                  status: "REVOKED",
+                  revokedAt: new Date(),
+                  lastVerifiedAt: new Date(),
+                  lastError: null
+                }
+          });
+        }
+
+        await releaseGoogleDrivePermissionLease(
+          tx,
+          {
+            schoolId: lease.schoolId,
+            fileId: lease.fileId,
+            googleSubject: lease.googleSubject,
+            action: lease.action,
+            ownerUserId: lease.ownerUserId,
+            recipientUserId: lease.recipientUserId,
+            recipientGoogleEmail: lease.recipientGoogleEmail,
+            managedBySaga: lease.managedBySaga,
+            ownerGoogleSubject: lease.ownerGoogleSubject,
+            subjectId: lease.subjectId,
+            activityId: lease.activityId,
+            lmsActivityId: lease.lmsActivityId,
+            submissionId: lease.submissionId,
+            purpose: lease.purpose,
+            entitlementKey: lease.entitlementKey,
+            permissionRecordId: lease.permissionRecordId,
+            permissionId: lease.permissionId
+          },
+          lease.operationToken
+        );
+      });
+
+      if (lease.action === "REVOKE") {
+        if (preflight.otherEntitlements > 0) summary.preserved += 1;
+        else if (providerPermission) summary.revoked += 1;
+        else summary.revoked += 1;
+      } else if (providerPermission) {
+        summary.preserved += 1;
+      } else {
+        summary.pending += 1;
+      }
+    } catch (cause) {
+      // Leave the exact claim in RECOVERY_REQUIRED. A later reconnect by the
+      // same owner can retry inspection; no lease is silently expired.
+      summary.pending += 1;
+      const message = cause instanceof Error ? cause.message : "Drive lease recovery needs manual review.";
+      await withLifecycleTransaction(input.actor, input.schoolId, tx =>
+        tx.googleDrivePermissionLease.updateMany({
+          where: {
+            schoolId: lease.schoolId,
+            fileId: lease.fileId,
+            googleSubject: lease.googleSubject,
+            operationToken: lease.operationToken,
+            status: "RECOVERY_REQUIRED"
+          },
+          data: { lastError: message.slice(0, 1000) }
+        })
+      ).catch(() => undefined);
+    }
+  }
   return summary;
 }
 
@@ -491,6 +1013,11 @@ export async function retryGoogleDrivePermissionRevocationsForOwner(input: {
   ) {
     throw new Error("Google Drive revocation retry must be requested by the exact original permission owner.");
   }
+
+  // Resolve any previous provider timeout/partial write before retrying
+  // ordinary FAILED revocations. Recovery remains scoped to this owner and
+  // the exact Google identity just reconnected.
+  await recoverGoogleDrivePermissionLeasesForOwner(input);
 
   const rows = await withLifecycleTransaction(input.actor, input.schoolId, tx =>
     tx.googleDriveFilePermission.findMany({

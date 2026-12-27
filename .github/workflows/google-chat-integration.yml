@@ -126,6 +126,10 @@ jobs:
         run: node --test tests/google-drive-permission-grants-tenant-context.test.mjs
       - name: Run Google Drive permission-lifecycle tenant-context regression tests
         run: node --test tests/google-drive-permission-lifecycle-tenant-context.test.mjs
+      - name: Run Google Drive permission-lease tenant-context regression tests
+        run: node --test tests/google-drive-permission-lease-tenant-context.test.mjs
+      - name: Validate Google Drive permission-lease migration on isolated PostgreSQL
+        run: npm run test:google-drive-permission-lease-migration
       - name: Run TypeScript checks
         run: npx tsc --noEmit
       - name: Run full application build and test suite

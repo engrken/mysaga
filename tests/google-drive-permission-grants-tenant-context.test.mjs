@@ -92,7 +92,7 @@ test("existing owner-managed Drive permissions are never rewritten or downgraded
   assert.match(ensure, /Never rewrite or downgrade a permission created outside SAGA/);
   assert.match(ensure, /return \{ permissionId: existing\.id, managedBySaga: false \}/);
   assert.match(source, /const managedBySaga = permission\.managedBySaga \|\|/);
-  assert.match(source, /previouslyManagedPermissions\.some\(record => record\.permissionId === permission\.permissionId\)/);
+  assert.match(source, /(?:claim\.)?previouslyManagedPermissions\.some\(record => record\.permissionId === permission!?\.permissionId\)/);
 });
 
 
