@@ -144,3 +144,37 @@ test("a manually verified student can sign in despite a stale pre-verification O
   assert.doesNotMatch(login, /!user\.emailVerifiedAt \|\| manager \|\| challengeId/);
   assert.match(login, /await createSession\(user, manager\)/);
 });
+
+
+
+test("school administrator changes are body-bounded and serialized against a locked teacher row", () => {
+  const route = read("src/app/api/tenant-management/schools/[schoolId]/administrators/route.ts");
+
+  assert.match(route, /readJsonBodyLimited\(request, 2_048\)/);
+  assert.match(route, /RequestBodyTooLargeError/);
+  assert.match(route, /status: 413/);
+  assert.match(route, /InvalidRequestBodyError/);
+  assert.doesNotMatch(route, /request\.json\(\)/);
+  assert.doesNotMatch(route, /prisma\.user\./);
+
+  const transactionStart = route.indexOf("const changed = await prisma.$transaction");
+  const transactionEnd = route.indexOf("\n  });", transactionStart);
+  assert.ok(transactionStart >= 0 && transactionEnd > transactionStart);
+  const transaction = route.slice(transactionStart, transactionEnd);
+
+  const schoolLock = transaction.indexOf("pg_advisory_xact_lock");
+  const teacherLock = transaction.indexOf("FOR UPDATE");
+  const adminCount = transaction.indexOf("tx.user.count");
+  const privilegeWrite = transaction.indexOf("tx.user.updateMany");
+  const auditWrite = transaction.indexOf("tx.auditEvent.create");
+
+  assert.ok(schoolLock >= 0, "school-level admin mutations must serialize before counting");
+  assert.ok(teacherLock > schoolLock, "the exact teacher row must be locked after the school mutex");
+  assert.match(transaction, /"id" = \$\{parsed\.data\.userId\}[\s\S]*?"schoolId" = \$\{schoolId\}[\s\S]*?"role" = 'TEACHER'[\s\S]*?FOR UPDATE/);
+  assert.match(transaction, /configuredTenantManagerEmail\(\)/);
+  assert.match(transaction, /tenantManagerEmail: configuredEmail/);
+  assert.ok(adminCount > teacherLock, "last-admin count must run after the target row is locked");
+  assert.ok(privilegeWrite > adminCount, "the privilege update must follow the count guard");
+  assert.ok(auditWrite > privilegeWrite, "the audit event must be written in the same transaction after the update");
+  assert.match(transaction, /email: teacher\.email,[\s\S]*?tenantManagerEmail: teacher\.tenantManagerEmail/);
+});
