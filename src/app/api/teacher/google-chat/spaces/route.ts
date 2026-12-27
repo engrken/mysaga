@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { googleChatAccessToken, googleChatRequest } from "@/lib/google-chat";
 import { GOOGLE_CHAT_SCOPE, hasGoogleChatScopes, hasApprovedGoogleChatScopes } from "@/lib/google-chat-scopes";
 
@@ -9,9 +9,12 @@ export const runtime = "nodejs";
 export async function GET() {
   const teacher = await requireRole("TEACHER");
   if (!teacher || teacher.isDemo) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const connection = await prisma.googleChatConnection.findUnique({
-    where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
-  });
+  const connection = await withSchoolPrincipalContextTransaction(
+    { id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER", sessionVersion: teacher.sessionVersion },
+    transaction => transaction.googleChatConnection.findUnique({
+      where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
+    })
+  );
   if (!connection) return NextResponse.json({ error: "Connect your Google account first." }, { status: 409 });
   if (!hasApprovedGoogleChatScopes(connection.scopes) || !hasGoogleChatScopes(connection.scopes, [GOOGLE_CHAT_SCOPE.spacesReadonly])) {
     return NextResponse.json({ error: "Reconnect Google Chat and approve chat.spaces.readonly to list Spaces.", reconnectRequired: true }, { status: 409, headers: { "Cache-Control": "private, no-store" } });

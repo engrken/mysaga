@@ -61,3 +61,29 @@ test("registration and tenant roster expose the request workflow without bypassi
   assert.match(register, /studentDirectoryLookup === "matched"/);
   assert.match(roster, /StudentDirectoryRequestPanel/);
 });
+
+test("public student-directory requests use exact read and write transaction capabilities", () => {
+  const route = fs.readFileSync("src/app/api/auth/student-directory-request/route.ts", "utf8");
+  const context = fs.readFileSync("src/lib/tenant-context.ts", "utf8");
+  const core = fs.readFileSync("src/lib/tenant-context-core.ts", "utf8");
+
+  assert.ok(route.includes("withPublicStudentDirectoryRequestReadContextTransaction"));
+  assert.ok(route.includes("withPublicStudentDirectoryRequestContextInTransaction"));
+  assert.ok(route.includes("withPublicEmailChallengeContextInTransaction"));
+  for (const model of ["school", "studentDirectory", "user", "studentDirectoryRequest"]) {
+    assert.equal(route.includes(`prisma.${model}.`), false,
+      "Public student-directory request must not use root Prisma for " + model + ".");
+  }
+  assert.ok(route.includes("directoryTx.studentDirectoryRequest.create"));
+  assert.ok(context.includes('SET TRANSACTION READ ONLY'));
+  for (const setting of [
+    "publicStudentDirectoryRequestSchoolId",
+    "publicStudentDirectoryRequestStudentNumber",
+    "publicStudentDirectoryRequestEmail"
+  ]) assert.ok(context.includes(setting));
+  for (const setting of [
+    "app.current_public_student_directory_request_school_id",
+    "app.current_public_student_directory_request_student_number",
+    "app.current_public_student_directory_request_email"
+  ]) assert.ok(core.includes(setting));
+});

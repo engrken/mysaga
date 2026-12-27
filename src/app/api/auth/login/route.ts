@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { createSession, tenantManagerIdentity } from "@/lib/auth";
-import { findPublicLoginCandidate, withPublicLoginSchoolContextTransaction } from "@/lib/tenant-context";
-import { consumeEmailChallenge, emailVerificationFields, issueEmailChallenge } from "@/lib/email-verification";
+import { findPublicLoginCandidate, withPublicLoginSchoolContextTransaction, withPublicEmailChallengeContextInTransaction } from "@/lib/tenant-context";
+import { consumeEmailChallenge, emailChallengeBindingHash, emailVerificationFields, issueEmailChallenge } from "@/lib/email-verification";
 import { checkAuthThrottle, clearAuthThrottle, getAuthThrottleState } from "@/lib/rate-limit";
 import { resolveLoginIdentifier } from "@/lib/account-identifiers";
 import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
@@ -86,7 +86,12 @@ export async function POST(request: Request) {
       }
     }
     const verified = await withPublicLoginSchoolContextTransaction(user.schoolId, async tx => {
-      if (!(await consumeEmailChallenge(tx, binding, challengeId, code))) return false;
+      const challengeAccepted = await withPublicEmailChallengeContextInTransaction(
+        tx,
+        { id: challengeId, bindingHash: emailChallengeBindingHash(binding) },
+        challengeTx => consumeEmailChallenge(challengeTx, binding, challengeId, code)
+      );
+      if (!challengeAccepted) return false;
       const updated = await tx.user.updateMany({
         where: {
           id: user.id,

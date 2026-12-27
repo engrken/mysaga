@@ -3356,3 +3356,10 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Extended the tenant roster regression suite to assert the shared `StudentDirectory` then `User` lock ordering and the in-transaction removal recheck.
 - This is a targeted race fix only. The wider public registration transaction still needs a purpose-bound capability for invitation claim, school creation, User creation and student-directory/enrollment linking before Production RLS can be considered.
 - No schema/migration, SAGA Neon endpoint/compute/branch/query, Production data, role/grant, RLS policy, R2 object/bucket, Cloudflare setting, Vercel environment, secret, provider dispatch, manual workflow or deployment was changed.
+
+## 2026-12-27 — Reconcile account-wide session revocation with merged identity and roster safeguards
+
+- Reconciled the account-wide session-revocation draft against current `main` after the generic email-challenge fix (#390) and student registration/roster-removal race fix (#392) merged.
+- Preserved the newer generic challenge implementation and exact ID + HMAC binding; public quick-check consumes through the shared transaction-bound helper without a duplicate nested scope.
+- Preserved the roster-removal serialization rule in account registration: after locking and rechecking the exact `StudentDirectory` row, the final transaction also rejects an active `StudentSchoolRemoval` record.
+- Carried forward the latest tenant inventory corrections and retained this PR as Draft. Its manual-only comprehensive account/session/auth/tenant validation remains undispatched; no SAGA Neon, Production DB, R2, Vercel settings, secret, manual workflow, or deployment was touched.

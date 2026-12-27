@@ -2,7 +2,12 @@ import { after, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { clearSession, getSession, tenantManagerIdentity } from "@/lib/auth";
-import { consumeEmailChallenge, issueEmailChangeChallenge } from "@/lib/email-verification";
+import { consumeEmailChallenge, emailChallengeBindingHash, issueEmailChangeChallenge } from "@/lib/email-verification";
+import {
+  SchoolPrincipalContextError,
+  withPublicEmailChallengeContextInTransaction,
+  withSchoolPrincipalContextTransaction
+} from "@/lib/tenant-context";
 import { emailDeliveryConfigured, sendPortalEmail } from "@/lib/mailer";
 import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle } from "@/lib/rate-limit";
@@ -68,8 +73,21 @@ export async function POST(request: Request) {
   }
 
   try {
-    const changed = await prisma.$transaction(async tx => {
-      if (!(await consumeEmailChallenge(tx, binding, input.challengeId, input.currentCode + input.newCode))) return false;
+    let changed: boolean;
+    try {
+    changed = await withSchoolPrincipalContextTransaction({
+      id: user.id,
+      schoolId: user.schoolId,
+      role: user.role,
+      sessionVersion: user.sessionVersion,
+      isDemo: user.isDemo
+    }, async tx => {
+      const challengeAccepted = await withPublicEmailChallengeContextInTransaction(
+        tx,
+        { id: input.challengeId, bindingHash: emailChallengeBindingHash(binding) },
+        challengeTx => consumeEmailChallenge(challengeTx, binding, input.challengeId, input.currentCode + input.newCode)
+      );
+      if (!challengeAccepted) return false;
       const now = new Date();
       const updated = await tx.user.updateMany({
         where: {
@@ -93,6 +111,12 @@ export async function POST(request: Request) {
       await tx.auditEvent.create({ data: { actorId: user.id, action: "changed account sign-in email", entity: "user", entityId: user.id } });
       return true;
     });
+    } catch (error) {
+      if (error instanceof SchoolPrincipalContextError) {
+        return NextResponse.json({ error: "Your session changed. Sign in again before changing your email." }, { status: 401 });
+      }
+      throw error;
+    }
     if (!changed) return NextResponse.json({ error: "The codes are invalid, expired, or already used. Request new codes if needed." }, { status: 400 });
   } catch (error) {
     if (error && typeof error === "object" && "code" in error && error.code === "P2002") {

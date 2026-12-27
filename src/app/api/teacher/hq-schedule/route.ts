@@ -1,8 +1,9 @@
 import { createHmac, randomUUID } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
+import { withSchoolPrincipalContextTransaction, SchoolPrincipalContextError } from "@/lib/tenant-context";
+import { readRequestBodyBytesLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import { z } from "zod";
 import { scheduleWeekdays } from "@/lib/schedule-days";
 
@@ -36,32 +37,156 @@ function meetings(raw: string, weekday: number): string[] {
   } catch { /* Legacy schedules are stored as free text. */ }
   return scheduleWeekdays(raw).includes(weekday) ? [raw] : [];
 }
+type TeacherPrincipal = {
+  id: string;
+  schoolId: string;
+  sessionVersion: number;
+  passwordChangedAt?: number | null;
+  emailIdentityChangedAt?: number | null;
+};
+
+async function withTeacherSessionTransaction<TResult>(
+  teacher: TeacherPrincipal,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult | null> {
+  try {
+    return await withSchoolPrincipalContextTransaction({
+      id: teacher.id,
+      schoolId: teacher.schoolId,
+      role: "TEACHER",
+      sessionVersion: teacher.sessionVersion,
+      isDemo: false
+    }, async transaction => {
+      const current = await transaction.user.findFirst({
+        where: {
+          id: teacher.id,
+          schoolId: teacher.schoolId,
+          role: "TEACHER",
+          disabledAt: null,
+          emailVerifiedAt: { not: null },
+          sessionVersion: teacher.sessionVersion
+        },
+        select: {
+          id: true,
+          passwordChangedAt: true,
+          emailIdentityChangedAt: true,
+          school: {
+            select: {
+              isActive: true,
+              subscriptionStatus: true,
+              subscriptionExpiresAt: true
+            }
+          }
+        }
+      });
+      if (
+        !current ||
+        !current.school.isActive ||
+        current.school.subscriptionStatus !== "ACTIVE" ||
+        (current.school.subscriptionExpiresAt && current.school.subscriptionExpiresAt <= new Date())
+      ) return null;
+      if (teacher.passwordChangedAt !== undefined &&
+          (current.passwordChangedAt?.getTime() ?? null) !== teacher.passwordChangedAt) return null;
+      if (teacher.emailIdentityChangedAt !== undefined &&
+          (current.emailIdentityChangedAt?.getTime() ?? null) !== teacher.emailIdentityChangedAt) return null;
+      return operation(transaction);
+    });
+  } catch (error) {
+    if (error instanceof SchoolPrincipalContextError) return null;
+    throw error;
+  }
+}
+
+type Grant = {
+  id: string;
+  school: string;
+  term: string;
+  year: string;
+  scores: boolean;
+  sessionVersion: number;
+  passwordChangedAt: number | null;
+  emailIdentityChangedAt: number | null;
+};
+const withGrantTransaction = <T>(grant: Grant, operation: (transaction: Prisma.TransactionClient) => Promise<T>) =>
+  withTeacherSessionTransaction({
+    id: grant.id,
+    schoolId: grant.school,
+    sessionVersion: grant.sessionVersion,
+    passwordChangedAt: grant.passwordChangedAt,
+    emailIdentityChangedAt: grant.emailIdentityChangedAt
+  }, operation);
+
 async function grant(token: string) {
   let claims;
   try {
     claims = (await jwtVerify(token, tokenKey(), { audience, issuer:"saga", algorithms:["HS256"] })).payload;
   } catch { return null; }
-  if (!claims.sub || typeof claims.school !== "string" || typeof claims.term !== "string" || typeof claims.year !== "string") return null;
-  const teacher = await prisma.user.findUnique({ where:{ id:claims.sub }, select:{
-    role:true, schoolId:true, emailVerifiedAt:true, passwordChangedAt:true, emailIdentityChangedAt:true,
-    school:{select:{isActive:true,subscriptionStatus:true,subscriptionExpiresAt:true}}
-  } });
-  if (!teacher || teacher.role!=="TEACHER" || teacher.schoolId!==claims.school || !teacher.emailVerifiedAt ||
-      !teacher.school.isActive || teacher.school.subscriptionStatus!=="ACTIVE" ||
-      (teacher.school.subscriptionExpiresAt && teacher.school.subscriptionExpiresAt<=new Date()) ||
-      (teacher.passwordChangedAt?.getTime()??null)!==claims.password ||
-      (teacher.emailIdentityChangedAt?.getTime()??null)!==claims.identity) return null;
-  return {id:claims.sub, school:claims.school, term:claims.term, year:claims.year, scores:claims.scores===true};
+  if (typeof claims.sub !== "string" || !claims.sub || typeof claims.school !== "string" || typeof claims.term !== "string" || typeof claims.year !== "string") return null;
+  const userId = claims.sub as string;
+  const schoolId = claims.school as string;
+  const termName = claims.term as string;
+  const academicYear = claims.year as string;
+  const sessionVersion = typeof claims.sessionVersion === "number" &&
+    Number.isSafeInteger(claims.sessionVersion) && claims.sessionVersion >= 0
+    ? claims.sessionVersion
+    : null;
+  const passwordChangedAt = typeof claims.password === "number" &&
+    Number.isSafeInteger(claims.password) && claims.password >= 0
+    ? claims.password
+    : claims.password === null ? null : undefined;
+  const emailIdentityChangedAt = typeof claims.identity === "number" &&
+    Number.isSafeInteger(claims.identity) && claims.identity >= 0
+    ? claims.identity
+    : claims.identity === null ? null : undefined;
+  if (sessionVersion === null || passwordChangedAt === undefined || emailIdentityChangedAt === undefined) return null;
+  const teacher = await withTeacherSessionTransaction({
+    id: userId,
+    schoolId,
+    sessionVersion,
+    passwordChangedAt,
+    emailIdentityChangedAt
+  }, transaction => transaction.user.findFirst({
+    where: {
+      id: userId,
+      schoolId,
+      role: "TEACHER",
+      disabledAt: null,
+      emailVerifiedAt: { not: null },
+      sessionVersion
+    },
+    select: {
+      role: true,
+      schoolId: true,
+      sessionVersion: true,
+      emailVerifiedAt: true,
+      passwordChangedAt: true,
+      emailIdentityChangedAt: true
+    }
+  }));
+  if (!teacher || teacher.role !== "TEACHER" || teacher.schoolId !== schoolId || !teacher.emailVerifiedAt ||
+      (teacher.passwordChangedAt?.getTime() ?? null) !== passwordChangedAt ||
+      (teacher.emailIdentityChangedAt?.getTime() ?? null) !== emailIdentityChangedAt) return null;
+  return {
+    id: userId,
+    school: schoolId,
+    term: termName,
+    year: academicYear,
+    scores: claims.scores === true,
+    sessionVersion: teacher.sessionVersion,
+    passwordChangedAt,
+    emailIdentityChangedAt
+  };
 }
-type Grant = NonNullable<Awaited<ReturnType<typeof grant>>>;
 const scope = (g: Grant) => ({schoolId:g.school,teacherId:g.id,academicYear:g.year,term:g.term});
 async function readSchedule(token: string) {
   const g=await grant(token);
   if(!g)return json({error:"SAGA access expired or is invalid. Reconnect from your teacher account."},401);
-  const subjects=await prisma.subject.findMany({
-    where:scope(g),
-    select:{code:true,title:true,classId:true,schedule:true},orderBy:{code:"asc"}
-  });
+  const subjects = await withGrantTransaction(g, transaction => transaction.subject.findMany({
+    where: scope(g),
+    select: { code: true, title: true, classId: true, schedule: true },
+    orderBy: { code: "asc" }
+  }));
+  if (!subjects) return json({error:"SAGA access expired or is invalid. Reconnect from your teacher account."},401);
   const date=today(),weekday=new Date(date+"T00:00:00Z").getUTCDay();
   const classes=subjects.flatMap(subject=>meetings(subject.schedule??"",weekday).map(time=>({
     code:subject.code,title:subject.title,classId:subject.classId,time
@@ -73,10 +198,13 @@ export async function GET(request: Request) {
   if(auth?.startsWith("Bearer "))return readSchedule(auth.slice(7));
   const teacher=await requireRole("TEACHER");
   if(!teacher||teacher.isDemo)return page("<p>Sign in to SAGA as a teacher in this browser, then reopen this page.</p>",401);
-  const terms=await prisma.subject.findMany({
-    where:{schoolId:teacher.schoolId,teacherId:teacher.id},select:{academicYear:true,term:true},
-    distinct:["academicYear","term"],orderBy:[{academicYear:"desc"},{term:"asc"}]
-  });
+  const terms = await withTeacherSessionTransaction(teacher, transaction => transaction.subject.findMany({
+    where: { schoolId: teacher.schoolId, teacherId: teacher.id },
+    select: { academicYear: true, term: true },
+    distinct: ["academicYear", "term"],
+    orderBy: [{ academicYear: "desc" }, { term: "asc" }]
+  }));
+  if (!terms) return page("<p>Your account session expired. Sign in again.</p>",401);
   if(!terms.length)return page("<p>No class terms were found in your SAGA account.</p>");
   const options=terms.map(({academicYear,term})=>`<option value="${escapeHtml(JSON.stringify([academicYear,term]))}">${escapeHtml(academicYear+" · "+term)}</option>`).join("");
   return page(`<p>The link gives Engineering HQ read-only access to your class times and subject names for the term you select. It expires in 30 days.</p><form method="post"><label>Academic year and term <select name="term">${options}</select></label><p><label><input type="checkbox" name="scores" value="yes"> Allow score comparison and adding confirmed missing scores for this term</label></p><button>Generate connection code</button></form>`);
@@ -89,14 +217,56 @@ export async function POST(request: Request) {
   if (!origin || (origin !== url.origin && origin !== "https://mysaga.vercel.app")) return page("<p>Open this page from SAGA and try again.</p>",403);
   const teacher=await requireRole("TEACHER");
   if(!teacher||teacher.isDemo)return page("<p>Sign in to SAGA as a teacher.</p>",401);
-  let selection, scores=false;
-  try { const form=await request.formData(); selection = JSON.parse(String(form.get("term"))); scores=form.get("scores")==="yes"; } catch { return page("<p>Choose a valid term.</p>",400); }
+  let selection: unknown;
+  let scores = false;
+  try {
+    const bytes = await readRequestBodyBytesLimited(request, 4096);
+    const boundedRequest = new Request(request.url, {
+      method: "POST",
+      headers: request.headers,
+      body: (() => {
+        const buffer = new ArrayBuffer(bytes.byteLength);
+        new Uint8Array(buffer).set(bytes);
+        return buffer;
+      })()
+    });
+    const form = await boundedRequest.formData();
+    selection = JSON.parse(String(form.get("term")));
+    scores = form.get("scores") === "yes";
+  } catch (error) {
+    return page(error instanceof RequestBodyTooLargeError
+      ? "<p>The request is too large. Please try again.</p>"
+      : "<p>Choose a valid term.</p>", error instanceof RequestBodyTooLargeError ? 413 : 400);
+  }
   if(!Array.isArray(selection)||selection.length!==2||!selection.every(value=>typeof value==="string"&&value.length<=80))return page("<p>Choose a valid term.</p>",400);
   const [year,term]=selection;
-  if(!await prisma.subject.findFirst({where:{schoolId:teacher.schoolId,teacherId:teacher.id,academicYear:year,term},select:{id:true}}))return page("<p>Choose one of your own class terms.</p>",403);
-  const identity=await prisma.user.findUniqueOrThrow({where:{id:teacher.id},select:{passwordChangedAt:true,emailIdentityChangedAt:true}});
+  const issuance = await withTeacherSessionTransaction(teacher, async transaction => {
+    const subject = await transaction.subject.findFirst({
+      where: { schoolId: teacher.schoolId, teacherId: teacher.id, academicYear: year, term },
+      select: { id: true }
+    });
+    if (!subject) return { kind: "forbidden" as const };
+    const identity = await transaction.user.findFirst({
+      where: {
+        id: teacher.id,
+        schoolId: teacher.schoolId,
+        disabledAt: null,
+        sessionVersion: teacher.sessionVersion
+      },
+      select: { passwordChangedAt: true, emailIdentityChangedAt: true, sessionVersion: true }
+    });
+    if (!identity) return { kind: "stale" as const };
+    return { kind: "ok" as const, identity };
+  });
+  if (!issuance) return page("<p>Your account session expired. Sign in again.</p>",401);
+  if (issuance.kind === "forbidden") return page("<p>Choose one of your own class terms.</p>",403);
+  if (issuance.kind === "stale") return page("<p>Your account session changed. Sign in again.</p>",401);
+  const identity = issuance.identity;
   const token=await new SignJWT({
-    school:teacher.schoolId,year,term,scores,password:identity.passwordChangedAt?.getTime()??null,identity:identity.emailIdentityChangedAt?.getTime()??null
+    school:teacher.schoolId,year,term,scores,
+    password:identity.passwordChangedAt?.getTime()??null,
+    identity:identity.emailIdentityChangedAt?.getTime()??null,
+    sessionVersion:identity.sessionVersion
   }).setProtectedHeader({alg:"HS256"}).setIssuer("saga").setAudience(audience).setSubject(teacher.id).setIssuedAt().setExpirationTime("30d").sign(tokenKey());
   return page(`<p>Copy this code into Engineering HQ’s SAGA schedule connection. Treat it like a password.</p><textarea readonly rows="8" cols="50" aria-label="Connection code">${escapeHtml(token)}</textarea>`);
 }
@@ -120,27 +290,40 @@ async function scoreRequest(request: Request, token:string) {
   const g=await grant(token);
   if(!g)return json({error:"SAGA access expired. Reconnect from your teacher account."},401);
   if(!g.scores)return json({error:"Reconnect SAGA with score comparison and missing-score access enabled."},403);
-  const raw=await request.text();
-  if(raw.length>175000)return json({error:"The score request is too large."},413);
-  let body;
-  try { body=JSON.parse(raw); } catch { return json({error:"Invalid score request."},400); }
+  const contentType = request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
+  if (contentType !== "application/json") return json({error:"Send a JSON score request."},415);
+  let body: unknown;
+  try {
+    const bytes = await readRequestBodyBytesLimited(request, 175000);
+    const raw = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    body = JSON.parse(raw) as unknown;
+  } catch (error) {
+    const tooLarge = error instanceof RequestBodyTooLargeError;
+    return json({error:tooLarge ? "The score request is too large." : "Invalid score request."},tooLarge?413:400);
+  }
   const parsed=requestSchema.safeParse(body);
   if(!parsed.success)return json({error:"Check the subject, assessment, and score rows. Each batch supports up to 500 rows."},400);
   const input=parsed.data;
   if(input.action==="classes"){
-    const subjects=await prisma.subject.findMany({where:scope(g),orderBy:{code:"asc"},
+    const subjects = await withGrantTransaction(g, transaction => transaction.subject.findMany({
+      where:scope(g),orderBy:{code:"asc"},
       select:{id:true,title:true,code:true,classId:true,courseYear:true,gradeStatus:true,
-        assessments:{where:{activity:null},select:{id:true,title:true,maxScore:true},orderBy:{title:"asc"}}}});
+        assessments:{where:{activity:null},select:{id:true,title:true,maxScore:true},orderBy:{title:"asc"}}}
+    }));
+    if (!subjects) return json({error:"SAGA access expired. Reconnect from your teacher account."},401);
     return json({academicYear:g.year,term:g.term,subjects:subjects.map(subject=>({
       ...subject,assessments:subject.assessments.filter(item=>!attendance(item.title))
     }))});
   }
   if(input.action==="apply")return applyMissing(g,input.preview);
-  const subject=await prisma.subject.findFirst({where:{...scope(g),id:input.subjectId},
+  const subject = await withGrantTransaction(g, transaction => transaction.subject.findFirst({
+    where:{...scope(g),id:input.subjectId},
     select:{id:true,gradeStatus:true,assessments:{where:{id:input.assessmentId,activity:null},select:{id:true,title:true,maxScore:true}},
       enrollments:{select:{id:true,studentNumber:true,studentName:true,
-        scores:{where:{assessmentId:input.assessmentId},select:{points:true,remark:true}}}}}});
-  const assessment=subject?.assessments[0];
+        scores:{where:{assessmentId:input.assessmentId},select:{points:true,remark:true}}}}}
+  }));
+  if (!subject) return json({error:"The account session expired or the class/assessment is unavailable."},404);
+  const assessment=subject.assessments[0];
   if(!subject||!assessment||attendance(assessment.title))return json({error:"Choose an assessment from your selected class."},404);
   if(assessment.maxScore!==input.maximum)return json({error:"The workbook maximum differs from the SAGA assessment maximum."},409);
   const key=input.identity==="name"?normalName:normalId;
@@ -177,19 +360,19 @@ async function applyMissing(g:Grant, token:string){
   if(!parsed.success)return json({error:"This preview expired or is invalid. Compare the workbook again."},409);
   const manifest=parsed.data;
   try{
-    const result=await prisma.$transaction(async tx=>{
+    const result=await withGrantTransaction(g, async tx=>{
       const [subject]=await tx.$queryRaw<Array<{id:string;status:string}>>`
         SELECT "id", "gradeStatus"::text AS "status" FROM "Subject"
         WHERE "id"=${manifest.subjectId} AND "teacherId"=${g.id} AND "schoolId"=${g.school}
           AND "academicYear"=${g.year} AND "term"=${g.term} FOR UPDATE
       `;
-      if(!subject||subject.status==="VERIFIED")return null;
+      if(!subject||subject.status==="VERIFIED")return {kind:"conflict" as const};
       const [assessment]=await tx.$queryRaw<Array<{title:string;maxScore:number}>>`
         SELECT "title","maxScore" FROM "Assessment" WHERE "id"=${manifest.assessmentId}
           AND "subjectId"=${subject.id} FOR SHARE
       `;
       if(!assessment||attendance(assessment.title)||assessment.maxScore!==manifest.maximum||
-         manifest.entries.some(entry=>entry.points>assessment.maxScore))return null;
+         manifest.entries.some(entry=>entry.points>assessment.maxScore))return {kind:"conflict" as const};
       const values=manifest.entries.map(item=>Prisma.sql`(${randomUUID()},${item.enrollment},${manifest.assessmentId},${item.points}::double precision)`);
       const saved=await tx.$queryRaw<Array<{enrollmentId:string}>>(Prisma.sql`
         INSERT INTO "Score" ("id","enrollmentId","assessmentId","points","updatedAt")
@@ -204,8 +387,10 @@ async function applyMissing(g:Grant, token:string){
       if(saved.length)await tx.auditEvent.createMany({data:saved.map(row=>({
         actorId:g.id,entity:"score",entityId:row.enrollmentId+":"+manifest.assessmentId,action:"filled missing score from Engineering HQ"
       }))});
-      return {saved:saved.length,skipped:manifest.entries.length-saved.length};
+      return {kind:"success" as const,saved:saved.length,skipped:manifest.entries.length-saved.length};
     });
-    return result?json(result):json({error:"The assessment changed or the grade record is locked. Compare again."},409);
+    if (!result) return json({error:"SAGA access expired. Reconnect from your teacher account."},401);
+    if (result.kind === "conflict") return json({error:"The assessment changed or the grade record is locked. Compare again."},409);
+    return json({saved:result.saved,skipped:result.skipped});
   }catch{return json({error:"SAGA could not save this batch. Compare again before retrying."},409);}
 }

@@ -73,7 +73,7 @@ export async function POST(
   if (!parsed.success) return error("Choose a valid Live Quiz session action.", 400);
 
   try {
-    const result = await withSchoolPrincipalContextTransaction({ id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER", isDemo: teacher.isDemo }, async tx => {
+    const result = await withSchoolPrincipalContextTransaction({ id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER", sessionVersion: teacher.sessionVersion, isDemo: teacher.isDemo }, async tx => {
       await tx.$queryRawUnsafe<Array<{ id: string }>>(
         'SELECT "id" FROM "LmsLiveQuizSession" WHERE "id" = $1 AND "schoolId" = $2 FOR UPDATE',
         sessionId,
@@ -330,7 +330,7 @@ export async function POST(
     });
 
     if ("failure" in result && typeof result.failure === "string") return error(result.failure, result.status);
-    await dispatchPendingLiveQuizOutboxForSchool({ id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER", isDemo: teacher.isDemo }).catch(() => undefined);
+    await dispatchPendingLiveQuizOutboxForSchool({ id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER", sessionVersion: teacher.sessionVersion, isDemo: teacher.isDemo }).catch(() => undefined);
     return reply(result);
   } catch (cause) {
     if (cause instanceof SchoolPrincipalContextError) return error("Unauthorized.", 401);

@@ -15,7 +15,8 @@ export async function GET(request: Request) {
     const returnTarget = createGoogleOAuthReturnTarget(request.url, url.searchParams.get("returnTo"));
     return NextResponse.redirect(await createGoogleDriveOAuthUrl({
       id: teacher.id,
-      schoolId: teacher.schoolId
+      schoolId: teacher.schoolId,
+      sessionVersion: teacher.sessionVersion
     }, returnTarget));
   } catch {
     return NextResponse.json({ error: "Google Drive is not configured yet." }, { status: 503 });

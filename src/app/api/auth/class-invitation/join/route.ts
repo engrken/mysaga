@@ -184,7 +184,8 @@ export async function POST(request: Request) {
         where: { id: user.id },
         select: {
           id: true, schoolId: true, role: true, fullName: true, studentNumber: true,
-          email: true, emailVerifiedAt: true, emailIdentityChangedAt: true
+          email: true, emailVerifiedAt: true, emailIdentityChangedAt: true,
+          sessionVersion: true
         }
       });
       if (!verified || !verified.emailVerifiedAt) return { failure: "invalid" as const };

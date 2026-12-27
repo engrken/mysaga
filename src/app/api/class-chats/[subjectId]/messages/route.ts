@@ -5,7 +5,7 @@ import { findClassChatAccess } from "@/lib/class-chat-access";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { isAllowedClassChatMimeType, resolveClassChatMimeType } from "@/lib/class-chat-files";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
-import { prisma } from "@/lib/prisma";
+import { withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -51,40 +51,58 @@ export async function GET(request: Request, context: Context) {
   if (!throttle.allowed) return reply({ error: "You are refreshing messages too frequently. Please try again shortly." }, 429);
 
   const beforeId = new URL(request.url).searchParams.get("before");
-  let cursor: { id: string } | undefined;
-  if (beforeId) {
-    if (beforeId.length > 64) return reply({ error: "The message history cursor is invalid." }, 400);
-    const cursorMessage = await prisma.classChatMessage.findFirst({
-      where: { id: beforeId, subjectId },
-      select: { id: true }
-    });
-    if (!cursorMessage) return reply({ error: "This message history position is no longer available. Refresh the conversation." }, 400);
-    cursor = { id: cursorMessage.id };
+  if (beforeId && beforeId.length > 64) {
+    return reply({ error: "The message history cursor is invalid." }, 400);
   }
 
   // Only the latest page advances the read receipt. Older-history requests must not
   // mark messages arriving while someone is browsing the history as read.
   const readBoundary = new Date();
-  const rows = await prisma.classChatMessage.findMany({
-    where: { subjectId },
-    ...(cursor ? { cursor, skip: 1 } : {}),
-    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    take: PAGE_SIZE + 1,
-    select: {
-      id: true, text: true, createdAt: true, fileName: true, fileSize: true, mimeType: true,
-      author: { select: { id: true, fullName: true, role: true } }
+  const page = await withSchoolPrincipalContextTransaction(
+    {
+      id: access.user.id,
+      schoolId: access.user.schoolId,
+      role: access.user.role,
+      sessionVersion: access.user.sessionVersion,
+      isDemo: access.user.isDemo
+    },
+    async transaction => {
+      let cursor: { id: string } | undefined;
+      if (beforeId) {
+        const cursorMessage = await transaction.classChatMessage.findFirst({
+          where: { id: beforeId, subjectId },
+          select: { id: true }
+        });
+        if (!cursorMessage) return { kind: "invalid-cursor" as const };
+        cursor = { id: cursorMessage.id };
+      }
+
+      const rows = await transaction.classChatMessage.findMany({
+        where: { subjectId },
+        ...(cursor ? { cursor, skip: 1 } : {}),
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: PAGE_SIZE + 1,
+        select: {
+          id: true, text: true, createdAt: true, fileName: true, fileSize: true, mimeType: true,
+          author: { select: { id: true, fullName: true, role: true } }
+        }
+      });
+      if (!cursor) {
+        await transaction.classChatReadReceipt.upsert({
+          where: { subjectId_userId: { subjectId, userId: access.user.id } },
+          create: { subjectId, userId: access.user.id, lastReadAt: readBoundary },
+          update: { lastReadAt: readBoundary }
+        });
+      }
+      return { kind: "ok" as const, rows };
     }
-  });
+  );
+  if (page.kind === "invalid-cursor") {
+    return reply({ error: "This message history position is no longer available. Refresh the conversation." }, 400);
+  }
+  const rows = page.rows;
   const hasMore = rows.length > PAGE_SIZE;
   const pageRows = rows.slice(0, PAGE_SIZE);
-
-  if (!cursor) {
-    await prisma.classChatReadReceipt.upsert({
-      where: { subjectId_userId: { subjectId, userId: access.user.id } },
-      create: { subjectId, userId: access.user.id, lastReadAt: readBoundary },
-      update: { lastReadAt: readBoundary }
-    });
-  }
 
   return reply({
     messages: pageRows.reverse().map(serializeMessage),
@@ -131,27 +149,39 @@ export async function POST(request: Request, context: Context) {
   }
 
   const readBoundary = new Date();
-  const created = await prisma.classChatMessage.create({
-    data: {
-      subjectId,
-      authorId: access.user.id,
-      text,
-      ...(attachment ? {
-        fileKey: attachment.fileKey,
-        fileName: attachment.fileName,
-        fileSize: BigInt(attachment.fileSize),
-        mimeType: attachment.mimeType
-      } : {})
+  const created = await withSchoolPrincipalContextTransaction(
+    {
+      id: access.user.id,
+      schoolId: access.user.schoolId,
+      role: access.user.role,
+      sessionVersion: access.user.sessionVersion,
+      isDemo: access.user.isDemo
     },
-    select: {
-      id: true, text: true, createdAt: true, fileName: true, fileSize: true, mimeType: true,
-      author: { select: { id: true, fullName: true, role: true } }
+    async transaction => {
+      const message = await transaction.classChatMessage.create({
+        data: {
+          subjectId,
+          authorId: access.user.id,
+          text,
+          ...(attachment ? {
+            fileKey: attachment.fileKey,
+            fileName: attachment.fileName,
+            fileSize: BigInt(attachment.fileSize),
+            mimeType: attachment.mimeType
+          } : {})
+        },
+        select: {
+          id: true, text: true, createdAt: true, fileName: true, fileSize: true, mimeType: true,
+          author: { select: { id: true, fullName: true, role: true } }
+        }
+      });
+      await transaction.classChatReadReceipt.upsert({
+        where: { subjectId_userId: { subjectId, userId: access.user.id } },
+        create: { subjectId, userId: access.user.id, lastReadAt: readBoundary },
+        update: { lastReadAt: readBoundary }
+      });
+      return message;
     }
-  });
-  await prisma.classChatReadReceipt.upsert({
-    where: { subjectId_userId: { subjectId, userId: access.user.id } },
-    create: { subjectId, userId: access.user.id, lastReadAt: readBoundary },
-    update: { lastReadAt: readBoundary }
-  });
+  );
   return reply({ message: serializeMessage(created) }, 201);
 }
