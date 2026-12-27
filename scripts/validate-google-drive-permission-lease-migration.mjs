@@ -39,10 +39,10 @@ try {
   );
   assert.match(primary.rows[0]?.definition ?? "", /schoolId.*fileId.*googleSubject/);
 
-  await client.query('INSERT INTO "School" ("id") VALUES ($1)', ["school-a"]);
+  await client.query('INSERT INTO "School" ("id") VALUES ($1), ($2)', ["school-a", "school-b"]);
   await client.query(
-    'INSERT INTO "User" ("id", "schoolId") VALUES ($1, $3), ($2, $3)',
-    ["owner-a", "student-a", "school-a"]
+    'INSERT INTO "User" ("id", "schoolId") VALUES ($1, $3), ($2, $3), ($4, $5), ($6, $5)',
+    ["owner-a", "student-a", "school-a", "owner-b", "school-b", "student-b"]
   );
   const lease = {
     schoolId: "school-a",
@@ -100,11 +100,21 @@ try {
   assert.equal(held.rows[0]?.status, "RECOVERY_REQUIRED", "uncertain operations remain durably blocked");
 
   await assert.rejects(
-    insert({ ...lease, ownerUserId: "owner-from-another-school", operationToken: "operation-token-3" }),
+    insert({
+      ...lease,
+      fileId: "drive-file-cross-owner",
+      ownerUserId: "owner-b",
+      operationToken: "operation-token-3"
+    }),
     error => error.code === "23503"
   );
   await assert.rejects(
-    insert({ ...lease, recipientUserId: "student-from-another-school", operationToken: "operation-token-4" }),
+    insert({
+      ...lease,
+      fileId: "drive-file-cross-recipient",
+      recipientUserId: "student-b",
+      operationToken: "operation-token-4"
+    }),
     error => error.code === "23503"
   );
 
