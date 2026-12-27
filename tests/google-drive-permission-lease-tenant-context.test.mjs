@@ -101,7 +101,7 @@ test("owner reconnect performs exact-scope recovery before retrying revocations"
   const retry = lifecycle.slice(retryStart);
   assert.ok(recoveryStart >= 0 && retryStart > recoveryStart);
   assert.match(recovery, /status: "RECOVERY_REQUIRED"/);
-  assert.match(recovery, /updatedAt: \{ lt: staleClaimBefore \}/);\n  assert.match(recovery, /Date\.now\(\) - 10 \* 60_000/);\n  assert.match(recovery, /input\.actor\.id !== input\.ownerUserId/);
+  assert.doesNotMatch(recovery, /staleClaimBefore|10 \* 60_000|status: "ACTIVE"/);\n  assert.match(recovery, /An abandoned ACTIVE claim is never taken over/);\n  assert.match(recovery, /input\.actor\.id !== input\.ownerUserId/);
   assert.match(recovery, /ownerConnection\.googleSubject !== lease\.ownerGoogleSubject/);
   assert.match(recovery, /verifyGoogleDrivePermissionGrantOwnerScope\(tx, grantInput\)/);
   assert.match(recovery, /lease\.managedBySaga && lease\.permissionId === providerPermission\.id/);
