@@ -243,3 +243,13 @@ Tracking: [Draft PR #395](https://github.com/engrken/mysaga/pull/395) contains t
 
 
 Validation correction for [PR #395](https://github.com/engrken/mysaga/pull/395): the first Learning Workspace workflow reached the tenant route contract test and failed only because the assertion used a stale variable name. The implementation's variable is `managerIdentityValid`; the test now matches it. This is a test assertion correction, not evidence of a passing rerun. Type-check/build and the remaining workflow steps must still complete successfully.
+
+
+## Next prioritized tenant-management review — student removal and bulk import
+
+Two adjacent privileged operations remain open after the student portal-account change in [PR #395](https://github.com/engrken/mysaga/pull/395):
+
+1. `src/app/api/tenant-management/schools/[schoolId]/student-removals/route.ts` calls `verifyManagerPassword`, which reads the actor password hash via root Prisma before the remove/restore transaction. A school-admin revocation can race that preflight. Revalidate the same active school-admin principal and verify its password in the transaction that archives/restores the student. Keep the Google Drive entitlement reconciliation after commit.
+2. `src/app/api/tenant-management/schools/[schoolId]/student-directory/import/route.ts` also checks the actor password via root Prisma before its import transaction. Move current-admin verification into the same transaction as directory inserts and audit. Apply a streamed byte cap sized for up to 250 schema-bounded rows (not the 2 KiB cap used by small JSON operations).
+
+Both routes retain a deliberate platform tenant-manager cross-school path today; design and test that separately instead of treating it as an ordinary school principal. These are identified follow-ups, not completed fixes.
