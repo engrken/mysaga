@@ -15,10 +15,10 @@ test("Drive permission lease schema is unique per school, file and recipient Goo
   assert.match(schema, /enum GoogleDrivePermissionLeaseAction\s*\{\s*GRANT\s+REVOKE\s*\}/);
   assert.match(schema, /enum GoogleDrivePermissionLeaseStatus\s*\{\s*ACTIVE\s+RECOVERY_REQUIRED\s*\}/);
   assert.match(model, /@@id\(\[schoolId, fileId, googleSubject\]/);
-  assert.match(model, /operationToken\\s+String\\s+@unique/);
-  assert.match(model, /ownerGoogleSubject\\s+String/);
-  assert.match(model, /subjectId\\s+String/);
-  assert.match(model, /managedBySaga\\s+Boolean/);
+  assert.match(model, /operationToken\s+String\s+@unique/);
+  assert.match(model, /ownerGoogleSubject\s+String/);
+  assert.match(model, /subjectId\s+String/);
+  assert.match(model, /managedBySaga\s+Boolean/);
   assert.match(model, /owner\s+User[\s\S]*?fields: \[schoolId, ownerUserId\]/);
   assert.match(model, /recipient\s+User[\s\S]*?fields: \[schoolId, recipientUserId\]/);
   assert.match(schema, /googleDrivePermissionLeases GoogleDrivePermissionLease\[\]/);
