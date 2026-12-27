@@ -909,12 +909,10 @@ export async function recoverGoogleDrivePermissionLeasesForOwner(input: {
           const recordWhere = lease.permissionRecordId
             ? { id: lease.permissionRecordId, schoolId: lease.schoolId }
             : {
-                schoolId_fileId_googleSubject_entitlementKey: {
-                  schoolId: lease.schoolId,
-                  fileId: lease.fileId,
-                  googleSubject: lease.googleSubject,
-                  entitlementKey: lease.entitlementKey ?? ""
-                }
+                schoolId: lease.schoolId,
+                fileId: lease.fileId,
+                googleSubject: lease.googleSubject,
+                entitlementKey: lease.entitlementKey ?? ""
               };
           const noProviderPermission = !providerPermission || providerMissing;
           await tx.googleDriveFilePermission.updateMany({
