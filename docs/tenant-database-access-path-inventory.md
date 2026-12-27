@@ -240,3 +240,6 @@ Source regression coverage is added to `tests/tenant-roster-manual-actions.test.
 
 
 Tracking: [Draft PR #395](https://github.com/engrken/mysaga/pull/395) contains this source/CI-only hardening. The new exact-head test/build checks are pending; do not treat this route as Production-hardened until the PR is reviewed and released.
+
+
+Validation correction for [PR #395](https://github.com/engrken/mysaga/pull/395): the first Learning Workspace workflow reached the tenant route contract test and failed only because the assertion used a stale variable name. The implementation's variable is `managerIdentityValid`; the test now matches it. This is a test assertion correction, not evidence of a passing rerun. Type-check/build and the remaining workflow steps must still complete successfully.
