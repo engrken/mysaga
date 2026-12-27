@@ -95,6 +95,9 @@ function actorRecordScope(
       owner: { is: { id: actor.id, schoolId, role: "STUDENT" } }
     };
   }
+  if (!recipientUserId) {
+    throw new Error("Administrative Drive cleanup requires an exact student recipient ID.");
+  }
   return {
     recipient: { is: { id: recipientUserId, schoolId, role: "STUDENT" } }
   };
