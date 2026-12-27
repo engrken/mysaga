@@ -116,6 +116,22 @@ test("school-level student removal is reversible, audited, and preserves academi
   assert.match(roster, /RESTORE_REQUIRES_EMAIL_OTP/);
   assert.match(teacherRoute, /subject\.gradeStatus !== "DRAFT"/);
   assert.doesNotMatch(removal, /enrollment\.delete\(/);
+
+  // Public registration and roster archival serialize on the same directory row.
+  const registration = read("src/app/api/auth/register/route.ts");
+  const registrationTxStart = registration.indexOf("const user = await prisma.$transaction");
+  const registrationTxEnd = registration.indexOf("if (!user)", registrationTxStart);
+  const registrationTx = registration.slice(registrationTxStart, registrationTxEnd);
+  const registrationDirectoryLock = registrationTx.indexOf('FROM "StudentDirectory"');
+  const registrationRemovalCheck = registrationTx.indexOf("tx.studentSchoolRemoval.findFirst");
+  assert.ok(registrationDirectoryLock >= 0 && registrationRemovalCheck > registrationDirectoryLock);
+  assert.match(registrationTx, /studentNumber: normalizedStudentNumber!, restoredAt: null/);
+  assert.match(registration, /error\.message === "STUDENT_REMOVED"[\s\S]*?status: 409/);
+
+  const removalDirectoryLock = removal.indexOf('FROM "StudentDirectory"');
+  const removalUserLock = removal.indexOf('FROM "User"');
+  assert.ok(removalDirectoryLock >= 0 && removalUserLock > removalDirectoryLock,
+    "Roster removal must lock StudentDirectory before it reads/locks the User row.");
 });
 
 
