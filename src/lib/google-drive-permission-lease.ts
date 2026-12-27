@@ -13,6 +13,11 @@ export type GoogleDrivePermissionLeaseInput = {
   ownerUserId: string;
   recipientUserId: string;
   recipientGoogleEmail: string;
+  ownerGoogleSubject: string;
+  subjectId: string;
+  activityId?: string | null;
+  lmsActivityId?: string | null;
+  submissionId?: string | null;
   purpose: "CLASS_MATERIAL" | "STUDENT_SUBMISSION";
   entitlementKey?: string | null;
   permissionRecordId?: string | null;
@@ -40,7 +45,8 @@ export async function claimGoogleDrivePermissionLease(
     INSERT INTO "GoogleDrivePermissionLease" (
       "schoolId", "fileId", "googleSubject", "action", "status",
       "operationToken", "ownerUserId", "recipientUserId",
-      "recipientGoogleEmail", "purpose", "entitlementKey",
+      "recipientGoogleEmail", "ownerGoogleSubject", "subjectId", "activityId",
+      "lmsActivityId", "submissionId", "purpose", "entitlementKey",
       "permissionRecordId", "permissionId", "createdAt", "updatedAt"
     )
     VALUES (
@@ -48,8 +54,9 @@ export async function claimGoogleDrivePermissionLease(
       ${input.action}::"GoogleDrivePermissionLeaseAction",
       'ACTIVE'::"GoogleDrivePermissionLeaseStatus",
       ${operationToken}, ${input.ownerUserId}, ${input.recipientUserId},
-      ${input.recipientGoogleEmail.trim().toLowerCase()},
-      ${input.purpose}::"GoogleDrivePermissionPurpose",
+      ${input.recipientGoogleEmail.trim().toLowerCase()}, ${input.ownerGoogleSubject},
+      ${input.subjectId}, ${input.activityId ?? null}, ${input.lmsActivityId ?? null},
+      ${input.submissionId ?? null}, ${input.purpose}::"GoogleDrivePermissionPurpose",
       ${input.entitlementKey ?? null}, ${input.permissionRecordId ?? null},
       ${input.permissionId ?? null}, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
     )
