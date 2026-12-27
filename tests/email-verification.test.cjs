@@ -9,7 +9,12 @@ function setup({ failingAddress } = {}) {
   const deliveries = new Map();
   const table = {
     async create({ data }) { records.set(data.id, { attempts: 0, usedAt: null, ...data }); },
-    async deleteMany({ where }) { return { count: where.id && records.delete(where.id) ? 1 : 0 }; },
+    async deleteMany({ where }) {
+      const row = records.get(where.id);
+      if (!row || (where.bindingHash && row.bindingHash !== where.bindingHash)) return { count: 0 };
+      records.delete(where.id);
+      return { count: 1 };
+    },
     async updateMany({ where, data }) {
       const row = records.get(where.id);
       if (!row || row.bindingHash !== where.bindingHash || row.usedAt !== null
@@ -21,8 +26,15 @@ function setup({ failingAddress } = {}) {
     }
   };
   const db = { emailVerificationChallenge: table };
+  const scopeCalls = [];
   const mocks = {
-    "@/lib/prisma": { prisma: db },
+    "@/lib/prisma": { prisma: { $transaction: async work => work(db) } },
+    "@/lib/tenant-context": {
+      withPublicEmailChallengeContextInTransaction: async (transaction, scope, operation) => {
+        scopeCalls.push({ ...scope });
+        return operation(transaction);
+      }
+    },
     "@/lib/mailer": { sendPortalEmail: async ({ to, text }) => {
       if (to === failingAddress) throw new Error("SMTP delivery failed");
       deliveries.set(to, text.match(/\b\d{6}\b/)[0]);
@@ -33,7 +45,7 @@ function setup({ failingAddress } = {}) {
   const exports = {};
   const scopedRequire = name => mocks[name] || require(name);
   new Function("require", "exports", "process", compiled)(scopedRequire, exports, { env: { AUTH_SECRET: "synthetic-signing-secret-for-unit-tests" } });
-  return { db, records, code: (email = [...deliveries.keys()][0]) => deliveries.get(email), ...exports };
+  return { db, records, scopeCalls, code: (email = [...deliveries.keys()][0]) => deliveries.get(email), ...exports };
 }
 
 test("verification is bound to its school, account and purpose and can be consumed once", async () => {
@@ -81,4 +93,37 @@ test("an email change challenge is removed when one address cannot receive the c
   await assert.rejects(issueEmailChangeChallenge(["profile-email-change", current, next], current, next));
   assert.match(code(current), /^\d{6}$/);
   assert.equal(records.size, 0);
+});
+
+
+test("challenge create, consume, and failed-delivery cleanup always use the exact opaque ID and HMAC binding", async () => {
+  const { issueEmailChallenge, consumeEmailChallenge, emailChallengeBindingHash, scopeCalls, db, code, records } = setup();
+  const binding = ["register", "school-1", "teacher@example.test", "faculty-9"];
+  const id = await issueEmailChallenge(binding, binding[2]);
+  const expected = { id, bindingHash: emailChallengeBindingHash(binding) };
+  assert.deepEqual(scopeCalls[0], expected, "Challenge creation must use the exact ID and binding hash.");
+
+  assert.equal(await consumeEmailChallenge(db, binding, id, code()), true);
+  assert.deepEqual(scopeCalls[1], expected, "Challenge consumption must use the same exact capability.");
+
+  const failing = setup({ failingAddress: "fail@example.test" });
+  await assert.rejects(failing.issueEmailChallenge(["register", "school-2", "fail@example.test"], "fail@example.test"));
+  assert.equal(failing.records.size, 0, "A failed mail dispatch must remove only its own challenge.");
+  assert.equal(failing.scopeCalls.length, 2);
+  assert.deepEqual(failing.scopeCalls[0], failing.scopeCalls[1],
+    "Failed-delivery cleanup must reuse the same ID and binding hash used for creation.");
+});
+
+test("email challenge issuance no longer performs global expired-row deletion", () => {
+  const fs = require("node:fs");
+  const source = fs.readFileSync(path.join(__dirname, "../src/lib/email-verification.ts"), "utf8");
+  assert.doesNotMatch(source, /emailVerificationChallenge\.deleteMany\(\s*\{\s*where:\s*\{\s*expiresAt/);
+  assert.match(source, /withPublicEmailChallengeContextInTransaction/);
+});
+
+test("public quick-check consumes its challenge inside a transaction rather than through the root Prisma client", () => {
+  const source = fs.readFileSync(path.join(__dirname, "../src/app/api/quick-check/route.ts"), "utf8");
+  assert.ok(source.includes("prisma.$transaction("));
+  assert.ok(source.includes("consumeEmailChallenge(tx, binding, challengeId!, code!)"));
+  assert.doesNotMatch(source, /consumeEmailChallenge\(prisma,/);
 });

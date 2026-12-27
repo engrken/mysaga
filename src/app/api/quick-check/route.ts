@@ -50,7 +50,13 @@ export async function POST(request: Request) {
     }
     return NextResponse.json({ challengeId: id }, { status: 202, headers: { "Cache-Control": "no-store" } });
   }
-  if (!profile || !matches || !(await consumeEmailChallenge(prisma, binding, challengeId, code))) {
+  if (!profile || !matches) {
+    return NextResponse.json({ error: "The verification code is invalid, expired, or already used." }, { status: 400 });
+  }
+  const challengeAccepted = await prisma.$transaction(
+    tx => consumeEmailChallenge(tx, binding, challengeId!, code!)
+  );
+  if (!challengeAccepted) {
     return NextResponse.json({ error: "The verification code is invalid, expired, or already used." }, { status: 400 });
   }
 

@@ -3336,3 +3336,14 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Removed an obsolete comment that claimed the context helpers were not used by any application path. The helper still does not enforce isolation without table-by-table RLS policies and restricted runtime grants.
 - PR #365 remains Draft. Six automatically triggered Actions passed on the recorded head; its separate manual-only comprehensive session/auth/tenant workflow was not dispatched. Do not treat account-wide session revocation as released.
 - No SAGA Neon endpoint, compute, branch, query, migration, Production data, R2 object/bucket, Cloudflare token, Vercel setting/environment, secret, deployment, restore or workflow dispatch was used for this documentation/source-comment update.
+
+
+## 2026-12-27 — Generic email verification challenge capability (source/CI only)
+
+- Opened PR #390 after checking the actual SAGA `main` implementation against the tenant-context design note. The note described exact challenge scoping, but the shared `email-verification.ts` service still used root Prisma challenge create/consume calls and globally deleted every expired challenge during public issuance.
+- Updated shared challenge creation, consumption/attempt accounting, and failed-mail cleanup to use `withPublicEmailChallengeContextInTransaction` with the exact opaque challenge ID and server-generated HMAC binding hash.
+- Removed all-expired-row deletion from public challenge issuance. Expired-row retention cleanup is explicitly deferred to a separate bounded worker capability.
+- Moved public quick-check challenge consumption from the root Prisma client into an interactive transaction. All other production consume callers already supply their enclosing transaction; class-invitation login retains its invitation/user scope and uses the same challenge helper.
+- Added unit coverage for exact ID/hash scope, failed-delivery cleanup, no global expired-row deletion, and quick-check transaction use. Added `tests/email-verification.test.cjs` to `npm run test:identity`.
+- The final challenge/identity work remains source/CI-only. It does not complete the entire public registration transaction: invitation claim, school creation, User creation, StudentDirectory/Enrollment linking and other pre-session identity paths still need a purpose-bound registration scope before any Production RLS rollout.
+- No SAGA Neon endpoint, compute, branch, query, migration, Production data, RLS policy, role/grant, R2 object/bucket, Cloudflare token, Vercel setting/environment, secret, email dispatch, restore, workflow dispatch or deployment was used.
