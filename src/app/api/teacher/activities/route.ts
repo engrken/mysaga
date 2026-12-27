@@ -841,6 +841,7 @@ export async function POST(request: Request) {
   if (input.action === "draft" && input.activityId && response.status < 400) {
     try {
       const cleanup = await reconcileGoogleDrivePermissionEntitlements({
+        actor: { kind: "OWNER", id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER" },
         schoolId: teacher.schoolId,
         subjectId: input.subjectId,
         activityId: input.activityId,
@@ -989,6 +990,7 @@ export async function DELETE(request: Request) {
   if (response.status < 400) {
     try {
       const cleanup = await reconcileGoogleDrivePermissionEntitlements({
+        actor: { kind: "OWNER", id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER" },
         schoolId: teacher.schoolId,
         entitlementKey: `class-activity:${activityId}`,
         purpose: "CLASS_MATERIAL"
