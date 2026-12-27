@@ -288,6 +288,11 @@ async function recordDrivePermission(input: GrantRecordInput, accessToken: strin
     ownerUserId: input.ownerUserId,
     recipientUserId: input.recipientUserId,
     recipientGoogleEmail: normalizedEmail(input.recipientGoogleEmail),
+    ownerGoogleSubject: input.ownerGoogleSubject,
+    subjectId: input.subjectId,
+    activityId: input.activityId ?? null,
+    lmsActivityId: input.lmsActivityId ?? null,
+    submissionId: input.submissionId ?? null,
     purpose: input.purpose,
     entitlementKey
   };
