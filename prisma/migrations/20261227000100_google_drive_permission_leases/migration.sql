@@ -16,6 +16,7 @@ CREATE TABLE "GoogleDrivePermissionLease" (
     "ownerUserId" TEXT NOT NULL,
     "recipientUserId" TEXT NOT NULL,
     "recipientGoogleEmail" TEXT NOT NULL,
+    "managedBySaga" BOOLEAN NOT NULL DEFAULT false,
     "ownerGoogleSubject" TEXT NOT NULL,
     "subjectId" TEXT NOT NULL,
     "activityId" TEXT,
