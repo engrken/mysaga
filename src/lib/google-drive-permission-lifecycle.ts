@@ -583,23 +583,16 @@ export async function recoverGoogleDrivePermissionLeasesForOwner(input: {
     throw new Error("Drive lease recovery must be requested by the exact original permission owner.");
   }
 
-  // ACTIVE claims are never reclaimed by a background timer. Only this
-  // explicit reconnect path may inspect a claim that has been idle for 10 minutes.
-  const staleClaimBefore = new Date(Date.now() - 10 * 60_000);
-  const recoverableLeaseStates = {
-    OR: [
-      { status: "RECOVERY_REQUIRED" as const },
-      { status: "ACTIVE" as const, updatedAt: { lt: staleClaimBefore } }
-    ]
-  };
-
+  // Only an operation that explicitly recorded an uncertain provider result
+  // is recoverable here. An abandoned ACTIVE claim is never taken over based
+  // on age because the original provider request could still be in flight.
   const leases = await withLifecycleTransaction(input.actor, input.schoolId, tx =>
     tx.googleDrivePermissionLease.findMany({
       where: {
         schoolId: input.schoolId,
         ownerUserId: input.ownerUserId,
         purpose: input.purpose,
-        ...recoverableLeaseStates
+        status: "RECOVERY_REQUIRED"
       },
       orderBy: { updatedAt: "asc" },
       select: {
@@ -652,7 +645,7 @@ export async function recoverGoogleDrivePermissionLeasesForOwner(input: {
             fileId: lease.fileId,
             googleSubject: lease.googleSubject,
             operationToken: lease.operationToken,
-            ...recoverableLeaseStates
+            status: "RECOVERY_REQUIRED"
           },
           select: { operationToken: true }
         });
@@ -853,7 +846,7 @@ export async function recoverGoogleDrivePermissionLeasesForOwner(input: {
             fileId: lease.fileId,
             googleSubject: lease.googleSubject,
             operationToken: lease.operationToken,
-            ...recoverableLeaseStates
+            status: "RECOVERY_REQUIRED"
           },
           select: { operationToken: true }
         });
@@ -991,9 +984,9 @@ export async function recoverGoogleDrivePermissionLeasesForOwner(input: {
             fileId: lease.fileId,
             googleSubject: lease.googleSubject,
             operationToken: lease.operationToken,
-            ...recoverableLeaseStates
+            status: "RECOVERY_REQUIRED"
           },
-          data: { status: "RECOVERY_REQUIRED", lastError: message.slice(0, 1000) }
+          data: { lastError: message.slice(0, 1000) }
         })
       ).catch(() => undefined);
     }
