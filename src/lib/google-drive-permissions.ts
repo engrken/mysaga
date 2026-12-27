@@ -1,5 +1,11 @@
 import { withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { googleDriveAccessToken, googleDriveRequest } from "@/lib/google-drive";
+import {
+  claimGoogleDrivePermissionLease,
+  releaseGoogleDrivePermissionLease,
+  retainGoogleDrivePermissionLeaseForRecovery,
+  updateGoogleDrivePermissionLease
+} from "@/lib/google-drive-permission-lease";
 
 type PermissionPurpose = "CLASS_MATERIAL" | "STUDENT_SUBMISSION";
 
@@ -274,9 +280,24 @@ async function recordDrivePermission(input: GrantRecordInput, accessToken: strin
       entitlementKey
     }
   };
-  const previouslyManagedPermissions = await withPermissionOwnerTransaction(input, async tx => {
+  const leaseInput = {
+    schoolId: input.schoolId,
+    fileId: input.fileId,
+    googleSubject: input.recipientGoogleSubject,
+    action: "GRANT" as const,
+    ownerUserId: input.ownerUserId,
+    recipientUserId: input.recipientUserId,
+    recipientGoogleEmail: normalizedEmail(input.recipientGoogleEmail),
+    purpose: input.purpose,
+    entitlementKey
+  };
+
+  // Claim the same durable file/recipient slot used by revocation before
+  // inspecting or creating the provider permission.
+  const claim = await withPermissionOwnerTransaction(input, async tx => {
     await verifyPermissionOwnerScope(tx, input);
-    return tx.googleDriveFilePermission.findMany({
+    const operationToken = await claimGoogleDrivePermissionLease(tx, leaseInput);
+    const previouslyManagedPermissions = await tx.googleDriveFilePermission.findMany({
       where: {
         schoolId: input.schoolId,
         fileId: input.fileId,
@@ -287,29 +308,32 @@ async function recordDrivePermission(input: GrantRecordInput, accessToken: strin
       },
       select: { permissionId: true }
     });
+    return { operationToken, previouslyManagedPermissions };
   });
 
+  let permission: DirectPermissionResult | null = null;
   try {
-    const permission = await ensureDirectReaderPermission(
+    permission = await ensureDirectReaderPermission(
       accessToken,
       input.fileId,
       input.recipientGoogleEmail
     );
     // One Google Drive permission can authorize several independent SAGA entitlements.
-    // Carry ownership to a new entitlement row only when the provider permission ID
-    // matches a permission previously created by SAGA for this file and recipient.
+    // Carry ownership only when the provider permission is newly created by SAGA
+    // or matches an exact permission ID already proven to be SAGA-managed.
     const managedBySaga = permission.managedBySaga ||
-      previouslyManagedPermissions.some(record => record.permissionId === permission.permissionId);
+      claim.previouslyManagedPermissions.some(record => record.permissionId === permission!.permissionId);
 
-    // Revalidate the exact owner and class/submission before persisting provider results.
+    // Revalidate the exact owner and attachment/submission before persisting.
+    // The lease and entitlement write commit together; a grant cannot overlap a revoke.
     return await withPermissionOwnerTransaction(input, async tx => {
       await verifyPermissionOwnerScope(tx, input);
-      return tx.googleDriveFilePermission.upsert({
+      const record = await tx.googleDriveFilePermission.upsert({
         where: unique,
         create: {
           schoolId: input.schoolId,
           fileId: input.fileId,
-          permissionId: permission.permissionId,
+          permissionId: permission!.permissionId,
           googleSubject: input.recipientGoogleSubject,
           googleEmail: normalizedEmail(input.recipientGoogleEmail),
           entitlementKey,
@@ -329,7 +353,7 @@ async function recordDrivePermission(input: GrantRecordInput, accessToken: strin
           lastError: null
         },
         update: {
-          permissionId: permission.permissionId,
+          permissionId: permission!.permissionId,
           googleEmail: normalizedEmail(input.recipientGoogleEmail),
           ownerUserId: input.ownerUserId,
           ownerGoogleSubject: input.ownerGoogleSubject,
@@ -347,19 +371,33 @@ async function recordDrivePermission(input: GrantRecordInput, accessToken: strin
           lastError: null
         }
       });
+      await updateGoogleDrivePermissionLease(tx, leaseInput, claim.operationToken, {
+        permissionRecordId: record.id,
+        permissionId: permission!.permissionId,
+        status: "ACTIVE",
+        lastError: null
+      });
+      await releaseGoogleDrivePermissionLease(tx, leaseInput, claim.operationToken);
+      return record;
     });
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : "Google Drive permission could not be provisioned.";
-    // A failed permission row is useful only while the original owner remains valid.
-    // Do not bypass the principal check just to write failure telemetry for a stale owner.
+    // The provider outcome may be ambiguous (including a timeout after Google
+    // accepted a create). Retain the claim for explicit recovery rather than
+    // allowing a concurrent revocation or grant to race an unrecorded permission.
     try {
       await withPermissionOwnerTransaction(input, async tx => {
         await verifyPermissionOwnerScope(tx, input);
-        return tx.googleDriveFilePermission.upsert({
+        const managedBySaga = Boolean(permission && (
+          permission.managedBySaga ||
+          claim.previouslyManagedPermissions.some(record => record.permissionId === permission!.permissionId)
+        ));
+        const failedRecord = await tx.googleDriveFilePermission.upsert({
           where: unique,
           create: {
             schoolId: input.schoolId,
             fileId: input.fileId,
+            permissionId: permission?.permissionId ?? null,
             googleSubject: input.recipientGoogleSubject,
             googleEmail: normalizedEmail(input.recipientGoogleEmail),
             entitlementKey,
@@ -372,18 +410,26 @@ async function recordDrivePermission(input: GrantRecordInput, accessToken: strin
             submissionId: input.submissionId ?? null,
             purpose: input.purpose,
             status: "FAILED",
-            managedBySaga: false,
+            managedBySaga,
             lastError: message.slice(0, 1000)
           },
           update: {
             status: "FAILED",
-            lastError: message.slice(0, 1000),
-            lastVerifiedAt: new Date()
+            ...(permission ? { permissionId: permission.permissionId, managedBySaga } : {}),
+            lastVerifiedAt: new Date(),
+            lastError: message.slice(0, 1000)
           }
+        });
+        await updateGoogleDrivePermissionLease(tx, leaseInput, claim.operationToken, {
+          status: "RECOVERY_REQUIRED",
+          permissionRecordId: failedRecord.id,
+          ...(permission ? { permissionId: permission.permissionId } : {}),
+          lastError: message
         });
       });
     } catch {
-      // Preserve the original provider/database failure if the owner principal expired.
+      // A stale/invalid owner cannot be used to write failure telemetry. The
+      // original durable claim remains present and continues to block changes.
     }
     throw cause;
   }
