@@ -3360,3 +3360,14 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added source regression tests for the actor model, owner/recipient relation scope, manager identity/school locking, exact-owner retries, provider-call ordering, and non-SAGA/inherited permission preservation. Wired into Learning Workspace and Google Drive integration validation.
 - Residual concurrency risk is documented: because provider deletion must remain outside the DB transaction, a new entitlement could still race in the narrow interval after the final database recheck and before the external DELETE. A durable per-file revocation lease/claim that is also honored by the grant writer is needed before claiming race-free revocation.
 - Source/CI only: no Drive permission was actually granted or revoked, no Google OAuth scope/provider grant changed, and no Production DB, RLS/grant, Neon resource, secret/environment, merge or deployment change was performed.
+
+## 2026-12-27 — Google Drive grant/revoke serialization and owner recovery (source/CI preparation)
+
+- Added a durable, tenant-keyed permission lease for each `schoolId + fileId + recipient Google subject`. Grant and revoke writers claim the same unique key inside an owner/authority-scoped transaction before making provider calls; competing operations fail closed.
+- The grant path now commits its entitlement record and releases the claim atomically. Provider uncertainty retains the claim as `RECOVERY_REQUIRED` with the exact permission ID and SAGA ownership provenance where known.
+- The revocation path now holds the same claim through provider inspection/deletion and releases it only with the entitlement ledger update. Shared entitlements, inherited permissions, and owner-managed permissions remain protected.
+- Added a reconnect-triggered recovery path restricted to the original same-school owner and original Google subject. It verifies the provider state before resolving the lease; it retries deletion only for the exact, still-direct SAGA-managed reader permission. Unknown provider IDs are treated as owner-managed, not adopted as SAGA-owned.
+- Stale `ACTIVE` claims are considered only during this explicit owner reconnect flow and only after a 10-minute idle guard. There is no background expiry or automatic takeover. Mismatched/inherited/otherwise uncertain provider state remains blocked for manual review.
+- Added the Prisma lease model and migration with composite same-school owner/recipient foreign keys; added source contracts and an isolated PostgreSQL migration/concurrency test; wired both focused regression workflows.
+- CI has not yet run for this new stacked branch. This entry records source preparation only. No Neon resource, Production database, live Google Drive permission, OAuth scope/provider grant, secret/environment, merge, or deployment was changed.
+
