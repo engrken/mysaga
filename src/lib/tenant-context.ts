@@ -752,7 +752,7 @@ export function withTenantManagerSchoolContextTransaction<TResult>(
     callback: (transaction: Prisma.TransactionClient) => Promise<T>
   ) => prisma.$transaction(callback, TENANT_TRANSACTION_OPTIONS);
 
-  return withTransactionLocalTenantContext(
+  return withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
     runTransaction,
     "tenant-manager-identity-bootstrap-v1",
     TENANT_CONTEXT_SETTING_NAMES.tenantManagerIdentity,
@@ -796,7 +796,7 @@ export function withTenantManagerSchoolContextTransaction<TResult>(
         if (bootstrapOwners.length !== 1) throw new TenantManagerContextError();
       }
 
-      return withTransactionLocalTenantContext(
+      return withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
         async callback => callback(transaction),
         schoolId,
         TENANT_CONTEXT_SETTING_NAMES.school,
