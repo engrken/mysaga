@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
+import type { Prisma } from "@/generated/prisma/client";
 import { configuredTenantManagerEmail, requireSchoolAdmin } from "@/lib/auth";
 import { emailDeliveryConfigured, sendPortalEmail } from "@/lib/mailer";
 import { prisma } from "@/lib/prisma";
@@ -75,7 +76,7 @@ export async function POST(request: Request, { params }: Context) {
     // enrollment linking, password-reset token creation and audit event must
     // commit together. A normal school admin holds the principal's FOR SHARE
     // lock for the full operation, so admin revocation cannot race this write.
-    const provision = async (tx: import("@/generated/prisma/client").Prisma.TransactionClient) => {
+    const provision = async (tx: Prisma.TransactionClient) => {
       let passwordHash: string;
 
       if (manager.isTenantManager) {
@@ -274,7 +275,7 @@ export async function POST(request: Request, { params }: Context) {
           provision
         );
 
-    await clearAuthThrottle(throttle.key);
+    await clearAuthThrottle(throttle.key).catch(() => undefined);
 
     const activationUrl = portalAppUrl("/reset-password");
     activationUrl.searchParams.set("mode", "activate");
