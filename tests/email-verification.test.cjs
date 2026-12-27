@@ -97,7 +97,7 @@ test("an email change challenge is removed when one address cannot receive the c
 
 
 test("challenge create, consume, and failed-delivery cleanup always use the exact opaque ID and HMAC binding", async () => {
-  const { issueEmailChallenge, consumeEmailChallenge, emailChallengeBindingHash, scopeCalls, db, code, records } = setup();
+  const { issueEmailChallenge, consumeEmailChallenge, emailChallengeBindingHash, scopeCalls, db, code } = setup();
   const binding = ["register", "school-1", "teacher@example.test", "faculty-9"];
   const id = await issueEmailChallenge(binding, binding[2]);
   const expected = { id, bindingHash: emailChallengeBindingHash(binding) };

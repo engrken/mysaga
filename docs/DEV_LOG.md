@@ -3371,3 +3371,10 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Wired the exclusive path into password change, email change, and sign-out-all-devices final mutation transactions. Read-only/preflight and security-OTP-only operations retain the normal shared principal path.
 - Updated regression assertions to check the exclusive lock contract and current quick-check transaction-bound challenge call. The branch remains Draft pending exact-head automatic CI and the separate manual-only session/auth/tenant validation.
 - No SAGA Neon/Production database, RLS policy/grant, R2 object/bucket, Cloudflare setting, Vercel setting, secret, manual workflow dispatch, or deployment was touched.
+
+## 2026-12-27 — Correct SAGA session PR lint targets after exact-head CI
+
+- The first full automatic CI wave on the reconciled session-revocation PR passed dependency security, secret scanning, and Live Quiz PostgreSQL integration. The Learning Workspace, Class Messenger and Google Chat suites reached their lint stage and failed on the same introduced lint-target issue.
+- Removed CommonJS `.cjs` tests from the ESLint command (they remain executed by the Node test scripts); ESLint's repository rules reject `require()` in these source-test files, so they must not be added to this TypeScript/source lint target.
+- Removed the obsolete shared principal helper import from the email-change route and an unused test fixture binding. These changes remove the remaining lint warnings so `--max-warnings=0` can pass.
+- The migration SQL diagnostic messages emitted in the Google Chat workflow were expected negative-case integration probes, not the failing step. The job's actual failure is the shared lint target; the workflow must be rerun on the corrected head.

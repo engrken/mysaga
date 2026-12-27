@@ -6,7 +6,6 @@ import { consumeEmailChallenge, emailChallengeBindingHash, issueEmailChangeChall
 import {
   SchoolPrincipalContextError,
   withPublicEmailChallengeContextInTransaction,
-  withSchoolPrincipalContextTransaction,
   withSchoolPrincipalForUpdateContextTransaction
 } from "@/lib/tenant-context";
 import { emailDeliveryConfigured, sendPortalEmail } from "@/lib/mailer";
