@@ -119,6 +119,24 @@ async function withConfirmedAdminTransaction<TResult>(
       }
       if (!managerIdentityValid) throw new Error("TENANT_MANAGER_ACCESS_REVOKED");
 
+      // The platform manager crosses school boundaries, so explicitly lock
+      // and revalidate the target school's lifecycle before importing.
+      const schools = await transaction.$queryRaw<Array<{
+        isActive: boolean;
+        subscriptionStatus: string;
+        subscriptionExpiresAt: Date | null;
+      }>>`
+        SELECT "isActive", "subscriptionStatus", "subscriptionExpiresAt"
+        FROM "School"
+        WHERE "id" = ${schoolId}
+        FOR SHARE
+      `;
+      const school = schools[0];
+      if (!school || !school.isActive || school.subscriptionStatus !== "ACTIVE" ||
+          (school.subscriptionExpiresAt && school.subscriptionExpiresAt <= new Date())) {
+        throw new Error("SCHOOL_NOT_ACTIVE");
+      }
+
       return verifyAndRun(transaction, actor.passwordHash);
     }, { maxWait: 10_000, timeout: 30_000 });
   }
