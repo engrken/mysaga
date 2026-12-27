@@ -3356,3 +3356,13 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Extended the tenant roster regression suite to assert the shared `StudentDirectory` then `User` lock ordering and the in-transaction removal recheck.
 - This is a targeted race fix only. The wider public registration transaction still needs a purpose-bound capability for invitation claim, school creation, User creation and student-directory/enrollment linking before Production RLS can be considered.
 - No schema/migration, SAGA Neon endpoint/compute/branch/query, Production data, role/grant, RLS policy, R2 object/bucket, Cloudflare setting, Vercel environment, secret, provider dispatch, manual workflow or deployment was changed.
+
+
+## 2026-12-27 — Harden school administrator assignment boundary (source/CI only)
+
+- Updated `PATCH /api/tenant-management/schools/[schoolId]/administrators` to parse JSON through the streamed 2 KiB request-body limiter and return 413 for oversized requests.
+- Moved target-teacher lookup and platform-manager identity classification into the same mutation transaction. The transaction first serializes administrator changes with the school advisory lock, then selects the exact same-school TEACHER row `FOR UPDATE`.
+- The locked row is rechecked against the configured platform-manager email/link before any school-admin privilege change. The update is conditional on the exact teacher ID, school, role, current admin flag, email and tenant-manager identity.
+- The last-administrator count and the privilege update remain serialized; the audit event remains in the same transaction. Added a source regression to the existing tenant roster test suite, which is already part of `test:tenant`.
+- This is an endpoint-specific guard, not completion of the platform-manager RLS capability design or the remaining tenant-management route inventory.
+- No SAGA Neon endpoint/compute/branch/query, Production database, RLS policy, role/grant, R2 object/bucket, Cloudflare setting, Vercel environment, secret, provider permission, manual workflow dispatch, merge or deployment was changed.
