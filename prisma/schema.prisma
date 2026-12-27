@@ -1146,6 +1146,11 @@ model GoogleDrivePermissionLease {
   ownerUserId       String
   recipientUserId   String
   recipientGoogleEmail String
+  ownerGoogleSubject String
+  subjectId          String
+  activityId         String?
+  lmsActivityId      String?
+  submissionId       String?
   purpose           GoogleDrivePermissionPurpose
   entitlementKey    String?
   permissionRecordId String?
