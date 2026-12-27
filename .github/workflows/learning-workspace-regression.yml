@@ -6,6 +6,7 @@ on:
       - main
       - security/saga-google-drive-oauth-tenant-20261226
       - security/saga-google-drive-permission-grants-tenant-20261226
+      - security/saga-google-drive-permission-lifecycle-authority-20261227
     paths:
       - ".github/workflows/learning-workspace-regression.yml"
       - "src/components/ClassActivities.tsx"
@@ -53,6 +54,8 @@ jobs:
         run: node --test tests/google-drive-permission-grants-tenant-context.test.mjs
       - name: Run Google Drive permission-lifecycle tenant-context regression tests
         run: node --test tests/google-drive-permission-lifecycle-tenant-context.test.mjs
+      - name: Run Google Drive permission-lease tenant-context regression tests
+        run: node --test tests/google-drive-permission-lease-tenant-context.test.mjs
       - name: Run release manifest and version tests
         run: npm run test:release
       - name: Type-check the application
