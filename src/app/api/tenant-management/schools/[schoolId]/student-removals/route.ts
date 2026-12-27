@@ -24,13 +24,16 @@ export async function POST(request:Request,{params}:Context){
  const studentNumber=parsed.data.studentNumber.trim().toUpperCase(),now=new Date();
  try{
   const result=await prisma.$transaction(async tx=>{
-   const existing=await tx.studentSchoolRemoval.findUnique({where:{schoolId_studentNumber:{schoolId,studentNumber}},select:{restoredAt:true}});if(existing&&!existing.restoredAt)throw new Error("ALREADY_REMOVED");
-   // Match public registration's serialization order on the directory row,
-   // then re-read/lock a portal account that may have been created concurrently.
+   // Match public registration's serialization order on the directory row.
+   // Check the existing archive state only after taking this shared lock so
+   // concurrent archive requests cannot both pass a stale pre-lock read.
    const directories=await tx.$queryRaw<{fullName:string;email:string;updatedAt:Date}[]> `
     SELECT "fullName","email","updatedAt" FROM "StudentDirectory" WHERE "schoolId"=${schoolId} AND upper(btrim("studentNumber"))=${studentNumber} FOR UPDATE
    `;
    const directory=directories[0]??null;
+   const existing=await tx.studentSchoolRemoval.findUnique({where:{schoolId_studentNumber:{schoolId,studentNumber}},select:{restoredAt:true}});
+   if(existing&&!existing.restoredAt)throw new Error("ALREADY_REMOVED");
+   // Re-read/lock a portal account that may have been created concurrently.
    const accounts=await tx.$queryRaw<{id:string;fullName:string;email:string;updatedAt:Date;disabledAt:Date|null}[]> `
     SELECT "id","fullName","email","updatedAt","disabledAt" FROM "User" WHERE "schoolId"=${schoolId} AND "role"='STUDENT' AND upper(btrim("studentNumber"))=${studentNumber} FOR UPDATE
    `;
