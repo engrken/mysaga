@@ -58,7 +58,8 @@
     "test:live-quiz-provider": "node --experimental-strip-types --test tests/live-quiz-provider.test.mjs",
     "test:live-quiz-outbox": "node --experimental-strip-types --test tests/live-quiz-outbox.test.mjs",
     "test:live-quiz-access": "node --experimental-strip-types --test tests/live-quiz-access.test.mjs",
-    "audit:tenant-db:readonly": "node --experimental-strip-types scripts/audit-tenant-database.mjs --confirm-read-only"
+    "audit:tenant-db:readonly": "node --experimental-strip-types scripts/audit-tenant-database.mjs --confirm-read-only",
+    "test:google-drive-permission-lease-migration": "node scripts/validate-google-drive-permission-lease-migration.mjs"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
