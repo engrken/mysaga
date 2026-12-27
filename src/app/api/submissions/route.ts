@@ -406,6 +406,7 @@ export async function POST(request: Request) {
   if (driveFileIdsToRevoke.length) {
     try {
       const cleanup = await reconcileGoogleDrivePermissionEntitlements({
+        actor: { kind: "OWNER", id: student.id, schoolId: student.schoolId, role: "STUDENT" },
         schoolId: student.schoolId,
         subjectId: activity.subjectId,
         submissionId: saved.submissionId,
