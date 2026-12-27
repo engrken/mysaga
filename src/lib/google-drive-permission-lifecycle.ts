@@ -815,12 +815,16 @@ export async function recoverGoogleDrivePermissionLeasesForOwner(input: {
       }
 
       if (lease.action === "REVOKE" && preflight.otherEntitlements === 0 && providerPermission) {
-        await googleDriveRequest(
-          accessToken,
-          "files/" + encodeURIComponent(lease.fileId) + "/permissions/" +
-            encodeURIComponent(lease.permissionId!) + "?supportsAllDrives=true",
-          { method: "DELETE" }
-        );
+        try {
+          await googleDriveRequest(
+            accessToken,
+            "files/" + encodeURIComponent(lease.fileId) + "/permissions/" +
+              encodeURIComponent(lease.permissionId!) + "?supportsAllDrives=true",
+            { method: "DELETE" }
+          );
+        } catch (cause) {
+          if (!isDriveNotFound(cause)) throw cause;
+        }
       }
 
       const managedBySaga = lease.action === "GRANT" && Boolean(
@@ -1008,6 +1012,11 @@ export async function retryGoogleDrivePermissionRevocationsForOwner(input: {
   ) {
     throw new Error("Google Drive revocation retry must be requested by the exact original permission owner.");
   }
+
+  // Resolve any previous provider timeout/partial write before retrying
+  // ordinary FAILED revocations. Recovery remains scoped to this owner and
+  // the exact Google identity just reconnected.
+  await recoverGoogleDrivePermissionLeasesForOwner(input);
 
   const rows = await withLifecycleTransaction(input.actor, input.schoolId, tx =>
     tx.googleDriveFilePermission.findMany({
