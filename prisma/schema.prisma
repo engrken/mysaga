@@ -92,6 +92,7 @@ model School {
   googleDriveStudentConnections GoogleDriveStudentConnection[]
   googleIdentities      GoogleIdentity[]
   googleDriveFilePermissions GoogleDriveFilePermission[]
+  googleDrivePermissionLeases GoogleDrivePermissionLease[]
   googleChatSpaces      GoogleChatSpace[]
   googleChatMemberships GoogleChatMembershipSync[]
   announcements         Announcement[]
@@ -163,6 +164,8 @@ model User {
   googleIdentity           GoogleIdentity?
   googleDrivePermissionsGranted GoogleDriveFilePermission[] @relation("GoogleDrivePermissionOwner")
   googleDrivePermissionsReceived GoogleDriveFilePermission[] @relation("GoogleDrivePermissionRecipient")
+  googleDrivePermissionLeasesOwned GoogleDrivePermissionLease[] @relation("GoogleDrivePermissionLeaseOwner")
+  googleDrivePermissionLeasesReceived GoogleDrivePermissionLease[] @relation("GoogleDrivePermissionLeaseRecipient")
   googleChatSpaces        GoogleChatSpace[] @relation("GoogleChatSpaceTeacher")
   authoredAnnouncements   Announcement[] @relation("AnnouncementAuthor")
   authoredSchoolAnnouncements SchoolAnnouncement[] @relation("SchoolAnnouncementAuthor")
@@ -552,6 +555,16 @@ enum GoogleDrivePermissionStatus {
   ACTIVE
   FAILED
   REVOKED
+}
+
+enum GoogleDrivePermissionLeaseAction {
+  GRANT
+  REVOKE
+}
+
+enum GoogleDrivePermissionLeaseStatus {
+  ACTIVE
+  RECOVERY_REQUIRED
 }
 
 enum ClassActivityKind {
@@ -1122,6 +1135,32 @@ model GoogleDriveFilePermission {
   @@index([schoolId, ownerUserId, purpose, status])
 }
 
+
+model GoogleDrivePermissionLease {
+  schoolId          String
+  fileId            String
+  googleSubject     String
+  action            GoogleDrivePermissionLeaseAction
+  status            GoogleDrivePermissionLeaseStatus @default(ACTIVE)
+  operationToken    String                           @unique
+  ownerUserId       String
+  recipientUserId   String
+  recipientGoogleEmail String
+  purpose           GoogleDrivePermissionPurpose
+  entitlementKey    String?
+  permissionRecordId String?
+  permissionId      String?
+  lastError         String?
+  createdAt         DateTime                         @default(now())
+  updatedAt         DateTime                         @updatedAt
+  school            School                           @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  owner             User                             @relation("GoogleDrivePermissionLeaseOwner", fields: [schoolId, ownerUserId], references: [schoolId, id], onDelete: Cascade)
+  recipient         User                             @relation("GoogleDrivePermissionLeaseRecipient", fields: [schoolId, recipientUserId], references: [schoolId, id], onDelete: Cascade)
+
+  @@id([schoolId, fileId, googleSubject], map: "GoogleDrivePermissionLease_pkey")
+  @@index([schoolId, status, updatedAt], map: "GoogleDrivePermissionLease_school_status_updated_idx")
+  @@index([schoolId, ownerUserId, status], map: "GoogleDrivePermissionLease_school_owner_status_idx")
+}
 
 model GoogleChatSpace {
   id                  String   @id @default(cuid())
