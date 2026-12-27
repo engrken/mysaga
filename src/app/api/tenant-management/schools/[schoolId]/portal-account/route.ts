@@ -2,11 +2,13 @@ import { createHash, randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
-import { requireSchoolAdmin } from "@/lib/auth";
+import { configuredTenantManagerEmail, requireSchoolAdmin } from "@/lib/auth";
 import { emailDeliveryConfigured, sendPortalEmail } from "@/lib/mailer";
 import { prisma } from "@/lib/prisma";
 import { portalAppUrl } from "@/lib/portal-links";
 import { checkAuthThrottle, clearAuthThrottle } from "@/lib/rate-limit";
+import { InvalidRequestBodyError, RequestBodyTooLargeError, readJsonBodyLimited } from "@/lib/request-body";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 
 type Context = { params: Promise<{ schoolId: string }> };
 
@@ -20,25 +22,47 @@ const schema = z.object({
 export async function POST(request: Request, { params }: Context) {
   const { schoolId } = await params;
   const manager = await requireSchoolAdmin(schoolId);
-  if (!manager) return NextResponse.json({ error: "School administrator access is required." }, { status: 403 });
+  if (!manager) return NextResponse.json(
+    { error: "School administrator access is required." },
+    { status: 403, headers: { "Cache-Control": "no-store" } }
+  );
 
-  const parsed = schema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: "Confirm the student record and enter your current password." }, { status: 400 });
+  let body: unknown;
+  try {
+    body = await readJsonBodyLimited(request, 2_048);
+  } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) {
+      return NextResponse.json(
+        { error: "Request body exceeds the 2 KiB limit." },
+        { status: 413, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+    if (error instanceof InvalidRequestBodyError) {
+      return NextResponse.json(
+        { error: "Send a valid JSON request." },
+        { status: 400, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+    throw error;
+  }
+
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) return NextResponse.json(
+    { error: "Confirm the student record and enter your current password." },
+    { status: 400, headers: { "Cache-Control": "no-store" } }
+  );
   if (!emailDeliveryConfigured()) {
-    return NextResponse.json({ error: "Student activation email is not configured. Contact the portal administrator." }, { status: 503 });
+    return NextResponse.json(
+      { error: "Student activation email is not configured. Contact the portal administrator." },
+      { status: 503, headers: { "Cache-Control": "no-store" } }
+    );
   }
 
   const throttle = await checkAuthThrottle(request, "tenant-student-provision:" + manager.id, 5, undefined, "identity");
-  if (!throttle.allowed) return NextResponse.json({ error: "Too many password attempts. Try again in 15 minutes." }, { status: 429 });
-
-  const credentials = await prisma.user.findUnique({
-    where: { id: manager.id, email: manager.email, role: "TEACHER" },
-    select: { passwordHash: true }
-  });
-  if (!credentials || !(await bcrypt.compare(parsed.data.currentPassword, credentials.passwordHash))) {
-    return NextResponse.json({ error: "Your current password is incorrect." }, { status: 401 });
-  }
-  await clearAuthThrottle(throttle.key);
+  if (!throttle.allowed) return NextResponse.json(
+    { error: "Too many password attempts. Try again in 15 minutes." },
+    { status: 429, headers: { "Cache-Control": "no-store" } }
+  );
 
   const token = randomBytes(32).toString("base64url");
   const tokenHash = createHash("sha256").update(token).digest("hex");
@@ -47,7 +71,71 @@ export async function POST(request: Request, { params }: Context) {
   const temporaryPasswordHash = await bcrypt.hash(temporaryPassword, 12);
 
   try {
-    const result = await prisma.$transaction(async tx => {
+    // The actor revalidation, password confirmation, student provisioning,
+    // enrollment linking, password-reset token creation and audit event must
+    // commit together. A normal school admin holds the principal's FOR SHARE
+    // lock for the full operation, so admin revocation cannot race this write.
+    const provision = async (tx: import("@/generated/prisma/client").Prisma.TransactionClient) => {
+      let passwordHash: string;
+
+      if (manager.isTenantManager) {
+        // Platform managers are a deliberate cross-school exception. Lock the
+        // exact actor row and re-evaluate the configured/linked identity here;
+        // this keeps the global path explicit instead of pretending it is a
+        // school-principal capability.
+        const actors = await tx.$queryRaw<Array<{
+          id: string;
+          email: string;
+          passwordHash: string;
+          tenantManagerEmail: string | null;
+        }>>`
+          SELECT "id", "email", "passwordHash", "tenantManagerEmail"
+          FROM "User"
+          WHERE "id" = ${manager.id}
+            AND lower("email") = ${manager.email.trim().toLowerCase()}
+            AND "role" = 'TEACHER'
+            AND "disabledAt" IS NULL
+            AND "emailVerifiedAt" IS NOT NULL
+          FOR SHARE
+        `;
+        const actor = actors[0];
+        const configuredEmail = configuredTenantManagerEmail();
+        if (!actor || !configuredEmail) throw new Error("TENANT_MANAGER_ACCESS_REVOKED");
+
+        let managerIdentityValid = actor.tenantManagerEmail?.trim().toLowerCase() === configuredEmail;
+        if (!managerIdentityValid && actor.email.trim().toLowerCase() === configuredEmail) {
+          const linkedOwner = await tx.user.findFirst({
+            where: {
+              id: { not: actor.id },
+              tenantManagerEmail: configuredEmail
+            },
+            select: { id: true }
+          });
+          managerIdentityValid = linkedOwner === null;
+        }
+        if (!managerIdentityValid) throw new Error("TENANT_MANAGER_ACCESS_REVOKED");
+        passwordHash = actor.passwordHash;
+      } else {
+        const actor = await tx.user.findFirst({
+          where: {
+            id: manager.id,
+            schoolId,
+            email: manager.email,
+            role: "TEACHER",
+            isSchoolAdmin: true,
+            disabledAt: null,
+            emailVerifiedAt: { not: null }
+          },
+          select: { passwordHash: true }
+        });
+        if (!actor) throw new Error("SCHOOL_ADMIN_ACCESS_REVOKED");
+        passwordHash = actor.passwordHash;
+      }
+
+      if (!(await bcrypt.compare(parsed.data.currentPassword, passwordHash))) {
+        throw new Error("INVALID_CURRENT_PASSWORD");
+      }
+
       const school = await tx.school.findFirst({
         where: {
           id: schoolId,
@@ -177,7 +265,16 @@ export async function POST(request: Request, { params }: Context) {
         linkedEnrollments: linked,
         resentActivation
       };
-    });
+    };
+
+    const result = manager.isTenantManager
+      ? await prisma.$transaction(provision)
+      : await withSchoolPrincipalContextTransaction(
+          { id: manager.id, schoolId, role: "TEACHER", isDemo: manager.isDemo },
+          provision
+        );
+
+    await clearAuthThrottle(throttle.key);
 
     const activationUrl = portalAppUrl("/reset-password");
     activationUrl.searchParams.set("mode", "activate");
@@ -219,6 +316,14 @@ export async function POST(request: Request, { params }: Context) {
       linkedEnrollments: result.linkedEnrollments
     }, { status: 200, headers: { "Cache-Control": "no-store" } });
   } catch (error) {
+    if (error instanceof SchoolPrincipalContextError ||
+        (error instanceof Error && (error.message === "SCHOOL_ADMIN_ACCESS_REVOKED" ||
+          error.message === "TENANT_MANAGER_ACCESS_REVOKED"))) {
+      return NextResponse.json({ error: "Your administrator access is no longer active. Sign in again and retry." }, { status: 403, headers: { "Cache-Control": "no-store" } });
+    }
+    if (error instanceof Error && error.message === "INVALID_CURRENT_PASSWORD") {
+      return NextResponse.json({ error: "Your current password is incorrect." }, { status: 401, headers: { "Cache-Control": "no-store" } });
+    }
     if (error instanceof Error && error.message === "SCHOOL_NOT_READY") {
       return NextResponse.json({ error: "This school is inactive, expired, or not ready to accept student accounts." }, { status: 403 });
     }
