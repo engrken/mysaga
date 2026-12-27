@@ -11,16 +11,6 @@ const TENANT_TRANSACTION_OPTIONS = {
   timeout: 30_000
 } as const;
 
-/**
- * Transaction-local school-context primitives used by selected, reviewed
- * SAGA authentication, public identity, teaching/LMS, Class Chat, Live Quiz
- * and worker operations. Callers must derive the school ID from a
- * server-authenticated principal/capability and use only the supplied tx
- * client for protected work.
- *
- * This is not an isolation boundary until table-by-table RLS policies and
- * restricted runtime grants are reviewed, installed and tested.
- */
 /** Installs the fixed CRON_SECRET-only tenant billing reminder worker marker.
  * The route must authenticate its scheduler request before invoking this helper.
  * This marker is for future RLS policy evaluation, not a substitute for cron auth.
