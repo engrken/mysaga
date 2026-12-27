@@ -11,14 +11,6 @@ const TENANT_TRANSACTION_OPTIONS = {
   timeout: 30_000
 } as const;
 
-/**
- * Installs app.current_school_id inside one interactive Prisma transaction.
- * schoolId must come from the authenticated server-side principal and a
- * verified school-membership check. All work must use the supplied tx client.
- *
- * This is not an isolation boundary until reviewed RLS policies are installed.
- * It is intentionally not wired into existing application flows yet.
- */
 /** Installs the fixed CRON_SECRET-only tenant billing reminder worker marker.
  * The route must authenticate its scheduler request before invoking this helper.
  * This marker is for future RLS policy evaluation, not a substitute for cron auth.

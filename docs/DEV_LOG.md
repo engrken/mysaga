@@ -3325,3 +3325,14 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added the audit regression test to the tenant test suite and restored the `audit:tenant-db:readonly` npm script. No package dependency was added.
 - This audit has **not** been run against Production or Neon. Database capacity/quota and a designated restricted runtime credential must be confirmed before any future read-only inspection. No migration, RLS policy, role/grant, environment, Neon branch, Production data, or deployment change was made.
 - The merged transaction-local context remains only a foundation for selected paths. Public registration, full endpoint/action/raw-SQL/worker inventory, remaining composite ownership chains, Drive/storage ownership, restricted-role negative tests, Production RLS design, and runtime grant reduction remain outstanding.
+
+
+
+## 2026-12-27 — Security audit continuation and authorization inventory reconciliation
+
+- Merged PR #388 to refresh the SAGA incident-response/recovery runbook. The runbook now distinguishes merged source safeguards (#356, #357, #360) from Production controls that remain unverified.
+- Opened PR #389 to reconcile both the 128-route authorization inventory and the tenant database access-path inventory with current `main`. Corrected the merged #356 ownership count to 58 models: 20 direct-school, 35 relation-inherited, and 3 root/auth/system models.
+- Clarified that PR #357's transaction-local school-context helpers are used by selected session/bootstrap, public identity/recovery, grade/submission, LMS, Class Chat, Live Quiz and cron-worker paths. This is partial coverage only; route-by-route handler, page-local/inline Server Action, raw SQL, nested-write, callback, Drive/storage and worker review remains open.
+- Removed an obsolete comment that claimed the context helpers were not used by any application path. The helper still does not enforce isolation without table-by-table RLS policies and restricted runtime grants.
+- PR #365 remains Draft. Six automatically triggered Actions passed on the recorded head; its separate manual-only comprehensive session/auth/tenant workflow was not dispatched. Do not treat account-wide session revocation as released.
+- No SAGA Neon endpoint, compute, branch, query, migration, Production data, R2 object/bucket, Cloudflare token, Vercel setting/environment, secret, deployment, restore or workflow dispatch was used for this documentation/source-comment update.

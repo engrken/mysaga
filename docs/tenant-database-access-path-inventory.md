@@ -2,7 +2,7 @@
 
 **Status:** source-derived execution-path inventory to guide tenant-context adoption. It is not an exhaustive per-query audit and does not enable RLS.
 
-**Application baseline:** `main` at `e02e96151c414846fea411a56ff3062d3da45fbc` (2026-12-23). The source tree contains 128 App Router API route handlers under `src/app/api`. The companion schema ownership matrix is in the still-open [PR #356](https://github.com/engrken/mysaga/pull/356): 58 Prisma models (19 direct `schoolId`, 36 relation-inherited, and 3 root/auth/system models).
+**Application baseline:** `main` at `4712d3043e25c03d0714bcfbe534eea0139285b8` (2026-12-27). The source inventory contains 128 App Router API route handlers under `src/app/api`. The companion schema ownership matrix from [merged PR #356](https://github.com/engrken/mysaga/pull/356) classifies 58 Prisma models: 20 with a direct `schoolId`, 35 whose ownership is inherited through relations, and 3 root/auth/system models requiring explicit classification.
 
 ## 1. Coverage and confidence
 
@@ -12,11 +12,11 @@ This first pass used the recursive Git tree, schema-derived ownership matrix, ta
 |---|---:|---|
 | API Route Handlers | 128 | Enumerated by path and grouped below. Each handler remains an individual authorization/query review item. |
 | `actions.ts` / `action.ts` modules | 0 dedicated files found | SAGA is currently API-route-led. Still search for inline Server Actions before final route migration; do not infer zero server-side mutations from this filename check alone. |
-| Prisma transaction/raw SQL | Multiple files and operation types | Existing transactions are local workflow boundaries, not a common tenant-context boundary. Targeted examples are listed below. |
-| Scheduled/background handlers | 2 cron routes | Both cross tenant boundaries and need explicit worker design. |
+| Prisma transaction/raw SQL | Multiple files and operation types | Some business workflows still transact directly; merged PR #357 added verified transaction-local context to selected boundaries, not a universal tenant-context guarantee. Targeted examples and remaining gaps are listed below. |
+| Scheduled/background handlers | 2 cron routes | Both now have fixed transaction-local worker markers after CRON_SECRET validation. The marker is not an RLS policy; least-privilege worker grants and forced-RLS tests remain open. |
 | Health/read-only tools | Health route and Drive audit tools | Keep operational diagnostics and owner-authorized audits separate from tenant traffic. |
 
-This document does not claim that every Prisma call, raw SQL statement, nested write, external integration callback, or inline server action has been enumerated. A full call-site scan is a remaining task before any RLS migration.
+This document does not claim that every Prisma call, raw SQL statement, nested write, external integration callback, page-local mutation, or inline Server Action has been enumerated. The 128 route paths are an inventory baseline only. A full call-site scan and restricted-role negative-test matrix remain prerequisites before any RLS migration.
 
 ## 2. API route inventory
 
@@ -76,7 +76,7 @@ The source already uses interactive Prisma transactions for consistency and row 
 | `src/app/api/tenant-management/schools/route.ts` | Tenant manager queries aggregate school, account, enrollment and payment data across schools. | This is an explicit platform-management path, not a normal tenant transaction. |
 | `src/lib/google-drive-audit-core.mjs` / `scripts/audit-google-drive-access.mjs` | Read-only catalog/data audit transaction. | Keep owner-authorized audit mode distinct; preserve read-only first-statement guarantees and do not convert it into a normal tenant write context. |
 
-Raw SQL appears in both interactive transactions and standalone operations. Parameterized Prisma template queries reduce injection risk but do not confer tenant isolation. Every query must be classified by the underlying table's direct or inherited owner. The new helper in `src/lib/tenant-context.ts` is foundation plumbing only; no application call site uses it yet.
+Raw SQL appears in both interactive transactions and standalone operations. Parameterized Prisma template queries reduce injection risk but do not confer tenant isolation. Every query must be classified by the underlying table's direct or inherited owner. The transaction-local context helpers in `src/lib/tenant-context.ts` are now used by selected session/bootstrap, public identity/recovery, teacher score, student submission, legacy quiz, LMS quiz, Class Chat, Live Quiz and fixed cron-worker paths after [PR #357](https://github.com/engrken/mysaga/pull/357) merged. This is still partial adoption: every remaining Route Handler, inline Server Action/page-local mutation, raw SQL statement, nested write, callback and background job must be reviewed. Context plumbing is not an isolation boundary without reviewed RLS policies and restricted runtime grants.
 
 ## 5. Scheduled and background execution
 
@@ -109,7 +109,7 @@ A cron bearer secret proves that a trusted scheduler invoked the route; it does 
 
 ## Explicit boundary
 
-This phase is static source inventory only. No SAGA Neon endpoint, compute, branch, query, migration, Production data, RLS policy, role/grant, environment, merge, Preview, or Production deployment was accessed or changed. The existing read-only audit PR and transaction-context PR remain separate Draft work until reviewed.
+This phase is static source inventory only. No SAGA Neon endpoint, compute, branch, query, migration, Production data, RLS policy, role/grant, environment, merge, Preview, or Production deployment was accessed or changed. The read-only audit and transaction-context foundation are now merged as PRs #356 and #357, respectively; their merge does not mean the catalog audit was run against Neon or that Production RLS/grants changed.
 
 
 ## 8. Second-pass transaction and relationship review (2026-12-25)
@@ -218,3 +218,13 @@ The transaction-context foundation is now used by the following protected applic
 - `feedback` POST validates the completed session, participant/enrollment membership and feedback upsert through one verified school-principal transaction. Feedback review GET checks the host session and loads anonymized feedback inside one such transaction.
 - SSE keeps its existing short stream lifetime and PostgreSQL fallback poll. Its initial session authorization runs in a school context; each later session/count poll independently opens a short principal-validated school transaction, so no interactive transaction remains open during streaming or provider subscription.
 - Source regression asserts all three routes use the verified context client and do not reference root Prisma. Production RLS, restricted DB roles, and the remaining quiz-to-subject parent-key chain are still open.
+
+
+## 2026-12-27 current implementation status
+
+- [PR #356](https://github.com/engrken/mysaga/pull/356), [PR #357](https://github.com/engrken/mysaga/pull/357) and [PR #360](https://github.com/engrken/mysaga/pull/360) are merged to `main`.
+- PR #357 migrates selected access paths, including session bootstrap, public password/invitation operations, teacher score writes, submissions, legacy quiz, LMS quiz, Class Chat, Live Quiz and both scheduled worker paths. The full 128-route/API, inline Server Action/page-local mutation, nested-write, callback, Drive/object-storage and raw SQL review is still incomplete.
+- PR #356's catalog audit is guarded read-only tooling; it has not been run against SAGA Neon. Do not access SAGA Neon for ordinary development while its CU limit is exhausted.
+- PR #360's R2 cleanup utility has not been run. Exact bucket configuration, Cloudflare token scope, lifecycle/public-access/retention settings and the dedicated maintenance role remain unverified.
+- PR #365 remains Draft. Its automatic checks passed on the recorded head; its manual-only comprehensive account/session/auth/tenant workflow is still outstanding.
+- Production RLS, FORCE RLS, runtime privilege reduction and a two-school restricted-runtime-role acceptance suite are not enabled or certified.

@@ -1,12 +1,12 @@
 # SAGA API authorization inventory
 
-**Snapshot:** `main` at `e906b6820340b1041be9d4e3d9624174484a4458`  
-**Inventory date:** 2026-12-26  
+**Snapshot:** `main` at `4712d3043e25c03d0714bcfbe534eea0139285b8`  
+**Inventory date:** 2026-12-27  
 **Scope:** source-tree inventory of Next.js Route Handlers; this is not a claim that every branch has had live adversarial integration coverage.
 
 ## Size and route families
 
-The repository contains **128** API Route Handler files under `src/app/api`. There are no dedicated `actions.ts` / `action.ts` Server Action modules under the application tree; an exact-string source search did not surface `"use server"` directives beneath `src/app`. Recheck after adding any future Server Actions.
+The repository contains **128** API Route Handler files under `src/app/api` in this snapshot. A filename scan found no dedicated `actions.ts` / `action.ts` modules, and the earlier exact-string scan did not surface `"use server"` directives beneath `src/app`. Treat that as a bounded source-search result, not proof that inline Server Actions or page-local mutations do not exist; the complete Server Action and mutation-call-site scan remains open.
 
 | Route family | Handler files |
 |---|---:|
@@ -186,12 +186,18 @@ The route path is not itself authority. Each handler must derive the principal f
 
 - The six current private R2 presigned-PUT handlers validate per-file limits, bind `ContentLength`, and SigV4-sign the `content-length` header; `tests/r2-presigned-upload-size.test.cjs` asserts the route set.
 - File-finalization/download handlers verify ownership/class enrollment and use HeadObject or a short-lived signed read path where applicable.
-- SAGA's transaction-scoped school-context / forced-RLS foundation is proposed under PR #357. The read-only posture audit in PR #356 is a separate proposal, not a parent commit of PR #357. The tenant-context coverage deliberately does not imply that every handler already uses RLS.
-- Account-wide session generation/revocation is proposed in PR #365, stacked on the tenant-context foundation in PR #357. It also protects in-flight Google credential persistence by rechecking the session generation; Google provider grants themselves must be separately revoked at Google.
-- The upload orphan audit/cleanup proposal is under PR #360. It is manual and dry-run-first; no automatic job or bucket lifecycle deletion is enabled.
+- **PR #356 — read-only database posture audit: merged.** The catalog audit and 58-model ownership matrix are in `main`. The audit has not been run against SAGA Neon or Production; its existence is not evidence of live role, grant or RLS posture.
+- **PR #357 — transaction-local school-context foundation: merged.** Selected session/bootstrap, public identity, teacher score, student submission, legacy quiz, LMS quiz, Class Chat, Live Quiz and worker paths now use context-bearing transaction helpers. The GUC is transaction plumbing, not an isolation boundary; no Production RLS policy, FORCE RLS or runtime grant reduction was installed.
+- **PR #365 — account-wide session revocation: still Draft.** Six automatic Actions passed on its recorded head; the separate manual-only comprehensive session/auth/tenant validation has not been dispatched. Do not treat all-device revocation as a released Production capability. Google provider grants must still be separately revoked at Google.
+- **PR #360 — guarded R2 orphan cleanup: merged.** The script is manual and dry-run-first, but it has not been executed. It requires the dedicated restricted maintenance role, exact owner-confirmed bucket name, candidate review and a maintenance window with affected writes paused.
 
 ## Completion gates for a route-by-route security pass
 
 For every handler, record: HTTP methods; authentication helper; principal type; tenant source; object/parent ownership predicate; global-admin exception if any; rate/body/file bounds; mutation transaction; audit event; raw SQL and provider calls; corresponding positive and negative tests. Then exercise synthetic tenants A/B using the restricted runtime role with no tenant context, correct context, mismatched context, nested relation writes, raw SQL, rollback, pool reuse and global jobs.
 
 Do not enable broad RLS policies, reduce Production grants, run a Production aggregate audit, or treat a static path list as proof of effective authorization until the route map and the tenant-context migration are reconciled. This source inventory is an implementation checkpoint, not a security certification.
+
+
+## 2026-12-27 status clarification
+
+This inventory remains a path list and implementation checkpoint, not a completed authorization audit. PRs #356, #357 and #360 have merged, but their source/docs/CI changes do not establish live Production database posture or Cloudflare configuration. The 128 handlers still require individual method/principal/tenant/object/parent/raw-SQL/provider/transaction/test review. Re-run a recursive Server Action search and reconcile page-local actions and nested mutations before claiming the inventory complete.
