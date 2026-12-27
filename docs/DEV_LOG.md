@@ -3367,3 +3367,6 @@ The all-user rollout remains the release target: all regular authenticated teach
 - SMTP remains after commit. On delivery failure the existing exact activation-token cleanup and redacted audit event remain outside the provisioning transaction.
 - Added regression checks to `tests/tenant-roster-manual-actions.test.cjs`; that test is included in `npm run test:tenant` and the full `npm run test` CI job.
 - No SAGA Neon endpoint/compute/branch/query, Production database, migration, RLS policy, role/grant, R2 object/bucket, Cloudflare setting, Vercel environment, secret, external provider permission, email dispatch, manual workflow dispatch, merge or deployment was changed.
+
+
+- Tracking: opened [Draft PR #395](https://github.com/engrken/mysaga/pull/395). Exact-head GitHub Actions validation is pending; keep the PR Draft until full regression/build, secret scan, dependency security and focused review complete.
