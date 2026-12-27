@@ -6,7 +6,8 @@ import { sendPortalEmail } from "@/lib/mailer";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import {
   SchoolPrincipalContextError,
-  withSchoolPrincipalContextTransaction
+  withSchoolPrincipalContextTransaction,
+  withSchoolPrincipalForUpdateContextTransaction
 } from "@/lib/tenant-context";
 
 const schema = z.object({
@@ -105,7 +106,7 @@ export async function POST(request: Request) {
     }
 
     const passwordHash = await bcrypt.hash(parsed.data.newPassword, 12);
-    const changed = await withSchoolPrincipalContextTransaction(principal, async transaction => {
+    const changed = await withSchoolPrincipalForUpdateContextTransaction(principal, async transaction => {
       const updated = await transaction.user.updateMany({
         where: {
           id: user.id,

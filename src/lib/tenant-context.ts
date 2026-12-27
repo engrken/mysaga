@@ -1055,12 +1055,13 @@ export type SchoolTransactionPrincipal = {
 async function runWithValidatedSchoolPrincipal<TResult>(
   transaction: Prisma.TransactionClient,
   principal: SchoolTransactionPrincipal,
-  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>,
+  userLock: "SHARE" | "UPDATE" = "SHARE"
 ): Promise<TResult> {
-  // Lock in a consistent order: User first, then School. FOR SHARE blocks
-  // concurrent role/disable/session-generation changes and school lifecycle
-  // changes until the protected callback commits or rolls back. A plain SELECT
-  // inside the same transaction is not enough under READ COMMITTED.
+  // Lock in a consistent order: User first, then School. Ordinary protected
+  // work takes FOR SHARE; account mutations take FOR UPDATE up front. Acquiring
+  // SHARE and later upgrading to UPDATE in concurrent password/session changes
+  // can deadlock when both requests hold compatible SHARE locks.
   let users: Array<{ id: string }>;
   if (principal.sessionVersion !== undefined) {
     if (!Number.isSafeInteger(principal.sessionVersion) || principal.sessionVersion < 0) {
@@ -1068,30 +1069,57 @@ async function runWithValidatedSchoolPrincipal<TResult>(
     }
     // Bind the expected generation into the locked selector. A sessionVersion
     // bump that commits first makes this principal fail; a later bump waits.
-    users = await transaction.$queryRaw<Array<{ id: string }>>`
-      SELECT "id"
-      FROM "User"
-      WHERE "id" = ${principal.id}
-        AND "schoolId" = ${principal.schoolId}
-        AND "role" = ${principal.role}
-        AND "disabledAt" IS NULL
-        AND "emailVerifiedAt" IS NOT NULL
-        AND "sessionVersion" = ${principal.sessionVersion}
-      FOR SHARE
-    `;
+    if (userLock === "UPDATE") {
+      users = await transaction.$queryRaw<Array<{ id: string }>>`
+        SELECT "id"
+        FROM "User"
+        WHERE "id" = ${principal.id}
+          AND "schoolId" = ${principal.schoolId}
+          AND "role" = ${principal.role}
+          AND "disabledAt" IS NULL
+          AND "emailVerifiedAt" IS NOT NULL
+          AND "sessionVersion" = ${principal.sessionVersion}
+        FOR UPDATE
+      `;
+    } else {
+      users = await transaction.$queryRaw<Array<{ id: string }>>`
+        SELECT "id"
+        FROM "User"
+        WHERE "id" = ${principal.id}
+          AND "schoolId" = ${principal.schoolId}
+          AND "role" = ${principal.role}
+          AND "disabledAt" IS NULL
+          AND "emailVerifiedAt" IS NOT NULL
+          AND "sessionVersion" = ${principal.sessionVersion}
+        FOR SHARE
+      `;
+    }
   } else {
     // Compatibility for the base transaction-context tranche before the
     // stacked session-generation migration is included.
-    users = await transaction.$queryRaw<Array<{ id: string }>>`
-      SELECT "id"
-      FROM "User"
-      WHERE "id" = ${principal.id}
-        AND "schoolId" = ${principal.schoolId}
-        AND "role" = ${principal.role}
-        AND "disabledAt" IS NULL
-        AND "emailVerifiedAt" IS NOT NULL
-      FOR SHARE
-    `;
+    if (userLock === "UPDATE") {
+      users = await transaction.$queryRaw<Array<{ id: string }>>`
+        SELECT "id"
+        FROM "User"
+        WHERE "id" = ${principal.id}
+          AND "schoolId" = ${principal.schoolId}
+          AND "role" = ${principal.role}
+          AND "disabledAt" IS NULL
+          AND "emailVerifiedAt" IS NOT NULL
+        FOR UPDATE
+      `;
+    } else {
+      users = await transaction.$queryRaw<Array<{ id: string }>>`
+        SELECT "id"
+        FROM "User"
+        WHERE "id" = ${principal.id}
+          AND "schoolId" = ${principal.schoolId}
+          AND "role" = ${principal.role}
+          AND "disabledAt" IS NULL
+          AND "emailVerifiedAt" IS NOT NULL
+        FOR SHARE
+      `;
+    }
   }
   if (users.length !== 1) throw new SchoolPrincipalContextError();
 
@@ -1138,5 +1166,17 @@ export function withSchoolPrincipalContextTransaction<TResult>(
   return withSchoolContextTransaction(
     principal.schoolId,
     transaction => runWithValidatedSchoolPrincipal(transaction, principal, operation)
+  );
+}
+
+/** Opens a tenant transaction with an exclusive User-row lock for account mutations. */
+export function withSchoolPrincipalForUpdateContextTransaction<TResult>(
+  principal: SchoolTransactionPrincipal,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  if (principal.isDemo) throw new SchoolPrincipalContextError();
+  return withSchoolContextTransaction(
+    principal.schoolId,
+    transaction => runWithValidatedSchoolPrincipal(transaction, principal, operation, "UPDATE")
   );
 }

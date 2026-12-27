@@ -7,7 +7,8 @@ import { isCrossOriginMutation } from "@/lib/request-origin";
 import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import {
   SchoolPrincipalContextError,
-  withSchoolPrincipalContextTransaction
+  withSchoolPrincipalContextTransaction,
+  withSchoolPrincipalForUpdateContextTransaction
 } from "@/lib/tenant-context";
 
 const MAX_REQUEST_BYTES = 2048;
@@ -93,7 +94,7 @@ export async function POST(request: Request) {
       return reply({ error: "Your current password is incorrect or your session is no longer current." }, 401);
     }
 
-    const revoked = await withSchoolPrincipalContextTransaction(principal, async transaction => {
+    const revoked = await withSchoolPrincipalForUpdateContextTransaction(principal, async transaction => {
       const updated = await transaction.user.updateMany({
         where: {
           id: user.id,

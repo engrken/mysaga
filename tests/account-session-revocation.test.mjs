@@ -40,6 +40,7 @@ test("revocation is bounded, same-origin, password-confirmed and school-principa
   assert.match(route, /readJsonBodyLimited\(request, MAX_REQUEST_BYTES\)/);
   assert.match(route, /bcrypt\.compare\(parsed\.data\.currentPassword, account\.passwordHash\)/);
   assert.match(route, /withSchoolPrincipalContextTransaction\(principal/);
+  assert.match(route, /withSchoolPrincipalForUpdateContextTransaction\(principal/);
   assert.match(route, /passwordHash: account\.passwordHash/);
   assert.match(route, /sessionVersion: account\.sessionVersion/);
   assert.match(route, /sessionVersion: \{ increment: 1 \}/);
@@ -192,7 +193,8 @@ test("public quick-check reads the exact student identity and grades in read-onl
   const core = read("src/lib/tenant-context-core.ts");
 
   assert.ok(route.includes("withPublicQuickCheckStudentContextTransaction"));
-  assert.ok(route.includes("withPublicEmailChallengeContextInTransaction"));
+  assert.match(route, /prisma\.\$transaction\([\s\S]*?consumeEmailChallenge\(tx,\s*identity\.binding,\s*challengeId,\s*code\)/);
+  assert.doesNotMatch(route, /withPublicEmailChallengeContextInTransaction/);
   assert.ok(route.includes("tx.enrollment.findMany"));
   for (const model of ["studentSchoolRemoval", "studentDirectory", "user", "enrollment"]) {
     assert.equal(route.includes(`prisma.${model}.`), false,
@@ -248,9 +250,26 @@ test("student registration scopes its Enrollment link to the exact newly created
 
 
 
+test("account mutations acquire an exclusive User-row lock before changing identity or session generation", () => {
+  const helper = read("src/lib/tenant-context.ts");
+  assert.match(helper, /userLock: "SHARE" \| "UPDATE" = "SHARE"/);
+  assert.match(helper, /if \(userLock === "UPDATE"\)[\s\S]*?FOR UPDATE/);
+  assert.match(helper, /withSchoolPrincipalForUpdateContextTransaction/);
+
+  for (const file of [
+    "src/app/api/profile/password/route.ts",
+    "src/app/api/profile/email-change/route.ts",
+    "src/app/api/profile/sessions/revoke/route.ts"
+  ]) {
+    assert.match(read(file), /withSchoolPrincipalForUpdateContextTransaction/);
+  }
+});
+
+
 test("profile password changes use the locked tenant principal and revoke all prior session generations", () => {
   const route = read("src/app/api/profile/password/route.ts");
   assert.ok(route.includes("withSchoolPrincipalContextTransaction(principal"));
+  assert.ok(route.includes("withSchoolPrincipalForUpdateContextTransaction(principal"));
   assert.ok(route.includes("sessionVersion: user.sessionVersion"));
   assert.ok(route.includes("sessionVersion: { increment: 1 }"));
   assert.ok(route.includes("transaction.securityOtp.updateMany"));

@@ -6,7 +6,8 @@ import { consumeEmailChallenge, emailChallengeBindingHash, issueEmailChangeChall
 import {
   SchoolPrincipalContextError,
   withPublicEmailChallengeContextInTransaction,
-  withSchoolPrincipalContextTransaction
+  withSchoolPrincipalContextTransaction,
+  withSchoolPrincipalForUpdateContextTransaction
 } from "@/lib/tenant-context";
 import { emailDeliveryConfigured, sendPortalEmail } from "@/lib/mailer";
 import { prisma } from "@/lib/prisma";
@@ -75,7 +76,7 @@ export async function POST(request: Request) {
   try {
     let changed: boolean;
     try {
-    changed = await withSchoolPrincipalContextTransaction({
+    changed = await withSchoolPrincipalForUpdateContextTransaction({
       id: user.id,
       schoolId: user.schoolId,
       role: user.role,
