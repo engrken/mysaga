@@ -1146,6 +1146,7 @@ model GoogleDrivePermissionLease {
   ownerUserId       String
   recipientUserId   String
   recipientGoogleEmail String
+  managedBySaga      Boolean                          @default(false)
   ownerGoogleSubject String
   subjectId          String
   activityId         String?
