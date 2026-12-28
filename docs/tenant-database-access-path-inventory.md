@@ -293,3 +293,12 @@ The transaction-context foundation is now used by the following protected applic
 - Current-password throttle clearing follows transaction commit. Existing email notices remain post-commit. Regression checks were added to `tests/tenant-roster-manual-actions.test.cjs`.
 - The roster GET read handler still uses root Prisma queries after a preflight authorization check; its transaction-bound read context remains open and should be audited separately. This PR covers the PATCH write boundary only.
 - Automatic regression/type-check/lint/build checks for this stacked PR remain pending because the Learning Workspace workflow filters on target base branch. No live SAGA database, migration, RLS policy/grant, provider resource, deployment or manual workflow was used.
+
+
+## 20. Tenant roster read transaction (2026-12-28; source/CI only)
+
+- GET for the tenant roster route now runs teacher roster reads, student filter-option queries and combined student roster SQL through one transaction with revalidated administrator context. The GET handler contains no root-Prisma data read.
+- Local school admins use `withSchoolPrincipalContextTransaction` and an exact in-transaction school-admin recheck. The platform manager is a separate cross-school exception with locked active/verified actor, configured/linked identity validation and target-School lifecycle lock.
+- Teacher protected-manager identity is resolved through the transaction client. Filter options, response shapes, class-only/archived rows, restored OTP markers, surname ordering and page-size behavior are preserved.
+- Regression assertions were added to `tests/tenant-roster-manual-actions.test.cjs`. Source review passed; the stacked branch still requires the full tenant regression, type-check, lint and production build after its dependency chain is landed or on a main-targeting validation branch.
+- GET read-side and PATCH write-side hardening are now separated into PR #402 and PR #401 for review. Other raw SQL/Server Action inventory items, dedicated platform-manager capability, restricted-role two-school testing and Production RLS/grants remain open.
