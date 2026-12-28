@@ -351,3 +351,12 @@ The transaction-context foundation is now used by the following protected applic
 - Regression tests cover the authenticated read-only API boundaries and distinguish them from the standalone CLI database-level read-only transaction.
 - This source/test branch is stacked behind PR #410. The latest full main-targeted green validation still applies only to #396–#402; invoice, global school, activity/export and Drive-audit changes (#408–#411) need a subsequent combined validation.
 - The wider Drive grant-only pilot write path, other cross-school operations and Production RLS/two-school restricted-role design remain separate. This work does not enable RLS or a restricted runtime DB role.
+
+
+## 26. Integrated stack validation and test-harness corrections (2026-12-28)
+
+- The full PR #396–#411 stack was evaluated by a separate draft validation-only main-targeted PR #413 at source head `89831cd3d117e40a6031492d65197b27416dd7bc`.
+- Prisma schema validation and LMS/learning-workspace tests completed successfully. The broader Learning Workspace and Google Chat integration workflows both stopped on syntax errors in test assertions: over-escaped RegExp literals in `tests/tenant-billing-money.test.cjs` and `tests/google-drive-audit-runner.test.mjs`.
+- The assertions have been corrected to use literal source checks. Dependency Security, Secret Scan and Live Quiz PostgreSQL integration were green on the initial aggregate run; complete regression, TypeScript, lint and Next.js build remain unverified until a fresh run on the corrected head.
+- #413 is tied to the pre-fix head and is validation-only. A replacement validation branch/PR must run against the corrected PR #411 head; neither validation PR may be merged or deployed.
+- This is source/CI-only work. No SAGA Neon/Production DB, migration, RLS/grant, R2/Cloudflare, Vercel setting, secret or Google Drive permission mutation was made.
