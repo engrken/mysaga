@@ -9,6 +9,8 @@ import { sendPortalEmail } from "@/lib/mailer";
 import { requireTenantManager } from "@/lib/auth";
 import { createTenantInvitationToken, tenantInvitationUrl } from "@/lib/tenant-invitations";
 import { checkAuthThrottle } from "@/lib/rate-limit";
+import { InvalidRequestBodyError, RequestBodyTooLargeError, readJsonBodyLimited } from "@/lib/request-body";
+import { TenantManagerAuthorizationError, withTenantManagerAuthorizationTransaction } from "@/lib/tenant-manager-transaction";
 
 // Keep the dashboard lightweight as schools and class rosters grow. Do not
 // download every Subject just to calculate the number of enrollments.
@@ -188,57 +190,179 @@ const updateSchema = z.object({
   }).optional()
 });
 
+
+const SCHOOL_BILLING_REQUEST_BODY_LIMIT = 4_096;
+
+async function readSchoolBillingRequestBody(request: Request): Promise<
+  { ok: true; value: unknown } | { ok: false; response: NextResponse }
+> {
+  try {
+    return { ok: true, value: await readJsonBodyLimited(request, SCHOOL_BILLING_REQUEST_BODY_LIMIT) };
+  } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) return {
+      ok: false,
+      response: NextResponse.json(
+        { error: "Request body exceeds the 4 KiB limit." },
+        { status: 413, headers: { "Cache-Control": "no-store" } }
+      )
+    };
+    if (error instanceof InvalidRequestBodyError) return {
+      ok: false,
+      response: NextResponse.json(
+        { error: "Send a valid JSON request." },
+        { status: 400, headers: { "Cache-Control": "no-store" } }
+      )
+    };
+    throw error;
+  }
+}
+
 export async function PATCH(request: Request) {
   const manager = await requireTenantManager();
-  if (!manager) return NextResponse.json({ error: "Tenant manager access is not enabled for this account." }, { status: 403 });
+  if (!manager) return NextResponse.json(
+    { error: "Tenant manager access is not enabled for this account." },
+    { status: 403, headers: { "Cache-Control": "no-store" } }
+  );
   if (isTenantBillingMaintenanceEnabled()) return NextResponse.json(
     { error: TENANT_BILLING_MAINTENANCE_MESSAGE },
     { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "300" } }
   );
-  const parsed = updateSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: "Check the selected plan, activation status, expiry date, and payment details." }, { status: 400 });
+
+  const body = await readSchoolBillingRequestBody(request);
+  if (!body.ok) return body.response;
+  const parsed = updateSchema.safeParse(body.value);
+  if (!parsed.success) return NextResponse.json(
+    { error: "Check the selected plan, activation status, expiry date, and payment details." },
+    { status: 400, headers: { "Cache-Control": "no-store" } }
+  );
+
   const { schoolId, plan, subscriptionStatus, subscriptionExpiresAt, payment } = parsed.data;
   const normalizedPaymentAmount = payment?.amount ? normalizePositivePhpAmount(payment.amount) : null;
-  const school = await prisma.school.findUnique({ where: { id: schoolId }, select: { id: true, name: true, plan: true, isActive: true, subscriptionStatus: true, subscriptionExpiresAt: true } });
-  if (!school) return NextResponse.json({ error: "School workspace not found." }, { status: 404 });
-  if (school.id === manager.schoolId && subscriptionStatus !== "ACTIVE") return NextResponse.json({ error: "The tenant manager’s own school workspace cannot be suspended from this account." }, { status: 409 });
-  if (payment && (!normalizedPaymentAmount || !payment.method)) return NextResponse.json({ error: "A payment record needs a valid amount and payment method." }, { status: 400 });
+  if (payment && (!normalizedPaymentAmount || !payment.method)) return NextResponse.json(
+    { error: "A payment record needs a valid amount and payment method." },
+    { status: 400, headers: { "Cache-Control": "no-store" } }
+  );
   const expiry = subscriptionExpiresAt ? new Date(subscriptionExpiresAt) : null;
-  if (subscriptionExpiresAt && (!/^\d{4}-\d{2}-\d{2}$/.test(subscriptionExpiresAt) || !expiry || Number.isNaN(expiry.getTime()) || expiry.toISOString().slice(0, 10) !== subscriptionExpiresAt)) {
-    return NextResponse.json({ error: "Choose a valid subscription expiry date." }, { status: 400 });
-  }
+  if (subscriptionExpiresAt && (
+    !/^\\d{4}-\\d{2}-\\d{2}$/.test(subscriptionExpiresAt) ||
+    !expiry ||
+    Number.isNaN(expiry.getTime()) ||
+    expiry.toISOString().slice(0, 10) !== subscriptionExpiresAt
+  )) return NextResponse.json(
+    { error: "Choose a valid subscription expiry date." },
+    { status: 400, headers: { "Cache-Control": "no-store" } }
+  );
+
   const now = new Date();
   try {
-    const savedSchool = await prisma.$transaction(async tx => {
-      if (payment?.amount && payment.reference) {
-        // A submitted bank/reference number should not be recorded twice for
-        // the same school after a network retry. Optional reference remains allowed.
-        const previous = await tx.tenantPayment.findFirst({
-          where: { schoolId, reference: payment.reference },
-          select: { id: true }
+    const savedSchool = await withTenantManagerAuthorizationTransaction(
+      manager,
+      async (transaction, actor) => {
+        const schools = await transaction.$queryRaw<Array<{
+          id: string;
+          plan: string;
+          subscriptionStatus: string;
+        }>>`
+          SELECT "id", "plan", "subscriptionStatus"
+          FROM "School"
+          WHERE "id" = ${schoolId}
+          FOR UPDATE
+        `;
+        const school = schools[0];
+        if (!school) throw new Error("SCHOOL_NOT_FOUND");
+        if (school.id === manager.schoolId && subscriptionStatus !== "ACTIVE") {
+          throw new Error("CANNOT_SUSPEND_MANAGER_SCHOOL");
+        }
+
+        let paymentReference: string | null = null;
+        if (payment?.amount && payment.method) {
+          paymentReference = payment.reference?.trim() || null;
+          if (paymentReference) {
+            // Use the same key as invoice payment marking to serialize reference
+            // checks across every payment-entry path for this school.
+            const referenceLock = `tenant-payment-reference:${schoolId}:${paymentReference}`;
+            await transaction.$queryRaw`
+              SELECT pg_advisory_xact_lock(hashtext(${referenceLock}))::text
+            `;
+            const previous = await transaction.$queryRaw<Array<{ id: string }>>`
+              SELECT "id"
+              FROM "TenantPayment"
+              WHERE "schoolId" = ${schoolId}
+                AND "reference" = ${paymentReference}
+              FOR UPDATE
+            `;
+            if (previous.length > 0) throw new Error("DUPLICATE_PAYMENT_REFERENCE");
+          }
+        }
+
+        const updated = await transaction.school.update({
+          where: { id: schoolId },
+          data: {
+            plan,
+            subscriptionStatus,
+            isActive: subscriptionStatus === "ACTIVE",
+            subscriptionExpiresAt: expiry
+          },
+          select: {
+            id: true,
+            plan: true,
+            subscriptionStatus: true,
+            isActive: true,
+            subscriptionExpiresAt: true,
+            updatedAt: true
+          }
         });
-        if (previous) throw new Error("DUPLICATE_PAYMENT_REFERENCE");
+
+        if (payment?.amount && payment.method) {
+          await transaction.tenantPayment.create({
+            data: {
+              schoolId,
+              amount: new Prisma.Decimal(normalizedPaymentAmount!),
+              method: payment.method,
+              reference: paymentReference,
+              paidAt: payment.paidAt ? new Date(payment.paidAt) : now,
+              coverageFrom: payment.coverageFrom ? new Date(payment.coverageFrom) : null,
+              coverageTo: payment.coverageTo ? new Date(payment.coverageTo) : null,
+              note: payment.note || null,
+              recordedBy: actor.email
+            }
+          });
+        }
+
+        await transaction.auditEvent.create({
+          data: {
+            actorId: actor.id,
+            action: `updated SAGA tenant: plan ${school.plan} → ${plan}; status ${school.subscriptionStatus} → ${subscriptionStatus}${normalizedPaymentAmount ? `; payment recorded PHP ${normalizedPaymentAmount}` : ""}`,
+            entity: "school",
+            entityId: schoolId
+          }
+        });
+        return updated;
       }
-      const updated = await tx.school.update({
-        where: { id: schoolId },
-        data: { plan, subscriptionStatus, isActive: subscriptionStatus === "ACTIVE", subscriptionExpiresAt: expiry },
-        select: { id: true, plan: true, subscriptionStatus: true, isActive: true, subscriptionExpiresAt: true, updatedAt: true }
-      });
-      if (payment?.amount && payment.method) await tx.tenantPayment.create({ data: {
-        schoolId, amount: new Prisma.Decimal(normalizedPaymentAmount!), method: payment.method,
-        reference: payment.reference || null, paidAt: payment.paidAt ? new Date(payment.paidAt) : now,
-        coverageFrom: payment.coverageFrom ? new Date(payment.coverageFrom) : null,
-        coverageTo: payment.coverageTo ? new Date(payment.coverageTo) : null,
-        note: payment.note || null, recordedBy: manager.email
-      } });
-      await tx.auditEvent.create({ data: { actorId: manager.id, action: `updated SAGA tenant: plan ${school.plan} → ${plan}; status ${school.subscriptionStatus} → ${subscriptionStatus}${normalizedPaymentAmount ? `; payment recorded PHP ${normalizedPaymentAmount}` : ""}`, entity: "school", entityId: schoolId } });
-      return updated;
-    });
-    return NextResponse.json({ ok: true, school: savedSchool }, { headers: { "Cache-Control": "private, no-store" } });
+    );
+    return NextResponse.json(
+      { ok: true, school: savedSchool },
+      { headers: { "Cache-Control": "private, no-store" } }
+    );
   } catch (error) {
+    if (error instanceof TenantManagerAuthorizationError) return NextResponse.json(
+      { error: "Platform administrator access is no longer valid. Sign in again." },
+      { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+    if (error instanceof Error && error.message === "SCHOOL_NOT_FOUND") return NextResponse.json(
+      { error: "School workspace not found." },
+      { status: 404, headers: { "Cache-Control": "no-store" } }
+    );
+    if (error instanceof Error && error.message === "CANNOT_SUSPEND_MANAGER_SCHOOL") return NextResponse.json(
+      { error: "The tenant manager’s own school workspace cannot be suspended from this account." },
+      { status: 409, headers: { "Cache-Control": "no-store" } }
+    );
     if ((error instanceof Error && error.message === "DUPLICATE_PAYMENT_REFERENCE") ||
-      (typeof error === "object" && error !== null && "code" in error && error.code === "P2002")) {
-      return NextResponse.json({ error: "A payment with this reference is already recorded for this school. Check its payment history before retrying." }, { status: 409 });
+        (typeof error === "object" && error !== null && "code" in error && error.code === "P2002")) {
+      return NextResponse.json(
+        { error: "A payment with this reference is already recorded for this school. Check its payment history before retrying." },
+        { status: 409, headers: { "Cache-Control": "no-store" } }
+      );
     }
     throw error;
   }

@@ -150,6 +150,11 @@ export async function POST(request: Request) {
     const user = await prisma.$transaction(async tx => {
       if (!(await consumeEmailChallenge(tx, binding, challengeId, code))) return null;
       if (invitation) {
+        // Serialize invitation acceptance with admin-side invitation replacement
+        // using the same school/email advisory key.
+        await tx.$queryRaw`
+          SELECT pg_advisory_xact_lock(hashtext(${`tenant-invitation:${invitation.schoolId}:${normalizedEmail}`}))
+        `;
         const claimed = await tx.tenantInvitation.updateMany({
           where: {
             id: invitation.id, tokenHash: invitation.tokenHash, acceptedAt: null,

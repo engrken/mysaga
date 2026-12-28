@@ -228,3 +228,116 @@ The transaction-context foundation is now used by the following protected applic
 - PR #360's R2 cleanup utility has not been run. Exact bucket configuration, Cloudflare token scope, lifecycle/public-access/retention settings and the dedicated maintenance role remain unverified.
 - PR #365 remains Draft. Its automatic checks passed on the recorded head; its manual-only comprehensive account/session/auth/tenant workflow is still outstanding.
 - Production RLS, FORCE RLS, runtime privilege reduction and a two-school restricted-runtime-role acceptance suite are not enabled or certified.
+
+
+## 14. School roster removal/restoration transaction (2026-12-27; source/CI only)
+
+- `src/app/api/tenant-management/schools/[schoolId]/student-removals/route.ts` now has a streamed 8 KiB request boundary for POST and PATCH. Ordinary school administrators are revalidated through `withSchoolPrincipalContextTransaction`, with the administrator flag and current password checked inside the same transaction as the archive/restore writes.
+- The platform tenant-manager path remains a deliberately separate cross-school transaction: exact actor `FOR SHARE` lock, configured/linked identity recheck, then current-password verification before roster work. Do not infer that this exception is RLS-ready; its dedicated platform capability and restricted database role remain unimplemented.
+- Archive still serializes on `StudentDirectory`, then checks active removal state, then locks the matching student User. Restore still locks the removal row before the target student User. Student account disable/restore, credential-token invalidation and audit event remain atomic.
+- Google Drive entitlement reconciliation remains outside the committed archive transaction. It was not invoked during this source-only change.
+- Regression assertions were added to `tests/tenant-roster-manual-actions.test.cjs`. Exact source/test commit `09e4181bd848280ced024a4a3c67d09b560636fc` passed all three automatic checks: Learning Workspace regression (Prisma, LMS/learning, tenant roster/navigation, private R2 safety, release manifest, type-check, lint and Next.js production build), Secret scan and Dependency security. Follow-on commits changed only the two audit-note files; application/test files are unchanged from the validated commit.
+- This closes only the administrator/password boundary on this endpoint. Student-directory bulk import, invitations, student-directory request decisions, school settings, the other authorization inventory entries, platform-manager RLS design, restricted-role two-school tests and Production RLS/grants remain open.
+
+
+## 15. Bulk Student Directory import transaction (2026-12-27; source/CI only)
+
+- `src/app/api/tenant-management/schools/[schoolId]/student-directory/import/route.ts` now parses the request stream under a 2 MiB byte cap while retaining the existing 250-row schema maximum. Oversized JSON receives 413; malformed JSON receives 400.
+- Current-password verification and import writes now share one transaction. Ordinary school admins are revalidated with `withSchoolPrincipalContextTransaction` and a same-school `isSchoolAdmin` check. The platform manager remains a separate cross-school exception with locked actor/configured identity revalidation and a locked target-School active/subscription/expiry check; it is not an installed platform RLS capability.
+- School import advisory locking, directory/User/removal duplicate lookups, non-overwriting `createMany(skipDuplicates: true)`, skipped-row results and the audit event remain within the transaction. Rate-limit clearing happens only after commit.
+- `tests/tenant-student-directory-import.test.cjs` adds source regressions for streamed body size, principal authorization, password timing and manager exception. Existing tests still assert that import cannot create portal accounts or overwrite records.
+- This is a source/CI hardening change only. Student-directory requests, invitations, settings, remaining tenant-management operations, the complete route/action/raw-SQL inventory, dedicated platform-manager capability, restricted-role two-school tests and Production RLS/grants remain open.
+- The import hardening branch is stacked on the student-removal Draft branch; do not merge it independently of that base until the base branch has landed or this PR is retargeted/rebased.
+
+
+- On stacked PR #397 head `13d13d0cc32ef9eedea6ab70d733529782dee974`, Dependency Security and Secret scan passed. The Learning Workspace regression did not trigger because its PR-base filter excludes this dependent branch; tenant-specific tests, type-check, lint and production build remain unverified until PR #397 is retargeted/rebased onto `main`. No manual workflow was dispatched.
+
+
+## 16. Tenant invitation route authorization and acceptance serialization (2026-12-28; source/CI only)
+
+- The invitation list, creation and revocation handlers now use a shared transaction helper. Ordinary local admins go through `withSchoolPrincipalContextTransaction` plus an in-transaction school-admin recheck. A platform manager is handled as a separate cross-school exception with locked actor identity, configured/linked identity revalidation and locked target-School lifecycle validation.
+- GET reads pending invitations through the authorized transaction. POST validates role authority inside the transaction, applies a 2 KiB streamed JSON limit, locks the same-school/email invitation key, checks for an existing account, and commits pending-invitation replacement, new invitation and audit event together. Email remains post-commit.
+- DELETE uses a bounded request body, locks the target pending invitation row `FOR UPDATE`, and commits deletion plus audit event together. Accepted/non-pending invitations cannot be revoked through this action.
+- Public registration now obtains the same school/email advisory key before claiming an invitation, serializing invitation acceptance against admin-side pending-invitation replacement.
+- Regression coverage was added in `tests/tenant-invitations.test.cjs`. This route's source changes do not complete the separate dedicated platform-manager RLS capability. Student-directory request decisions, school settings, the remaining handler/Server Action/raw-SQL inventory, restricted-role two-school tests and Production RLS/grants remain open.
+- Branch `security/saga-school-invitations-transaction-auth-20261228` is stacked on the student-directory import Draft PR (#397), itself stacked on student removal (#396). Review and merge only in dependency order, after the base PRs are validated and landed or after appropriate retarget/rebase.
+
+
+- PR #398's exact source/test commit `066a3d5c87ecfa0edc866885c08d9e2943d3e8ce` passed automatic Dependency Security and Secret Scan. The Learning Workspace regression workflow did not run because its PR-base filter excludes the stacked target; tenant tests, type-check, lint and production build still require validation after retarget/rebase to `main`.
+
+
+## 17. Student Directory request review transaction and directory-write serialization (2026-12-28; source/CI only)
+
+- GET and PATCH on `student-directory-requests` now use transaction-bound actor revalidation and a locked active target School. Local school admins use the school-principal helper; platform managers remain a separate locked configured-identity cross-school exception.
+- PATCH has a streamed 2 KiB request boundary. It locks the pending request row `FOR UPDATE`; rejection and audit or approval, directory creation and audit commit atomically.
+- Approval shares the school advisory key `student-directory-import:${schoolId}` with bulk CSV import. Conflict locks follow StudentDirectory → StudentSchoolRemoval → User, and approval rejects an active archive record.
+- The archive route now acquires the same directory-write advisory lock before its existing StudentDirectory → StudentSchoolRemoval → User lock sequence. This prevents approval/import/archive interleaving over the same school directory operation.
+- Regression checks in `tests/student-directory-request.test.cjs` are part of the full test chain. Automatic Dependency Security and Secret Scan passed on source/test head `eba0a88bf4f284d61d034ada037ac576d769c76d`; the Learning Workspace workflow excludes this dependent PR base, so tenant tests, type-check, lint and build still require validation after retarget/rebase to `main`.
+- StudentDirectory manual creation from the tenant roster, other tenant-management endpoints, complete raw-SQL and Server Action inventory, dedicated platform-manager RLS design, restricted-role two-school acceptance and Production RLS/grants remain open.
+
+
+## 18. School profile settings transaction (2026-12-28; source/CI only)
+
+- GET and PATCH for the school profile route now use transaction-bound admin revalidation. Ordinary local admins use the school-principal capability; the platform manager remains a distinct cross-school exception with locked identity verification.
+- The platform manager can continue updating profile metadata for inactive workspaces; the target School row is locked. Local school admins remain restricted by the principal helper's active/subscription checks.
+- PATCH has a streamed 2 KiB body limit. The profile update and audit event commit together. Duplicate school-name validation is now inside the same transaction under an advisory key shared with new school creation and existing-school-name registration.
+- Source assertions were added to `tests/tenant-operations.test.cjs`, part of `npm run test:tenant`. The exact pre-rebase source/test commit `c7f22cfccdaf7dcfa671c56abb5d0ff8905ab9ac` passed automatic Dependency Security and Secret Scan; the new parent is the latest #399 head `913418a9d6480182ea17ce47ae8da26e7f3a6149`. The stacked PR still needs the full tenant test/type-check/lint/build gates after a main-targeting validation run.
+- Other tenant-management reads/writes, the remaining Server Action/raw-SQL inventory, dedicated platform-manager capability, restricted-role two-school testing and Production RLS/grants remain open.
+
+
+## 19. Tenant roster manual mutation transaction (2026-12-28; source/CI only)
+
+- PATCH for the tenant roster route now has a streamed 2 KiB body limit and transaction-bound current-password proof. Ordinary school admins are revalidated through the school-principal helper; the platform manager remains a separate locked configured-identity exception with a locked active target School.
+- All student PATCH mutations acquire `student-directory-import:${schoolId}`, the same school advisory key used by import, directory-request approval and archive. Class-only directory creation, directory edits, manual verification and student-account edits therefore serialize with those other write paths.
+- Mutation conflict locks follow StudentDirectory → StudentSchoolRemoval → User. Active archives block student edits/verification, disabled users cannot be manually verified, and restored accounts cannot bypass OTP by using the manual verification or account-edit controls.
+- Current-password throttle clearing follows transaction commit. Existing email notices remain post-commit. Regression checks were added to `tests/tenant-roster-manual-actions.test.cjs`.
+- The roster GET read handler still uses root Prisma queries after a preflight authorization check; its transaction-bound read context remains open and should be audited separately. This PR covers the PATCH write boundary only.
+- Automatic regression/type-check/lint/build checks for this stacked PR remain pending because the Learning Workspace workflow filters on target base branch. No live SAGA database, migration, RLS policy/grant, provider resource, deployment or manual workflow was used.
+
+
+## 20. Tenant roster read transaction (2026-12-28; source/CI only)
+
+- GET for the tenant roster route now runs teacher roster reads, student filter-option queries and combined student roster SQL through one transaction with revalidated administrator context. The GET handler contains no root-Prisma data read.
+- Local school admins use `withSchoolPrincipalContextTransaction` and an exact in-transaction school-admin recheck. The platform manager is a separate cross-school exception with locked active/verified actor, configured/linked identity validation and target-School lifecycle lock.
+- Teacher protected-manager identity is resolved through the transaction client. Filter options, response shapes, class-only/archived rows, restored OTP markers, surname ordering and page-size behavior are preserved.
+- Regression assertions were added to `tests/tenant-roster-manual-actions.test.cjs`. Source review passed; the stacked branch still requires the full tenant regression, type-check, lint and production build after its dependency chain is landed or on a main-targeting validation branch.
+- GET read-side and PATCH write-side hardening are now separated into PR #402 and PR #401 for review. Other raw SQL/Server Action inventory items, dedicated platform-manager capability, restricted-role two-school testing and Production RLS/grants remain open.
+
+
+## 21. Integrated validation of tenant-management security stack (2026-12-28)
+
+- The combined source/test tree for PRs #396–#402 passed the main-targeted validation-only PR #403 on head 4002b276c366b3e82b743f94fa65cfedffae4b4f.
+- All three workflows passed: Learning Workspace regression, Dependency Security and Secret Scan. Learning Workspace included Prisma validation, full LMS/learning and tenant test chain, Class Workspace navigation regression, private R2 safety tests, release manifest/version tests, TypeScript, lint and Next.js production build.
+- The first run on the prior validation head exposed an invalid over-escaped regex in the added Student Directory request regression. The test was corrected using direct string/ordering assertions; the refreshed combined tree then passed all workflows.
+- PR #403 is a Draft validation-only umbrella and must not be merged. Actual changes remain in PRs #396–#402 and retain their individual review/dependency order. The aggregate result certifies the combined tree at the stated head; it does not itself authorize merging or deployment.
+- No live SAGA database, Neon resource, production data, migration, RLS, provider resource, deployment or manual workflow was used.
+
+
+## 22. School activity read transaction (2026-12-28; source/CI only)
+
+- GET for `/api/tenant-management/schools/[schoolId]/activity` now runs the target School lookup and AuditEvent list inside one transaction after revalidating the current actor.
+- Ordinary local admins use the school-principal transaction helper and remain subject to active/subscription checks. The platform manager remains a separate cross-school exception with exact actor `FOR SHARE`, configured/linked identity recheck and target School `FOR SHARE`.
+- Platform-manager reads deliberately remain available for inactive schools so audit history can be used during workspace suspension/investigation. No profile/subscription mutation is performed by this endpoint.
+- Preserved existing event filtering, sort, 20-row page size, hasMore and response shape. Added source assertions in `tests/tenant-operations.test.cjs` that GET has no root-Prisma reads and uses the validated transaction client.
+- This is a source/CI-only addition stacked after PR #402; it requires a new integrated validation run. Other tenant admin read paths, nested writes/raw SQL/Server Actions, manager RLS capability, restricted-role multi-school tests and Production RLS/grants remain open.
+
+
+## 23. Tenant invoices, payment export and shared reference serialization (2026-12-28; source/CI only)
+
+- Added a reusable platform-manager transaction guard that locks and revalidates the configured manager actor. It is an application-level guard only; dedicated platform-manager RLS capability and least-privilege database grants remain separate work.
+- Invoice GET/POST/PATCH now execute through the revalidated manager transaction. Target School rows and invoice rows are locked as appropriate. Creation/audit commit together and invoice email remains post-commit.
+- Invoice payment marking locks the invoice row `FOR UPDATE`, then takes `tenant-payment-reference:${schoolId}:${reference}`, checks for duplicate payment references and commits invoice status, TenantPayment insert and audit event together.
+- School billing PATCH uses the same payment-reference advisory key for direct payment entries, so manual billing and invoice payment recording serialize against the per-school unique reference. It also uses a bounded request body and a locked target School row.
+- Payment CSV export revalidates the manager in the same transaction as the payment query and locks the selected School row when a school filter is supplied. The existing CSV shape and maximum export count remain.
+- New source tests in `tests/tenant-billing-money.test.cjs` cover actor revalidation, duplicate-reference serialization, row locks and transaction ordering. This branch is stacked after PR #404; automatic tests/build and integrated validation remain pending.
+- No live financial records, Neon resources, payment providers, gateways, migrations, RLS policy/grants or production services were touched. Further review of school listing/creation, invoice reminder/background workers and billing read paths remains open.
+
+
+## 24. Invoice/payment entry and export transaction hardening (2026-12-28; source/CI only)
+
+- Introduced a shared application-level tenant-manager authorization transaction helper. It locks the exact active/verified manager teacher row `FOR SHARE` and revalidates the configured/linked manager identity before the protected financial operation. This does not implement a dedicated platform-manager RLS capability.
+- Invoice GET/POST/PATCH, payment CSV export, and direct school billing PATCH now use the helper. Invoice status/payment recording, payment export reads, and school subscription/payment writes are transaction-bound; bounded request bodies were added to invoice writes and school billing PATCH.
+- Invoice payment marking and direct school billing share `tenant-payment-reference:${schoolId}:${reference}`, serializing duplicate-reference checks across both paths. Invoice PATCH locks its invoice row before the reference lock; duplicate read, status update, payment insert and audit commit in the same transaction. Invoice email stays after commit.
+- `tests/tenant-billing-money.test.cjs` now asserts the manager lock, transaction boundaries and shared payment-reference sequence. Full CI for this tranche is pending.
+- Draft PR #405 contains the reviewable change and is stacked after #404. Draft PR #406 is a temporary `main`-targeted validation-only PR to run the combined Learning Workspace workflow; it must not be merged.
+- No live financial records, SAGA Neon resources, payment providers/gateways, migration, RLS policy/grants or production services were touched. Reminder/background workers and other financial read/write surfaces remain open for separate review.
