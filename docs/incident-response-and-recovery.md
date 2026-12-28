@@ -72,3 +72,13 @@ Maintain a private incident timeline with decision owner, UTC/PHT timestamps, ex
 - A successful restore rehearsal has not been recorded. Backup/snapshot existence alone is not proof that the data can be restored, decrypted and reconciled.
 - No SAGA Production database restore, catalog audit, Cloudflare object operation, credential rotation, deployment rollback or incident simulation was performed while preparing this runbook.
 - Routine development must not create or delete SAGA Neon resources, run a live catalog audit or query Production merely to complete this checklist. Any emergency Production recovery requires its own incident decision, verified recovery point, restricted access, maintenance window and evidence trail.
+
+
+### Updated platform and recovery review — 2026-12-28
+
+- Node runtime is Vercel Node 24.x in both projects. SAGA Functions now default to Singapore (sin1) to align with the primary data region; CLEAR already uses sin1.
+- Vercel Git deployment remains disabled for SAGA and CLEAR. No deployment was created by this review.
+- R2 app controls are limited to known upload namespaces, signed per-file size bounds, provider-side object verification and manual dry-run orphan cleanup. They are not a storage quota or a live cleanup result.
+- Cloudflare provider-side controls still need an owner-approved read-only inspection: exact bucket assignment, API-token bucket scope and permissions, public-access state, incomplete multipart cleanup, lifecycle/retention rules and object versioning. Do not expire active attachment prefixes.
+- Vercel BLOB_READ_WRITE_TOKEN was converted to Secret in both projects without reading its value. The change retained existing environment targets. Vercel now returns no readable-secret finding for either token.
+- Do not claim restore readiness until a successful isolated backup restore rehearsal is documented. No production database or bucket restore was attempted.
