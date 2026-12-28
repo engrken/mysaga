@@ -85,6 +85,15 @@ test("tenant review endpoint revalidates administrators and school lifecycle for
   assert.match(route, /FROM "StudentDirectory"[\\s\\S]*?FOR UPDATE/);
   assert.match(route, /FROM "User"[\\s\\S]*?FOR SHARE/);
   assert.match(route, /FROM "StudentSchoolRemoval"[\\s\\S]*?FOR SHARE/);
+  const directoryConflictStart = route.indexOf("const directoryConflicts = await transaction.$queryRaw");
+  const removalConflictStart = route.indexOf("const activeRemovals = await transaction.$queryRaw");
+  const accountConflictStart = route.indexOf("const accountConflicts = await transaction.$queryRaw");
+  assert.ok(
+    directoryConflictStart >= 0 &&
+    removalConflictStart > directoryConflictStart &&
+    accountConflictStart > removalConflictStart,
+    "Directory approval must lock StudentDirectory, then StudentSchoolRemoval, then User."
+  );
   assert.match(route, /transaction\\.studentDirectory\\.create/);
   assert.match(route, /transaction\\.auditEvent\\.create/);
   assert.match(route, /reviewedById: admin\\.id/);
