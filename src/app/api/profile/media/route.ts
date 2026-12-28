@@ -5,13 +5,68 @@ import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } fr
 
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_BYTES = 3 * 1024 * 1024;
+const MAX_REQUEST_BYTES = MAX_BYTES + 64 * 1024;
+
+class MediaRequestBodyTooLargeError extends Error {}
+class InvalidMediaRequestBodyError extends Error {}
+
+async function readRequestBodyLimited(request: Request): Promise<Uint8Array> {
+  const declaredLength = request.headers.get("content-length");
+  if (declaredLength !== null) {
+    if (!/^\\d+$/.test(declaredLength)) throw new InvalidMediaRequestBodyError();
+    const declaredBytes = Number(declaredLength);
+    if (!Number.isSafeInteger(declaredBytes)) throw new InvalidMediaRequestBodyError();
+    if (declaredBytes > MAX_REQUEST_BYTES) throw new MediaRequestBodyTooLargeError();
+  }
+
+  const reader = request.body?.getReader();
+  if (!reader) throw new InvalidMediaRequestBodyError();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_REQUEST_BYTES) {
+        try { await reader.cancel(); } catch { /* best-effort request cancellation */ }
+        throw new MediaRequestBodyTooLargeError();
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
 
 export async function POST(request: Request) {
   const user = await getSession();
   if (!user) return NextResponse.json({ error: "Sign in to upload a profile image." }, { status: 401 });
   if (user.isDemo) return NextResponse.json({ error: "Demo accounts cannot upload profile or school images." }, { status: 423 });
   let form: FormData;
-  try { form = await request.formData(); } catch { return NextResponse.json({ error: "Choose an image file." }, { status: 400 }); }
+  try {
+    const body = await readRequestBodyLimited(request);
+    const boundedRequest = new Request(request.url, {
+      method: "POST",
+      headers: request.headers,
+      body
+    });
+    form = await boundedRequest.formData();
+  } catch (error) {
+    if (error instanceof MediaRequestBodyTooLargeError) {
+      return NextResponse.json({ error: "Image upload request is too large." }, { status: 413 });
+    }
+    return NextResponse.json({ error: "Choose a valid image file." }, { status: 400 });
+  }
   const kind = form.get("kind");
   const file = form.get("file");
   if (kind !== "profile" && kind !== "school-logo" && kind !== "department-logo") return NextResponse.json({ error: "Choose a valid image type." }, { status: 400 });
