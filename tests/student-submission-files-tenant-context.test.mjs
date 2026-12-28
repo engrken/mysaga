@@ -8,6 +8,13 @@ const read = relative => fs.readFileSync(path.join(root, relative), "utf8");
 
 test("R2 assignment upload authorization uses a verified student transaction and signs only after commit", () => {
   const route = read("src/app/api/submissions/upload-url/route.ts");
+  assert.match(route, /MAX_REQUEST_BYTES\s*=\s*16\s*\*\s*1024/);
+  assert.match(route, /readJsonBodyLimited\(request, MAX_REQUEST_BYTES\)/);
+  assert.match(route, /RequestBodyTooLargeError/);
+  assert.match(route, /InvalidRequestBodyError/);
+  assert.match(route, /error\("Upload request is too large\.", 413\)/);
+  assert.match(route, /error\("Enter valid upload details\.", 400\)/);
+  assert.doesNotMatch(route, /request\.json\(\)/);
   assert.match(route, /student\.isDemo/);
   assert.match(route, /isDemo: student\.isDemo/);
   assert.match(route, /withSchoolPrincipalContextTransaction/);
@@ -27,6 +34,13 @@ test("R2 assignment upload authorization uses a verified student transaction and
 
 test("Google Drive upload-session authorization is transaction-scoped and provider calls remain post-commit", () => {
   const route = read("src/app/api/submissions/drive-upload-session/route.ts");
+  assert.match(route, /MAX_REQUEST_BYTES\s*=\s*16\s*\*\s*1024/);
+  assert.match(route, /readJsonBodyLimited\(request, MAX_REQUEST_BYTES\)/);
+  assert.match(route, /RequestBodyTooLargeError/);
+  assert.match(route, /InvalidRequestBodyError/);
+  assert.match(route, /error\("Upload request is too large\.", 413\)/);
+  assert.match(route, /error\("Enter valid upload details\.", 400\)/);
+  assert.doesNotMatch(route, /request\.json\(\)/);
   assert.match(route, /withSchoolPrincipalContextTransaction/);
   assert.match(route, /tx\.classActivity\.findFirst/);
   assert.match(route, /tx\.enrollment\.findMany/);
