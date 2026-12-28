@@ -45,13 +45,41 @@ test("public request endpoint verifies email and stores a pending request, not a
   assert.match(route, /role: "STUDENT"/);
 });
 
-test("tenant review endpoint is school-scoped and approval creates a directory entry transactionally", () => {
-  const route = fs.readFileSync("src/app/api/tenant-management/schools/[schoolId]/student-directory-requests/route.ts", "utf8");
-  assert.match(route, /requireSchoolAdmin\(schoolId\)/);
-  assert.match(route, /where: \{ id: parsed\.data\.requestId, schoolId, status: "PENDING" \}/);
-  assert.match(route, /tx\.studentDirectory\.create/);
-  assert.match(route, /tx\.auditEvent\.create/);
-  assert.match(route, /reviewedById: admin\.id/);
+test("tenant review endpoint revalidates administrators and school lifecycle for reads and decisions", () => {
+  const route = fs.readFileSync(
+    "src/app/api/tenant-management/schools/[schoolId]/student-directory-requests/route.ts",
+    "utf8"
+  );
+  assert.match(route, /requireSchoolAdmin\\(schoolId\\)/);
+  assert.equal((route.match(/withDirectoryRequestAdminTransaction\\(/g) || []).length, 2);
+  assert.match(route, /withSchoolPrincipalContextTransaction/);
+  assert.match(route, /isSchoolAdmin: true/);
+  assert.match(route, /SCHOOL_ADMIN_ACCESS_REVOKED/);
+  assert.match(route, /TENANT_MANAGER_ACCESS_REVOKED/);
+  assert.match(route, /configuredTenantManagerEmail\\(\\)/);
+  assert.match(route, /FOR SHARE/);
+  assert.match(route, /lockActiveSchool/);
+  assert.match(route, /subscriptionStatus !== "ACTIVE"/);
+
+  assert.match(route, /REVIEW_REQUEST_BODY_LIMIT = 2_048/);
+  assert.match(route, /readJsonBodyLimited\\(request, REVIEW_REQUEST_BODY_LIMIT\\)/);
+  assert.match(route, /RequestBodyTooLargeError/);
+  assert.match(route, /InvalidRequestBodyError/);
+  assert.match(route, /status: 413/);
+  assert.doesNotMatch(route, /request\\.json\\(\\)/);
+
+  assert.match(route, /FROM "StudentDirectoryRequest"[\\s\\S]*?FOR UPDATE/);
+  assert.match(route, /status: "REJECTED"/);
+  assert.match(route, /status: "APPROVED"/);
+  assert.match(route, /pg_advisory_xact_lock/);
+  assert.ok(route.includes("student-directory-import:${schoolId}"));
+  assert.match(route, /FROM "StudentDirectory"[\\s\\S]*?FOR UPDATE/);
+  assert.match(route, /FROM "User"[\\s\\S]*?FOR SHARE/);
+  assert.match(route, /FROM "StudentSchoolRemoval"[\\s\\S]*?FOR SHARE/);
+  assert.match(route, /transaction\\.studentDirectory\\.create/);
+  assert.match(route, /transaction\\.auditEvent\\.create/);
+  assert.match(route, /reviewedById: admin\\.id/);
+  assert.doesNotMatch(route, /prisma\\.(studentDirectoryRequest|studentDirectory|user)\\./);
 });
 
 test("registration and tenant roster expose the request workflow without bypassing normal registration", () => {
