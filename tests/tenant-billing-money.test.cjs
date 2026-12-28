@@ -164,7 +164,7 @@ test("tenant invoice routes revalidate the platform manager and transact invoice
   assert.match(context, /TENANT_CONTEXT_SETTING_NAMES\\.tenantManagerIdentity/);
   assert.match(context, /"tenant-manager-identity-bootstrap-v1"/);
   assert.match(context, /managerIdentityValid/);
-  assert.match(context, /WHERE "tenantManagerEmail" = \\?\\{normalizedConfiguredEmail\\}/);
+  assert.ok(context.includes('WHERE "tenantManagerEmail" = ${normalizedConfiguredEmail}'));
   assert.match(context, /FOR SHARE/);
 
   const uniqueErrorMapping = route.indexOf('error.code === "P2002"');
