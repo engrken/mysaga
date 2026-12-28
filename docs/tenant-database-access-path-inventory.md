@@ -287,3 +287,6 @@ The transaction-context foundation is now used by the following protected applic
 
 
 - Profile-media metadata replacement now locks the exact User row or same-school School row with `FOR UPDATE` before reading the previous Blob path. This serializes concurrent profile-image and school-logo replacements so cleanup cannot delete an object that another request has just made current. Provider calls remain outside the transaction.
+
+
+- Media regression assertions were aligned with the new lock-based transaction reads: they require the exact User/School raw row-lock query and assert `FOR UPDATE` precedes each metadata update, rather than expecting the removed non-locking ORM lookup methods.
