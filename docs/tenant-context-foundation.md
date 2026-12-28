@@ -72,3 +72,8 @@ The disposable PostgreSQL 16 integration suite adds a synthetic challenge table 
 The shared generic email-verification service has now been aligned with the exact opaque challenge capability described above. Challenge creation, consumption/attempt updates, and failed-mail cleanup use the pair `app.current_public_email_challenge_id` + `app.current_public_email_challenge_binding_hash` inside the same interactive transaction. Public quick-check no longer calls the consumer through the root Prisma client. Request-time global expired-row deletion was removed; retention cleanup remains a separate bounded worker requirement.
 
 This closes the generic challenge-table access-path mismatch only. It does not finish the overall registration transaction, whose School/TenantInvitation/User/StudentDirectory/Enrollment writes still require a separately designed public-registration capability and two-school restricted-role tests. See [PR #390](https://github.com/engrken/mysaga/pull/390).
+
+
+## 2026-12-28 — Teacher Activity R2 upload URL tenant scope
+
+The R2 class-material upload URL preflight now obtains its Subject/DRAFT-state record through a verified teacher principal transaction. The exact teacher/school binding and optional session generation are supplied to the principal helper; root Prisma is absent from the handler. Request JSON is bounded to 16 KiB, while R2 signing and provider access remain outside the DB transaction. The separate Drive resumable upload path is deferred until its refresh-token helper's root-Prisma persistence is brought into the same scoped contract.
