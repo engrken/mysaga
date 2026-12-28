@@ -37,6 +37,12 @@ test("the production audit endpoint is FCU-only, administrator-only, password-co
   assert.match(route, /checkAuthThrottle/);
   assert.ok(route.includes("readInventoryFromTransaction(transaction, SCHOOL_ID, MAX_FILES)"));
   assert.ok(route.includes("runGoogleDrivePermissionAuditFromInventory(inventory, SCHOOL_ID, MAX_FILES)"));
+  const auditCore = read("src/lib/google-drive-audit-core.mjs");
+  const declarations = read("src/lib/google-drive-audit-core.d.mts");
+  assert.match(auditCore, /export async function readInventoryFromTransaction/);
+  assert.match(auditCore, /export async function runGoogleDrivePermissionAuditFromInventory/);
+  assert.match(declarations, /export function readInventoryFromTransaction/);
+  assert.match(declarations, /export function runGoogleDrivePermissionAuditFromInventory/);
   assert.match(route, /summarizeGoogleDriveAudit\(report\)/);
   assert.match(route, /Cache-Control": "private, no-store/);
   assert.equal(route.includes("getSession()"), false);
