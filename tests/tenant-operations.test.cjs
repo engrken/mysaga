@@ -49,3 +49,44 @@ test("CSV export neutralizes formula input and escapes quotes and line breaks", 
   assert.equal(csvCell(null), '""');
   assert.equal(csvCell(499), '"499"');
 });
+
+
+test("school settings routes bind profile reads and writes to revalidated admin transactions", () => {
+  const route = fs.readFileSync(
+    path.join(__dirname, "../src/app/api/tenant-management/schools/[schoolId]/settings/route.ts"),
+    "utf8"
+  );
+  const schoolCreation = fs.readFileSync(
+    path.join(__dirname, "../src/app/api/tenant-management/schools/route.ts"),
+    "utf8"
+  );
+
+  assert.match(route, /export async function GET/);
+  assert.match(route, /export async function PATCH/);
+  assert.equal((route.match(/withSchoolSettingsAdminTransaction\(/g) || []).length, 2);
+  assert.match(route, /withSchoolPrincipalContextTransaction/);
+  assert.match(route, /isSchoolAdmin: true/);
+  assert.match(route, /SCHOOL_ADMIN_ACCESS_REVOKED/);
+  assert.match(route, /TENANT_MANAGER_ACCESS_REVOKED/);
+  assert.match(route, /configuredTenantManagerEmail\(\)/);
+  assert.match(route, /FOR SHARE/);
+  assert.match(route, /lockSchoolForSettings/);
+
+  assert.match(route, /SETTINGS_REQUEST_BODY_LIMIT = 2_048/);
+  assert.match(route, /readJsonBodyLimited\(request, SETTINGS_REQUEST_BODY_LIMIT\)/);
+  assert.match(route, /RequestBodyTooLargeError/);
+  assert.match(route, /InvalidRequestBodyError/);
+  assert.match(route, /status: 413/);
+  assert.doesNotMatch(route, /request\.json\(\)/);
+
+  const nameLock = route.indexOf("pg_advisory_xact_lock");
+  const duplicateCheck = route.indexOf("transaction.school.findFirst", nameLock);
+  const update = route.indexOf("transaction.school.update", duplicateCheck);
+  const audit = route.indexOf("transaction.auditEvent.create", update);
+  assert.ok(nameLock >= 0 && duplicateCheck > nameLock && update > duplicateCheck && audit > update,
+    "School name serialization, duplicate check, profile update and audit must run in transaction order.");
+  assert.ok(route.includes("hashtext(${name.toLowerCase()})"));
+  assert.ok(schoolCreation.includes("hashtext(${normalizedName.toLowerCase()})"),
+    "School profile changes must share the new-school creation advisory lock.");
+  assert.doesNotMatch(route, /prisma\.school\.(findUnique|findFirst|update)/);
+});

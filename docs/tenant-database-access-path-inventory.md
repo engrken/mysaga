@@ -274,3 +274,12 @@ The transaction-context foundation is now used by the following protected applic
 - The archive route now acquires the same directory-write advisory lock before its existing StudentDirectory → StudentSchoolRemoval → User lock sequence. This prevents approval/import/archive interleaving over the same school directory operation.
 - Regression checks in `tests/student-directory-request.test.cjs` are part of the full test chain. Automatic Dependency Security and Secret Scan passed on source/test head `eba0a88bf4f284d61d034ada037ac576d769c76d`; the Learning Workspace workflow excludes this dependent PR base, so tenant tests, type-check, lint and build still require validation after retarget/rebase to `main`.
 - StudentDirectory manual creation from the tenant roster, other tenant-management endpoints, complete raw-SQL and Server Action inventory, dedicated platform-manager RLS design, restricted-role two-school acceptance and Production RLS/grants remain open.
+
+
+## 18. School profile settings transaction (2026-12-28; source/CI only)
+
+- GET and PATCH for the school profile route now use transaction-bound admin revalidation. Ordinary local admins use the school-principal capability; the platform manager remains a distinct cross-school exception with locked identity verification.
+- The platform manager can continue updating profile metadata for inactive workspaces; the target School row is locked. Local school admins remain restricted by the principal helper's active/subscription checks.
+- PATCH has a streamed 2 KiB body limit. The profile update and audit event commit together. Duplicate school-name validation is now inside the same transaction under an advisory key shared with new school creation and existing-school-name registration.
+- Source assertions were added to `tests/tenant-operations.test.cjs`, part of `npm run test:tenant`. The exact pre-rebase source/test commit `c7f22cfccdaf7dcfa671c56abb5d0ff8905ab9ac` passed automatic Dependency Security and Secret Scan; the new parent is the latest #399 head `913418a9d6480182ea17ce47ae8da26e7f3a6149`. The stacked PR still needs the full tenant test/type-check/lint/build gates after a main-targeting validation run.
+- Other tenant-management reads/writes, the remaining Server Action/raw-SQL inventory, dedicated platform-manager capability, restricted-role two-school testing and Production RLS/grants remain open.
