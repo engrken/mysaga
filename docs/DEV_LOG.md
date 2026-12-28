@@ -3512,3 +3512,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - One additional assertion incorrectly searched for `transaction.auditEvent.findMany` only inside the `GET` function body, while the reviewed route deliberately extracts the query into `listSchoolActivity(transaction, schoolId, page)`.
 - Updated the test to inspect the helper for the tenant/actor/entity filters, deterministic ordering and page-size bound; separately verifies the authorized GET branches call the helper with their validated transaction client and that the route contains no root-Prisma access.
 - No application route behavior was changed by this correction. A fresh aggregate run on the newly corrected head is still required for full validation.
+
+
+### Follow-up — FCU Drive audit authorization contract aligned
+
+- The corrected aggregate SAGA run passed the Learning Workspace regression but still found a stale FCU Drive audit source-contract test expecting the removed direct `getSession()` pattern and inline role checks.
+- The route now uses the canonical `requireSchoolAdmin(SCHOOL_ID)` guard, revalidates the school principal or tenant manager in the corresponding transaction, verifies the password from the transaction client, and runs Drive inspection from the transaction-derived inventory after commit.
+- Updated the regression test to verify those current authorization/transaction boundaries, bounded request parsing, fixed FCU school/file scope, rate limiting and the read-only audit-core call. It also rejects root-Prisma access and the old direct-session pattern.
+- This changes only the stale test contract; application behavior is unchanged. A fresh integrated CI run is needed before typecheck/lint/build can be considered certified.
