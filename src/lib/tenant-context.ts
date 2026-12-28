@@ -714,6 +714,80 @@ export async function hasTenantManagerIdentityOwner(email: string): Promise<bool
   }, TENANT_TRANSACTION_OPTIONS);
 }
 
+export type TenantManagerTransactionPrincipal = {
+  id: string;
+  email: string;
+};
+
+export class TenantManagerContextError extends Error {
+  constructor() {
+    super("The configured tenant-manager identity is no longer valid.");
+    this.name = "TenantManagerContextError";
+  }
+}
+
+/**
+ * Opens a transaction and revalidates the configured platform-manager
+ * principal under a row lock before any cross-school operation. The linked
+ * identity fallback is evaluated through the narrow manager-identity GUC;
+ * this helper is application authorization, not a Production RLS policy.
+ */
+export function withTenantManagerContextTransaction<TResult>(
+  principal: TenantManagerTransactionPrincipal,
+  configuredManagerEmail: string,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  const normalizedSessionEmail = principal.email.trim().toLowerCase();
+  const normalizedConfiguredEmail = configuredManagerEmail.trim().toLowerCase();
+  if (!principal.id || !normalizedSessionEmail || !normalizedConfiguredEmail) {
+    throw new TenantManagerContextError();
+  }
+
+  return prisma.$transaction(async transaction => {
+    const actors = await transaction.$queryRaw<Array<{
+      id: string;
+      email: string;
+      tenantManagerEmail: string | null;
+    }>>`
+      SELECT "id", "email", "tenantManagerEmail"
+      FROM "User"
+      WHERE "id" = ${principal.id}
+        AND lower("email") = ${normalizedSessionEmail}
+        AND "role" = 'TEACHER'
+        AND "disabledAt" IS NULL
+        AND "emailVerifiedAt" IS NOT NULL
+      FOR SHARE
+    `;
+    const actor = actors[0];
+    if (!actor) throw new TenantManagerContextError();
+
+    let managerIdentityValid =
+      actor.tenantManagerEmail?.trim().toLowerCase() === normalizedConfiguredEmail;
+    if (!managerIdentityValid &&
+        actor.email.trim().toLowerCase() === normalizedConfiguredEmail) {
+      const linkedOwnerExists = await withTransactionLocalTenantContext<
+        Prisma.TransactionClient,
+        boolean
+      >(
+        async callback => callback(transaction),
+        "tenant-manager-identity-bootstrap-v1",
+        TENANT_CONTEXT_SETTING_NAMES.tenantManagerIdentity,
+        async contextualTransaction => {
+          const owner = await contextualTransaction.user.findUnique({
+            where: { tenantManagerEmail: normalizedConfiguredEmail },
+            select: { id: true }
+          });
+          return owner !== null;
+        }
+      );
+      managerIdentityValid = !linkedOwnerExists;
+    }
+
+    if (!managerIdentityValid) throw new TenantManagerContextError();
+    return operation(transaction);
+  }, TENANT_TRANSACTION_OPTIONS);
+}
+
 export function withSchoolContextTransaction<TResult>(
   schoolId: string,
   operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
