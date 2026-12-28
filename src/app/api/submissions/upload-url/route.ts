@@ -6,6 +6,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
+import { InvalidRequestBodyError, readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import { activityEnrollmentIdentity, activityHeaders, isPublicationDue } from "@/lib/class-activities";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
 import { withPortalFileUploadUrlTelemetry } from "@/lib/portal-performance";
@@ -13,6 +14,7 @@ import { withPortalFileUploadUrlTelemetry } from "@/lib/portal-performance";
 export const runtime = "nodejs";
 
 export const MAX_R2_FILE_SIZE = 3 * 1024 * 1024;
+const MAX_REQUEST_BYTES = 16 * 1024;
 const mimeTypePattern = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/i;
 const inputSchema = z.object({
   assignmentId: z.string().trim().min(1).max(128),
@@ -36,7 +38,19 @@ export async function POST(request: Request) {
         return { kind: "response" as const, response: error("Student assignment uploads are disabled during Activities exploration mode.", 423) };
       }
 
-      const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+      let requestBody: unknown;
+      try {
+        requestBody = await readJsonBodyLimited(request, MAX_REQUEST_BYTES);
+      } catch (cause) {
+        if (cause instanceof RequestBodyTooLargeError) {
+          return { kind: "response" as const, response: error("Upload request is too large.", 413) };
+        }
+        if (cause instanceof InvalidRequestBodyError) {
+          return { kind: "response" as const, response: error("Enter valid upload details.", 400) };
+        }
+        throw cause;
+      }
+      const parsed = inputSchema.safeParse(requestBody);
       if (!parsed.success) {
         return { kind: "response" as const, response: error("Files up to 3 MB upload to private SAGA storage. Connect Google Drive for larger files.") };
       }
