@@ -172,3 +172,59 @@ test("tenant invoice routes revalidate the platform manager and transact invoice
   assert.ok(uniqueErrorMapping > patchStart,
     "Payment-reference uniqueness conflicts are mapped only in the invoice payment transition, not invoice creation.");
 });
+
+
+test("global school management validates the platform manager and transacts school/payment operations", () => {
+  const route = fs.readFileSync(
+    path.join(__dirname, "../src/app/api/tenant-management/schools/route.ts"),
+    "utf8"
+  );
+
+  assert.equal((route.match(/withTenantManagerContextTransaction\(/g) || []).length, 3);
+  assert.match(route, /configuredTenantManagerEmail\(\)/);
+  assert.match(route, /TENANT_SCHOOL_REQUEST_BODY_LIMIT = 2_048/);
+  assert.match(route, /readJsonBodyLimited\(request, TENANT_SCHOOL_REQUEST_BODY_LIMIT\)/);
+  assert.match(route, /RequestBodyTooLargeError/);
+  assert.match(route, /InvalidRequestBodyError/);
+  assert.match(route, /status: 413/);
+  assert.doesNotMatch(route, /request\.json\(\)/);
+  assert.doesNotMatch(route, /prisma\./);
+
+  const getStart = route.indexOf("export async function GET");
+  const postStart = route.indexOf("export async function POST");
+  const patchStart = route.indexOf("export async function PATCH");
+  assert.ok(getStart >= 0 && postStart > getStart && patchStart > postStart);
+
+  const getRoute = route.slice(getStart, postStart);
+  assert.match(getRoute, /transaction\.school\.findMany/);
+  assert.match(getRoute, /transaction\.\$queryRaw/);
+  assert.match(getRoute, /transaction\.user\.groupBy/);
+  assert.match(getRoute, /transaction\.subject\.groupBy/);
+  assert.match(getRoute, /transaction\.tenantPayment\.groupBy/);
+  assert.match(getRoute, /totalPayments/);
+  assert.match(getRoute, /tenantPayments: school\.tenantPayments\.map/);
+
+  const nameLock = route.indexOf("pg_advisory_xact_lock", postStart);
+  const duplicateSchoolCheck = route.indexOf("transaction.school.findFirst", nameLock);
+  const schoolCreate = route.indexOf("transaction.school.create", duplicateSchoolCheck);
+  const initialInvitation = route.indexOf("transaction.tenantInvitation.create", schoolCreate);
+  const schoolAudit = route.indexOf("transaction.auditEvent.create", initialInvitation);
+  const invitationMail = route.indexOf("await sendPortalEmail", schoolAudit);
+  assert.ok(nameLock > postStart && duplicateSchoolCheck > nameLock && schoolCreate > duplicateSchoolCheck &&
+    initialInvitation > schoolCreate && schoolAudit > initialInvitation && invitationMail > schoolAudit,
+    "New-school name uniqueness, School, invitation and audit must commit before the invitation email.");
+
+  const schoolForUpdate = route.indexOf('FROM "School"', patchStart);
+  const paymentLock = route.indexOf("pg_advisory_xact_lock", schoolForUpdate);
+  const paymentDuplicate = route.indexOf("transaction.tenantPayment.findFirst", paymentLock);
+  const schoolUpdate = route.indexOf("transaction.school.update", paymentDuplicate);
+  const paymentCreate = route.indexOf("transaction.tenantPayment.create", schoolUpdate);
+  const patchAudit = route.indexOf("transaction.auditEvent.create", paymentCreate);
+  assert.ok(patchStart >= 0 && schoolForUpdate > patchStart && route.indexOf("FOR UPDATE", schoolForUpdate) > schoolForUpdate &&
+    paymentLock > schoolForUpdate && paymentDuplicate > paymentLock && schoolUpdate > paymentDuplicate &&
+    paymentCreate > schoolUpdate && patchAudit > paymentCreate,
+    "Subscription, payment and audit changes must run after the locked School and payment-reference checks.");
+  assert.match(route, /SELF_SUSPEND_NOT_ALLOWED/);
+  assert.match(route, /DUPLICATE_PAYMENT_REFERENCE/);
+  assert.match(route, /new Prisma\.Decimal\(normalizedPaymentAmount!/);
+});
