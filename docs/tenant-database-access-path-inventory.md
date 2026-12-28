@@ -235,3 +235,6 @@ The transaction-context foundation is now used by the following protected applic
 - `src/app/api/teacher/activities/attachment-upload-url/route.ts` now validates the teacher's exact account/school/role inside `withSchoolPrincipalContextTransaction` before reading the Subject and its DRAFT state. It no longer uses root Prisma. A session generation is passed when available.
 - The endpoint now uses the shared streamed JSON parser with a 16 KiB ceiling, preserving the existing 3 MiB per-file cap and signed Content-Length/content-type/content-disposition policy. R2 signing runs only after the tenant transaction commits.
 - The adjacent Google Drive resumable upload session route is not included in this tranche. Its token helper can rotate and persist an encrypted OAuth access token via root Prisma, so that flow must be adapted in coordination with the Google Drive OAuth helper/permission branch before it is safe to migrate independently.
+
+
+- Regression assertions for the teacher R2 upload URL route now check the explicit `error(message, 413)` and `error(message, 400)` responses used by its local reply helper.
