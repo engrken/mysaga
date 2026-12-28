@@ -68,6 +68,7 @@ test("tenant invitation routes bind reads, writes, and audit events to revalidat
   assert.match(route, /lockActiveSchool/);
   assert.match(route, /subscriptionStatus !== "ACTIVE"/);
   assert.match(route, /SCHOOL_NOT_ACTIVE/);
+  assert.match(route, /SCHOOL_NOT_FOUND/);
 
   assert.match(route, /INVITATION_REQUEST_BODY_LIMIT = 2_048/);
   assert.match(route, /readJsonBodyLimited\(request, INVITATION_REQUEST_BODY_LIMIT\)/);
