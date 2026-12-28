@@ -3356,3 +3356,13 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Extended the tenant roster regression suite to assert the shared `StudentDirectory` then `User` lock ordering and the in-transaction removal recheck.
 - This is a targeted race fix only. The wider public registration transaction still needs a purpose-bound capability for invitation claim, school creation, User creation and student-directory/enrollment linking before Production RLS can be considered.
 - No schema/migration, SAGA Neon endpoint/compute/branch/query, Production data, role/grant, RLS policy, R2 object/bucket, Cloudflare setting, Vercel environment, secret, provider dispatch, manual workflow or deployment was changed.
+
+
+## 2026-12-28 — Teacher R2 attachment URL tenant transaction (source/CI only)
+
+- Migrated `POST /api/teacher/activities/attachment-upload-url` Subject ownership/DRAFT-state lookup from root Prisma to `withSchoolPrincipalContextTransaction`. The operation binds the exact authenticated teacher ID, school ID and role, and carries the expected session generation when the current session projection exposes it.
+- Preserved demo/read-only feature gates, teacher+school Subject ownership, DRAFT restriction, the 3 MiB per-file cap, sanitized subject/teacher-prefixed R2 key, signed Content-Length/content-type/content-disposition headers, and the provider operation after the DB transaction closes.
+- Added a 16 KiB streamed JSON request ceiling. Malformed input returns 400; oversized input returns 413. Stale/disabled membership fails closed with 401.
+- Added source assertions to the existing `tests/activity-attachments.test.cjs` suite, which is included by `npm run test:activity-attachments`.
+- Source-only review. No local test/type-check/lint/build, R2 request, object listing, Neon access, manual workflow dispatch, merge or deployment was performed.
+- Related `POST /api/teacher/activities/drive-upload-session` remains a separate integration blocker: its subject/connection reads require principal context, while `googleDriveAccessToken` currently persists refresh-token rotation through root Prisma. Migrate that operation together with the in-progress Google Drive OAuth helper changes; do not silently treat the token refresh as covered by this R2-only tranche.
