@@ -361,8 +361,8 @@ test("teacher Google Drive upload session uses the tenant principal for class an
   assert.match(route, /tx\.googleDriveConnection\.findUnique/);
   assert.match(route, /readJsonBodyLimited\(request, MAX_REQUEST_BODY_BYTES\)/);
   assert.match(route, /MAX_REQUEST_BODY_BYTES = 16 \* 1024/);
-  assert.match(route, /RequestBodyTooLargeError[\s\S]*Upload request is too large\., 413/);
-  assert.match(route, /InvalidRequestBodyError[\s\S]*Enter valid upload details\., 400/);
+  assert.ok(route.includes('if (cause instanceof RequestBodyTooLargeError) return error("Upload request is too large.", 413);'));
+  assert.ok(route.includes('if (cause instanceof InvalidRequestBodyError) return error("Enter valid upload details.", 400);'));
   assert.match(route, /SchoolPrincipalContextError/);
   assert.doesNotMatch(route, /\bprisma\./, "the Drive upload route must not use root Prisma");
   assert.ok(route.indexOf("await withSchoolPrincipalContextTransaction(") < route.indexOf("await googleDriveAccessToken("),
