@@ -3356,3 +3356,14 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Extended the tenant roster regression suite to assert the shared `StudentDirectory` then `User` lock ordering and the in-transaction removal recheck.
 - This is a targeted race fix only. The wider public registration transaction still needs a purpose-bound capability for invitation claim, school creation, User creation and student-directory/enrollment linking before Production RLS can be considered.
 - No schema/migration, SAGA Neon endpoint/compute/branch/query, Production data, role/grant, RLS policy, R2 object/bucket, Cloudflare setting, Vercel environment, secret, provider dispatch, manual workflow or deployment was changed.
+
+
+## 2026-12-28 — Self-service profile transaction and body boundary (source/CI only)
+
+- Migrated `PATCH /api/profile` from an unconstrained root-Prisma interactive transaction to `withSchoolPrincipalContextTransaction`, binding the verified session's exact user ID, school ID and teacher/student role before profile, grade-sheet preference, school-letterhead and audit writes.
+- The principal helper locks and revalidates the account and school lifecycle through the same transaction client; all database reads/writes in this handler now use `tx`, including the Faculty ID audit event and school metadata update.
+- Demo profile persistence is rejected with 423 rather than writing into the shared demo account.
+- Replaced unbounded `request.json()` with streamed JSON parsing capped at 256 KiB. Oversized bodies return 413; malformed/non-JSON bodies return 400. The bound accommodates the endpoint's optional 30-item grade-sheet preference payload while remaining finite.
+- Added a source regression to `tests/fcu-grade-format.test.cjs`, already executed by the existing `test:scorebook-layout` script. It checks principal binding, demo denial, body limit/error handling, transaction-client-only writes and audit ordering.
+- Source-only verification was performed against the exact GitHub branch contents. No local clone, local test, type-check, lint or build was executed in this environment; normal PR CI remains the required executable gate.
+- No Neon endpoint/compute/branch/query, schema/migration, Production data, RLS policy, database role/grant, R2/Cloudflare object or setting, Vercel environment/secret/deployment, OAuth/Drive permission, workflow dispatch/rerun, merge or deployment was used.
