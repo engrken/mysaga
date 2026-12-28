@@ -258,24 +258,24 @@ test("tenant roster GET reads all roster data in a revalidated school transactio
   assert.ok(start >= 0 && end > start, "GET handler should end before the roster mutation schema.");
   const getRoute = route.slice(start, end);
 
-  assert.match(getRoute, /requireSchoolAdmin\\(schoolId\\)/);
-  assert.match(getRoute, /withRosterReadAdminTransaction/);
-  assert.doesNotMatch(getRoute, /prisma\\./);
-  assert.doesNotMatch(getRoute, /tenantManagerIdentity/);
+  assert.ok(getRoute.includes("requireSchoolAdmin(schoolId)"));
+  assert.ok(getRoute.includes("withRosterReadAdminTransaction"));
+  assert.ok(!getRoute.includes("prisma."));
+  assert.ok(!getRoute.includes("tenantManagerIdentity"));
 
-  assert.match(route, /withSchoolPrincipalContextTransaction/);
-  assert.match(route, /isSchoolAdmin: true/);
-  assert.match(route, /TENANT_MANAGER_ACCESS_REVOKED/);
-  assert.match(route, /configuredTenantManagerEmail\\(\\)/);
-  assert.match(route, /FOR SHARE/);
-  assert.match(route, /function rosterReadAuthorizationFailure/);
-  assert.match(route, /function isProtectedRosterTenantManager/);
+  assert.ok(route.includes("withSchoolPrincipalContextTransaction"));
+  assert.ok(route.includes("isSchoolAdmin: true"));
+  assert.ok(route.includes("TENANT_MANAGER_ACCESS_REVOKED"));
+  assert.ok(route.includes("configuredTenantManagerEmail()"));
+  assert.ok(route.includes("FOR SHARE"));
+  assert.ok(route.includes("function rosterReadAuthorizationFailure"));
+  assert.ok(route.includes("function isProtectedRosterTenantManager"));
 
-  assert.match(getRoute, /transaction\\.user\\.findMany/);
-  assert.match(getRoute, /transaction\\.\\$queryRaw/);
-  assert.match(getRoute, /isProtectedRosterTenantManager\\(transaction, account\\)/);
-  assert.match(getRoute, /filterOptions/);
-  assert.match(getRoute, /students: sortedRows\\.slice/);
-  assert.match(getRoute, /teachers, hasMore: accounts\\.length > pageSize/);
-  assert.match(getRoute, /sortRosterBySurname/);
+  assert.ok(getRoute.includes("transaction.user.findMany"));
+  assert.ok(getRoute.includes("transaction.$queryRaw"));
+  assert.ok(getRoute.includes("isProtectedRosterTenantManager(transaction, account)"));
+  assert.ok(getRoute.includes("filterOptions"));
+  assert.ok(getRoute.includes("students: sortedRows.slice"));
+  assert.ok(getRoute.includes("teachers, hasMore: accounts.length > pageSize"));
+  assert.ok(getRoute.includes("sortRosterBySurname"));
 });
