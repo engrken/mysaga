@@ -228,3 +228,11 @@ The transaction-context foundation is now used by the following protected applic
 - PR #360's R2 cleanup utility has not been run. Exact bucket configuration, Cloudflare token scope, lifecycle/public-access/retention settings and the dedicated maintenance role remain unverified.
 - PR #365 remains Draft. Its automatic checks passed on the recorded head; its manual-only comprehensive account/session/auth/tenant workflow is still outstanding.
 - Production RLS, FORCE RLS, runtime privilege reduction and a two-school restricted-runtime-role acceptance suite are not enabled or certified.
+
+
+## 2026-12-28 — Self-service profile transaction boundary (source/CI only)
+
+- `src/app/api/profile/route.ts` now enters a verified `withSchoolPrincipalContextTransaction` before applying self-service account and same-school letterhead updates. The principal is selected from the signed/reloaded session and is revalidated by the transaction helper; all handler data writes and the Faculty ID AuditEvent use the transaction client.
+- The endpoint rejects demo writes and uses a 256 KiB streamed JSON request cap. Malformed input returns 400 and oversized input returns 413.
+- This closes one self-service profile path only. It does not authorize cross-school reads or establish a dedicated role for platform-manager operations. Profile image upload still requires a separate provider/DB two-phase review because Blob I/O must stay outside the database transaction; the Google Drive permission grant/revoke lifecycle remains in its own dependent PR stack.
+- No RLS policy or restricted database grant is installed by this source change. Production enforcement remains blocked on the complete access-path inventory, public identity/bootstrap design, platform-manager and worker capabilities, two-school negative tests, and least-privilege runtime role.
