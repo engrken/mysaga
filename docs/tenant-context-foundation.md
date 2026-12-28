@@ -77,3 +77,8 @@ This closes the generic challenge-table access-path mismatch only. It does not f
 ## 2026-12-28 — Profile endpoint adopts principal context (source/CI only)
 
 The self-service `PATCH /api/profile` handler now uses `withSchoolPrincipalContextTransaction` with the exact session user/school/role. User updates, Faculty ID audit, grade-sheet defaults and same-school letterhead persistence use only the callback transaction client. Demo accounts are denied persistent profile writes. The endpoint parses streamed JSON under a 256 KiB byte ceiling. This is a route-level adoption only; it does not enable RLS or replace the separate profile-image Blob/provider review.
+
+
+## 2026-12-28 — Profile media adopts tenant principal boundary (source/CI only)
+
+Profile-image and school/department-logo metadata writes now use the exact session user/school/role in `withSchoolPrincipalContextTransaction`. Blob I/O remains outside the DB transaction: upload first, commit the tenant-scoped path change, then best-effort delete the previous path. Failure cleanup targets only the new upload. Demo persistence is denied. No live Blob operation or Production policy change was performed.
