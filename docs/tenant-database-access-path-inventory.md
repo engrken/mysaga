@@ -218,3 +218,9 @@ The transaction-context foundation is now used by the following protected applic
 - `feedback` POST validates the completed session, participant/enrollment membership and feedback upsert through one verified school-principal transaction. Feedback review GET checks the host session and loads anonymized feedback inside one such transaction.
 - SSE keeps its existing short stream lifetime and PostgreSQL fallback poll. Its initial session authorization runs in a school context; each later session/count poll independently opens a short principal-validated school transaction, so no interactive transaction remains open during streaming or provider subscription.
 - Source regression asserts all three routes use the verified context client and do not reference root Prisma. Production RLS, restricted DB roles, and the remaining quiz-to-subject parent-key chain are still open.
+
+
+
+## 2026-12-28 — Upload preflight body-size follow-up (PR #374 child)
+
+The student assignment upload authorization paths listed under `/api/submissions/upload-url` and `/api/submissions/drive-upload-session` now have a source-level 16 KiB JSON request cap in the PR #374 dependent branch. These are metadata-only preflight requests; the actual assignment content retains its separate 3 MiB R2 ceiling or Google Drive's large-file path. The shared streaming reader uses Content-Length for early rejection and counts streamed bytes as the authoritative check. PR #374 and this child remain Draft/unmerged; no R2 bucket policy, credential, lifecycle, object or quota configuration was inspected or changed.
