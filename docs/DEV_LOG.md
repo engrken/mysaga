@@ -3438,3 +3438,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 ### Final Content-Length regression assertion normalization
 
 - Simplified the Content-Length source assertion to a direct string check for the exact decimal-digit validator. The prior regex assertion was over-escaped and could look for two backslashes where the route correctly contains one. The implementation remains `/^\\d+$//`-style decimal parsing; no handler behavior changed.
+
+
+## 2026-12-28 — Serialize concurrent profile-media replacements (source/CI only)
+
+- Added row-level `FOR UPDATE` locks for the exact User profile-image row and same-school School branding row before reading the previous Blob pathname or writing its replacement.
+- This closes a concurrent replacement race where two uploads could interleave and one request could delete the Blob key just committed by the other. The lock is held only for the short DB metadata transaction; Blob PUT still happens before it and old/new Blob DELETE cleanup remains after transaction completion.
+- School logo and department-logo updates serialize on the same School row, preventing cross-field replacement operations from observing/delete-racing a stale prior path. User profile images serialize independently on the exact User row.
+- Extended `tests/department-logo-media.test.cjs` to assert both row locks occur before metadata writes. The lock tests are source assertions only; executable database concurrency validation still requires disposable PostgreSQL, not SAGA Neon.
