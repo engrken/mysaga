@@ -283,3 +283,13 @@ The transaction-context foundation is now used by the following protected applic
 - PATCH has a streamed 2 KiB body limit. The profile update and audit event commit together. Duplicate school-name validation is now inside the same transaction under an advisory key shared with new school creation and existing-school-name registration.
 - Source assertions were added to `tests/tenant-operations.test.cjs`, part of `npm run test:tenant`. The exact pre-rebase source/test commit `c7f22cfccdaf7dcfa671c56abb5d0ff8905ab9ac` passed automatic Dependency Security and Secret Scan; the new parent is the latest #399 head `913418a9d6480182ea17ce47ae8da26e7f3a6149`. The stacked PR still needs the full tenant test/type-check/lint/build gates after a main-targeting validation run.
 - Other tenant-management reads/writes, the remaining Server Action/raw-SQL inventory, dedicated platform-manager capability, restricted-role two-school testing and Production RLS/grants remain open.
+
+
+## 19. Tenant roster manual mutation transaction (2026-12-28; source/CI only)
+
+- PATCH for the tenant roster route now has a streamed 2 KiB body limit and transaction-bound current-password proof. Ordinary school admins are revalidated through the school-principal helper; the platform manager remains a separate locked configured-identity exception with a locked active target School.
+- All student PATCH mutations acquire `student-directory-import:${schoolId}`, the same school advisory key used by import, directory-request approval and archive. Class-only directory creation, directory edits, manual verification and student-account edits therefore serialize with those other write paths.
+- Mutation conflict locks follow StudentDirectory → StudentSchoolRemoval → User. Active archives block student edits/verification, disabled users cannot be manually verified, and restored accounts cannot bypass OTP by using the manual verification or account-edit controls.
+- Current-password throttle clearing follows transaction commit. Existing email notices remain post-commit. Regression checks were added to `tests/tenant-roster-manual-actions.test.cjs`.
+- The roster GET read handler still uses root Prisma queries after a preflight authorization check; its transaction-bound read context remains open and should be audited separately. This PR covers the PATCH write boundary only.
+- Automatic regression/type-check/lint/build checks for this stacked PR remain pending because the Learning Workspace workflow filters on target base branch. No live SAGA database, migration, RLS policy/grant, provider resource, deployment or manual workflow was used.
