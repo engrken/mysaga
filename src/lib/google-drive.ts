@@ -8,7 +8,7 @@ import { readGoogleOAuthReturnTarget, type GoogleOAuthReturnTarget } from "@/lib
 export const GOOGLE_DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 const IDENTITY_SCOPES = ["openid", "https://www.googleapis.com/auth/userinfo.email"];
 
-type DriveTokenConnection = {
+export type DriveTokenConnection = {
   id: string;
   schoolId: string;
   teacherId: string;
@@ -192,7 +192,7 @@ export async function completeGoogleDriveOAuth(code: string, state: string) {
   };
 }
 
-export async function googleDriveAccessToken(connection: DriveTokenConnection) {
+export async function googleDriveAccessToken(connection: DriveTokenConnection, expectedSessionVersion?: number) {
   if (connection.accessTokenExpiresAt.getTime() > Date.now() + 60_000) {
     return decryptGoogleToken(connection.encryptedAccessToken);
   }
@@ -217,7 +217,12 @@ export async function googleDriveAccessToken(connection: DriveTokenConnection) {
   }
 
   const updated = await withSchoolPrincipalContextTransaction(
-    { id: connection.teacherId, schoolId: connection.schoolId, role: "TEACHER" },
+    {
+      id: connection.teacherId,
+      schoolId: connection.schoolId,
+      role: "TEACHER",
+      ...(expectedSessionVersion !== undefined ? { sessionVersion: expectedSessionVersion } : {})
+    },
     tx => tx.googleDriveConnection.updateMany({
       where: {
         id: connection.id,
