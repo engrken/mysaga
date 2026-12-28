@@ -423,3 +423,16 @@ Draft-only main-targeted validation PR #414 ran the full dependency-ordered SAGA
 - Secret Scan.
 
 The corrected activity-history and FCU Drive source contracts passed on the validated head. The declaration file now exposes the actual transaction-owned inventory reader and in-memory audit runner exported by the shared ESM core. Validation was performed through GitHub's normal PR checks; no manual workflow dispatch/rerun or production/database/provider write was used. PR #414 remains a non-mergeable Draft validation surface, and the reviewable source PRs remain open Drafts in dependency order.
+
+
+## 32. R2 enforcement and account-wide session validation status (2026-12-28)
+
+SAGA's application-side R2 upload enforcement is implemented and regression-tested:
+- six private presigned PUT routes bind the exact approved ContentLength and SigV4-sign the content-length header;
+- attachment finalization verifies the provider object with HeadObject before persisting references;
+- per-file caps are 3 MiB for ordinary attachments and 5 MiB for Content Canvas/Class Chat, with existing per-record caps retained;
+- orphan cleanup PR #360 is merged but manual-only; dry-run defaults on, the exact bucket name and restricted cross-tenant maintenance role are mandatory, candidate age is at least seven days, and apply mode requires upload/finalize writes paused plus explicit confirmation.
+
+No monthly tenant quota or finite bucket-wide cap is proven by these controls. Cloudflare token bucket scope, lifecycle, retention, versioning, public access and finite bucket ceiling still require provider-side read-only verification. Do not add active-prefix expiration rules; complete and abandoned attachment objects share those prefixes.
+
+PR #365 adds account-wide session-generation revocation and the User.sessionVersion migration. Six automatic CI workflows pass, but .github/workflows/account-session-auth-validation.yml is intentionally manual-only and was not dispatched. The PR remains Draft pending owner-reviewed comprehensive validation; no session was revoked in Production.
