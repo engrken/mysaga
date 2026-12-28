@@ -629,7 +629,17 @@ async function readPilotGrantSnapshot(
           status: "PENDING",
           managedBySaga: false
         },
-        update: { status: "PENDING", lastError: null }
+        update: {
+          googleEmail: normalizeEmail(identity.googleEmail),
+          ownerUserId: subject.teacherId,
+          ownerGoogleSubject: connection.googleSubject,
+          recipientUserId: row.studentUserId!,
+          subjectId: subject.id,
+          activityId: attachment.activity.id,
+          purpose: "CLASS_MATERIAL",
+          status: "PENDING",
+          lastError: null
+        }
       });
     }
   }
@@ -897,7 +907,7 @@ export async function POST(request: Request) {
             recordGoogleDrivePermissionFailure(
               transaction,
               ledgerInput,
-              error instanceof Error ? error.message : "Google Drive permission could not be provisioned."
+              "Google Drive reader permission could not be provisioned."
             )
           );
         } catch {
