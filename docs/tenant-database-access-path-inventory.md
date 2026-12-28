@@ -320,3 +320,24 @@ The transaction-context foundation is now used by the following protected applic
 - Platform-manager reads deliberately remain available for inactive schools so audit history can be used during workspace suspension/investigation. No profile/subscription mutation is performed by this endpoint.
 - Preserved existing event filtering, sort, 20-row page size, hasMore and response shape. Added source assertions in `tests/tenant-operations.test.cjs` that GET has no root-Prisma reads and uses the validated transaction client.
 - This is a source/CI-only addition stacked after PR #402; it requires a new integrated validation run. Other tenant admin read paths, nested writes/raw SQL/Server Actions, manager RLS capability, restricted-role multi-school tests and Production RLS/grants remain open.
+
+
+## 23. Tenant invoices, payment export and shared reference serialization (2026-12-28; source/CI only)
+
+- Added a reusable platform-manager transaction guard that locks and revalidates the configured manager actor. It is an application-level guard only; dedicated platform-manager RLS capability and least-privilege database grants remain separate work.
+- Invoice GET/POST/PATCH now execute through the revalidated manager transaction. Target School rows and invoice rows are locked as appropriate. Creation/audit commit together and invoice email remains post-commit.
+- Invoice payment marking locks the invoice row `FOR UPDATE`, then takes `tenant-payment-reference:${schoolId}:${reference}`, checks for duplicate payment references and commits invoice status, TenantPayment insert and audit event together.
+- School billing PATCH uses the same payment-reference advisory key for direct payment entries, so manual billing and invoice payment recording serialize against the per-school unique reference. It also uses a bounded request body and a locked target School row.
+- Payment CSV export revalidates the manager in the same transaction as the payment query and locks the selected School row when a school filter is supplied. The existing CSV shape and maximum export count remain.
+- New source tests in `tests/tenant-billing-money.test.cjs` cover actor revalidation, duplicate-reference serialization, row locks and transaction ordering. This branch is stacked after PR #404; automatic tests/build and integrated validation remain pending.
+- No live financial records, Neon resources, payment providers, gateways, migrations, RLS policy/grants or production services were touched. Further review of school listing/creation, invoice reminder/background workers and billing read paths remains open.
+
+
+## 24. Invoice/payment entry and export transaction hardening (2026-12-28; source/CI only)
+
+- Introduced a shared application-level tenant-manager authorization transaction helper. It locks the exact active/verified manager teacher row `FOR SHARE` and revalidates the configured/linked manager identity before the protected financial operation. This does not implement a dedicated platform-manager RLS capability.
+- Invoice GET/POST/PATCH, payment CSV export, and direct school billing PATCH now use the helper. Invoice status/payment recording, payment export reads, and school subscription/payment writes are transaction-bound; bounded request bodies were added to invoice writes and school billing PATCH.
+- Invoice payment marking and direct school billing share `tenant-payment-reference:${schoolId}:${reference}`, serializing duplicate-reference checks across both paths. Invoice PATCH locks its invoice row before the reference lock; duplicate read, status update, payment insert and audit commit in the same transaction. Invoice email stays after commit.
+- `tests/tenant-billing-money.test.cjs` now asserts the manager lock, transaction boundaries and shared payment-reference sequence. Full CI for this tranche is pending.
+- Draft PR #405 contains the reviewable change and is stacked after #404. Draft PR #406 is a temporary `main`-targeted validation-only PR to run the combined Learning Workspace workflow; it must not be merged.
+- No live financial records, SAGA Neon resources, payment providers/gateways, migration, RLS policy/grants or production services were touched. Reminder/background workers and other financial read/write surfaces remain open for separate review.
