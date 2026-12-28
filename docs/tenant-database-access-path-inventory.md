@@ -410,3 +410,16 @@ The test now verifies those exact invariants, alongside origin validation, expli
 The SAGA aggregate regression stages passed before TypeScript identified a declaration mismatch: `google-drive-audit-core.mjs` exports `readInventoryFromTransaction` and `runGoogleDrivePermissionAuditFromInventory`, but `google-drive-audit-core.d.mts` only declared the original top-level runner. The route's transaction-derived inventory calls were therefore invisible to TypeScript even though the runtime module exports were present.
 
 Added declarations for both functions, a bounded `GoogleDriveAuditInventory` shape and a return type of `RawGoogleDriveAuditReport`. The inventory reader accepts an opaque transaction object from the caller; the read-only runner consumes the materialized inventory and performs Drive API work without opening another Prisma transaction or mutating persisted data. Regression coverage now verifies both runtime and declaration exports exist.
+
+
+## 31. Integrated SAGA stack validation passed (2026-12-28)
+
+Draft-only main-targeted validation PR #414 ran the full dependency-ordered SAGA stack through PR #411 at head `fdfbfe3bd2d06eaac4c76f1290cb05ac237e3583`. All five required workflows passed:
+
+- Learning Workspace regression: Prisma validation, LMS/Workspace tests, Class Workspace navigation, private R2 upload/orphan cleanup tests, release-manifest checks, TypeScript, lint, Next.js production build.
+- Google Chat integration validation: schema/migration checks on isolated PostgreSQL, OAuth scope contracts, Google Drive/Learning upload contracts, TypeScript, full application build/test suite.
+- Live Quiz PostgreSQL integration.
+- Dependency Security.
+- Secret Scan.
+
+The corrected activity-history and FCU Drive source contracts passed on the validated head. The declaration file now exposes the actual transaction-owned inventory reader and in-memory audit runner exported by the shared ESM core. Validation was performed through GitHub's normal PR checks; no manual workflow dispatch/rerun or production/database/provider write was used. PR #414 remains a non-mergeable Draft validation surface, and the reviewable source PRs remain open Drafts in dependency order.
