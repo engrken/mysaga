@@ -3366,3 +3366,9 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added source assertions to the existing `tests/activity-attachments.test.cjs` suite, which is included by `npm run test:activity-attachments`.
 - Source-only review. No local test/type-check/lint/build, R2 request, object listing, Neon access, manual workflow dispatch, merge or deployment was performed.
 - Related `POST /api/teacher/activities/drive-upload-session` remains a separate integration blocker: its subject/connection reads require principal context, while `googleDriveAccessToken` currently persists refresh-token rotation through root Prisma. Migrate that operation together with the in-progress Google Drive OAuth helper changes; do not silently treat the token refresh as covered by this R2-only tranche.
+
+
+### Teacher R2 upload response assertions reconciled
+
+- Adjusted the new static test to follow the handler's shared `error(message, status)` response helper and assert the explicit 413/400 status arguments. The previous assertion incorrectly expected a `status: 413` object literal in this route.
+- No handler behavior changed; this is test-shape alignment only.
