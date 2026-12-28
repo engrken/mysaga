@@ -90,10 +90,15 @@ export async function POST(request: Request) {
       isDemo: user.isDemo
     }, async tx => {
       if (kind === "profile") {
-        const current = await tx.user.findFirst({
-          where: { id: user.id, schoolId: user.schoolId },
-          select: { profileImagePath: true }
-        });
+        // Serialize replacements for this exact account. Without the row lock,
+        // two concurrent uploads could delete the Blob path committed by the other.
+        const currentRows = await tx.$queryRaw<Array<{ profileImagePath: string | null }>>`
+          SELECT "profileImagePath"
+          FROM "User"
+          WHERE "id" = ${user.id} AND "schoolId" = ${user.schoolId}
+          FOR UPDATE
+        `;
+        const current = currentRows[0];
         if (!current) throw new Error("PROFILE_MEDIA_TARGET_MISSING");
         const updated = await tx.user.updateMany({
           where: { id: user.id, schoolId: user.schoolId },
@@ -104,10 +109,18 @@ export async function POST(request: Request) {
       }
 
       const field = kind === "school-logo" ? "logoPath" : "departmentLogoPath";
-      const current = await tx.school.findUnique({
-        where: { id: user.schoolId },
-        select: { logoPath: true, departmentLogoPath: true }
-      });
+      // School branding replacements share one lock so logo and department-logo
+      // operations cannot race while reading the old paths.
+      const currentRows = await tx.$queryRaw<Array<{
+        logoPath: string | null;
+        departmentLogoPath: string | null;
+      }>>`
+        SELECT "logoPath", "departmentLogoPath"
+        FROM "School"
+        WHERE "id" = ${user.schoolId}
+        FOR UPDATE
+      `;
+      const current = currentRows[0];
       if (!current) throw new Error("PROFILE_MEDIA_TARGET_MISSING");
       await tx.school.update({ where: { id: user.schoolId }, data: { [field]: pathname } });
       return current[field] || null;
