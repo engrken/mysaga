@@ -425,3 +425,84 @@ test("legacy FCU Drive pilot candidate GET uses validated read-only tenant conte
   assert.match(postRoute, /grantGoogleDriveFileReaderAccess/);
   assert.match(postRoute, /permissionRevocations: 0/);
 });;
+
+
+test("legacy FCU grant-only POST validates actor, password, file owner and two identities before staging reader grants", () => {
+  const route = read("src/app/api/tenant-management/google-drive-audit/legacy-pilot/route.ts");
+  const drive = read("src/lib/google-drive.ts");
+  const permissions = read("src/lib/google-drive-permissions.ts");
+
+  const postStart = route.indexOf("export async function POST");
+  assert.ok(postStart >= 0);
+  const postRoute = route.slice(postStart);
+
+  assert.match(postRoute, /requireSchoolAdmin\(SCHOOL_ID\)/);
+  assert.match(postRoute, /PILOT_GRANT_BODY_LIMIT = 8_192/);
+  assert.match(postRoute, /readJsonBodyLimited\(request, PILOT_GRANT_BODY_LIMIT\)/);
+  assert.match(postRoute, /RequestBodyTooLargeError/);
+  assert.match(postRoute, /InvalidRequestBodyError/);
+  assert.doesNotMatch(postRoute, /request\.json\(\)/);
+
+  assert.match(route, /withLegacyPilotGrantTransaction/);
+  assert.match(route, /withTenantManagerContextTransaction/);
+  assert.match(route, /withSchoolPrincipalContextTransaction/);
+  assert.match(route, /bcrypt\.compare\(currentPassword, actor\.passwordHash\)/);
+  assert.match(route, /isSchoolAdmin: true/);
+  assert.match(route, /configuredTenantManagerEmail\(\)/);
+  assert.match(route, /PILOT_ATTACHMENT_NOT_AVAILABLE/);
+  assert.match(route, /FOR SHARE OF caa, ca, s, teacher/);
+  assert.match(route, /GoogleDriveConnection/);
+  assert.match(route, /Enrollment/);
+  assert.match(route, /GoogleIdentity/);
+  assert.match(route, /FOR SHARE OF e, student, identity/);
+  assert.ok(route.includes('const connectionRows = await transaction.$queryRaw<PilotGrantConnection[]>'));
+  assert.ok(route.includes('LIMIT 1\\n    FOR SHARE'));
+  assert.ok(route.includes('ORDER BY e."id"\\n    FOR SHARE OF e, student, identity'));
+  assert.ok(route.includes('update: { status: "PENDING", lastError: null }'));
+  assert.match(route, /PILOT_STUDENT_IDENTITIES_NOT_DISTINCT/);
+
+  const metadataRead = postRoute.indexOf("googleDriveRequest<");
+  const pendingTransaction = postRoute.indexOf("readPilotGrantSnapshot(transaction, user, parsed.data, true)");
+  const pendingLedger = route.indexOf("transaction.googleDriveFilePermission.upsert");
+  const grantLoop = postRoute.indexOf("ensureGoogleDriveDirectReaderPermission");
+  assert.ok(metadataRead > 0 && pendingTransaction > metadataRead &&
+    pendingLedger > 0 && grantLoop > pendingTransaction,
+    "Drive ownership must be checked before the second authorized transaction stages intents, which must precede provider grants.");
+
+  assert.match(postRoute, /sameStudents/);
+  assert.match(postRoute, /grantSnapshot\.connection\.id !== firstSnapshot\.connection\.id/);
+  assert.match(postRoute, /googleDriveAccessTokenInMemory/);
+  assert.doesNotMatch(postRoute, /googleDriveAccessToken\(/);
+  assert.match(postRoute, /transaction\.auditEvent\.create/);
+  assert.match(postRoute, /publicPermissionRemovalAllowed: false/);
+  assert.match(postRoute, /permissionRevocations: 0/);
+  assert.doesNotMatch(postRoute, /prisma\./);
+
+  assert.match(route, /status: "PENDING"/);
+  assert.match(route, /entitlementKey = "class-activity:"/);
+  assert.match(permissions, /export async function findPreviouslyManagedDrivePermissionIds/);
+  assert.match(permissions, /export function ensureGoogleDriveDirectReaderPermission/);
+  assert.match(permissions, /export async function recordGoogleDrivePermissionGrant/);
+  assert.match(permissions, /export async function recordGoogleDrivePermissionFailure/);
+  assert.ok(permissions.includes("export async function findPreviouslyManagedDrivePermissionIds"));
+  assert.ok(permissions.includes("export function ensureGoogleDriveDirectReaderPermission"));
+  assert.ok(permissions.includes("export async function recordGoogleDrivePermissionGrant"));
+  assert.ok(permissions.includes("export async function recordGoogleDrivePermissionFailure"));
+  const transactionHelpersStart = permissions.indexOf("export async function findPreviouslyManagedDrivePermissionIds");
+  const legacyRootWrapperStart = permissions.indexOf("async function recordDrivePermission", transactionHelpersStart);
+  assert.ok(transactionHelpersStart >= 0 && legacyRootWrapperStart > transactionHelpersStart);
+  const transactionHelpers = permissions.slice(transactionHelpersStart, legacyRootWrapperStart);
+  assert.doesNotMatch(transactionHelpers, /prisma\\./);
+  assert.match(transactionHelpers, /transaction\\.googleDriveFilePermission/);
+
+  assert.match(permissions, /Never rewrite or downgrade a permission created outside SAGA/);
+  assert.match(permissions, /role: "reader"/);
+  assert.doesNotMatch(permissions, /role: "writer"|type: "anyone"/);
+
+  const tokenRefresh = drive.slice(
+    drive.indexOf("export async function googleDriveAccessTokenInMemory"),
+    drive.indexOf("export async function googleDriveRequest")
+  );
+  assert.ok(tokenRefresh.includes("decryptGoogleToken(connection.encryptedRefreshToken)"));
+  assert.doesNotMatch(tokenRefresh, /prisma\.|googleDriveConnection\.update/);
+});

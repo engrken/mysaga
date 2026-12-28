@@ -432,3 +432,14 @@ The corrected activity-history and FCU Drive source contracts passed on the vali
 - GET calls no Google Drive API and performs no permission changes. The POST grant-only pilot action is intentionally untouched by this PR and remains a separately scoped write path.
 - Regression coverage was added in `tests/google-drive-audit-runner.test.mjs`. The branch is stacked on #411; automatic and full combined validation are pending. No Drive grant/revoke/provider side effect was executed.
 - The grant-only pilot POST still has a separate transaction-bound authorization/provider-operation hardening requirement; this section is not a claim that the POST write path is fully audited. Owner-managed permissions and no-public/anyone permission safeguards remain unchanged.
+
+
+## 27. Legacy FCU Drive pilot grant-only POST transaction boundary (2026-12-28; source/CI only)
+
+- The POST now requires the FCU school-admin capability and uses a streamed 8 KiB JSON limit. It verifies current password and revalidates either local FCU school-admin or configured platform-manager identity in the same transaction.
+- Before granting, the transaction locks the FCU attachment/activity/subject/teacher and Drive connection, plus exactly two signed-token Enrollment/User/GoogleIdentity selections. Both students must remain active, verified and distinct. The route rechecks the owner connection and selected student identities immediately before creating the pending grant intents.
+- Two transaction-client `PENDING` permission-ledger intents are committed before the provider write. The selected Drive PDF owner is read/verified first; only the two user-selected reader grants are attempted. There is no writer permission, no permission deletion, no public/anyone sharing and no owner-managed grant revocation.
+- This pilot path uses an in-memory Drive access-token refresh and transaction-client ledger lookup/ACTIVE/FAILED updates. The existing root-Prisma permission wrapper remains for other callers, but is no longer invoked by the legacy pilot route. If final ledger persistence fails after a provider write, the PENDING intent remains visible for follow-up; no automatic revoke is attempted.
+- The grant audit event is transaction-bound. Regression checks cover bounded body, password revalidation, exact row locks, PENDING-before-provider ordering and the no-revocation/public-sharing safeguards.
+- No Drive API or permission action was executed during this code change. The combined stack still requires a new main-targeted test/type-check/lint/build validation after PR #412 and this grant tranche are finalized.
+- Other callers of the shared root-Prisma grant wrapper, additional cross-school operations, Production RLS/grants and restricted-role two-school tests remain open.

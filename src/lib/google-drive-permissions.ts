@@ -1,14 +1,15 @@
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { googleDriveAccessToken, googleDriveRequest } from "@/lib/google-drive";
 
 type PermissionPurpose = "CLASS_MATERIAL" | "STUDENT_SUBMISSION";
 
-type DirectPermissionResult = {
+export type DirectPermissionResult = {
   permissionId: string;
   managedBySaga: boolean;
 };
 
-type GrantRecordInput = {
+export type GrantRecordInput = {
   schoolId: string;
   fileId: string;
   ownerUserId: string;
@@ -96,6 +97,137 @@ async function ensureDirectReaderPermission(
   );
   if (!created?.id) throw new Error("Google Drive did not return a permission ID.");
   return { permissionId: created.id, managedBySaga: true };
+}
+
+export async function findPreviouslyManagedDrivePermissionIds(
+  transaction: Prisma.TransactionClient,
+  input: GrantRecordInput
+): Promise<string[]> {
+  const rows = await transaction.googleDriveFilePermission.findMany({
+    where: {
+      schoolId: input.schoolId,
+      fileId: input.fileId,
+      googleSubject: input.recipientGoogleSubject,
+      ownerGoogleSubject: input.ownerGoogleSubject,
+      managedBySaga: true,
+      permissionId: { not: null }
+    },
+    select: { permissionId: true }
+  });
+  return rows.flatMap(row => row.permissionId ? [row.permissionId] : []);
+}
+
+export function ensureGoogleDriveDirectReaderPermission(
+  accessToken: string,
+  fileId: string,
+  email: string
+): Promise<DirectPermissionResult> {
+  return ensureDirectReaderPermission(accessToken, fileId, email);
+}
+
+export async function recordGoogleDrivePermissionGrant(
+  transaction: Prisma.TransactionClient,
+  input: GrantRecordInput,
+  permission: DirectPermissionResult,
+  previouslyManagedPermissionIds: string[]
+) {
+  const entitlementKey = buildEntitlementKey(input);
+  const unique = {
+    schoolId_fileId_googleSubject_entitlementKey: {
+      schoolId: input.schoolId,
+      fileId: input.fileId,
+      googleSubject: input.recipientGoogleSubject,
+      entitlementKey
+    }
+  };
+  const managedBySaga = permission.managedBySaga ||
+    previouslyManagedPermissionIds.includes(permission.permissionId);
+  return transaction.googleDriveFilePermission.upsert({
+    where: unique,
+    create: {
+      schoolId: input.schoolId,
+      fileId: input.fileId,
+      permissionId: permission.permissionId,
+      googleSubject: input.recipientGoogleSubject,
+      googleEmail: normalizedEmail(input.recipientGoogleEmail),
+      entitlementKey,
+      ownerUserId: input.ownerUserId,
+      ownerGoogleSubject: input.ownerGoogleSubject,
+      recipientUserId: input.recipientUserId,
+      subjectId: input.subjectId,
+      activityId: input.activityId ?? null,
+      lmsActivityId: input.lmsActivityId ?? null,
+      submissionId: input.submissionId ?? null,
+      purpose: input.purpose,
+      status: "ACTIVE",
+      managedBySaga,
+      grantedAt: new Date(),
+      revokedAt: null,
+      lastVerifiedAt: new Date(),
+      lastError: null
+    },
+    update: {
+      permissionId: permission.permissionId,
+      googleEmail: normalizedEmail(input.recipientGoogleEmail),
+      ownerUserId: input.ownerUserId,
+      ownerGoogleSubject: input.ownerGoogleSubject,
+      recipientUserId: input.recipientUserId,
+      subjectId: input.subjectId,
+      activityId: input.activityId ?? null,
+      lmsActivityId: input.lmsActivityId ?? null,
+      submissionId: input.submissionId ?? null,
+      purpose: input.purpose,
+      status: "ACTIVE",
+      managedBySaga,
+      grantedAt: new Date(),
+      revokedAt: null,
+      lastVerifiedAt: new Date(),
+      lastError: null
+    }
+  });
+}
+
+export async function recordGoogleDrivePermissionFailure(
+  transaction: Prisma.TransactionClient,
+  input: GrantRecordInput,
+  message: string
+) {
+  const entitlementKey = buildEntitlementKey(input);
+  const unique = {
+    schoolId_fileId_googleSubject_entitlementKey: {
+      schoolId: input.schoolId,
+      fileId: input.fileId,
+      googleSubject: input.recipientGoogleSubject,
+      entitlementKey
+    }
+  };
+  const safeMessage = message.slice(0, 1000);
+  return transaction.googleDriveFilePermission.upsert({
+    where: unique,
+    create: {
+      schoolId: input.schoolId,
+      fileId: input.fileId,
+      googleSubject: input.recipientGoogleSubject,
+      googleEmail: normalizedEmail(input.recipientGoogleEmail),
+      entitlementKey,
+      ownerUserId: input.ownerUserId,
+      ownerGoogleSubject: input.ownerGoogleSubject,
+      recipientUserId: input.recipientUserId,
+      subjectId: input.subjectId,
+      activityId: input.activityId ?? null,
+      lmsActivityId: input.lmsActivityId ?? null,
+      submissionId: input.submissionId ?? null,
+      purpose: input.purpose,
+      status: "FAILED",
+      managedBySaga: false,
+      lastError: safeMessage
+    },
+    update: {
+      status: "FAILED",
+      lastError: safeMessage,
+      lastVerifiedAt: new Date()
+    }
+  });
 }
 
 async function recordDrivePermission(input: GrantRecordInput, accessToken: string) {
