@@ -353,21 +353,23 @@ test("student identity readiness reports missing file references or active enrol
 test("the independent readiness endpoint revalidates FCU administrators in tenant transactions and makes no Drive calls", () => {
   const route = read("src/app/api/tenant-management/google-drive-audit/readiness/route.ts");
   assert.match(route, /export async function GET/);
-  assert.match(route, /requireSchoolAdmin\\(SCHOOL_ID\\)/);
+  assert.ok(route.includes("requireSchoolAdmin(SCHOOL_ID)"));
   assert.match(route, /withSchoolPrincipalContextTransaction/);
   assert.match(route, /withTenantManagerContextTransaction/);
   assert.match(route, /isSchoolAdmin: true/);
-  assert.match(route, /configuredTenantManagerEmail\\(\\)/);
+  assert.ok(route.includes("configuredTenantManagerEmail()"));
   assert.match(route, /lockFcuReadinessSchool/);
-  assert.match(route, /transaction\\.classActivityAttachment\\.findMany/);
-  assert.match(route, /transaction\\.enrollment\\.findMany/);
+  assert.ok(route.includes("transaction.classActivityAttachment.findMany"));
+  assert.ok(route.includes("transaction.enrollment.findMany"));
   assert.match(route, /studentUserId: null/);
-  assert.match(route, /enrollmentId: row\\.id/);
+  assert.ok(route.includes("enrollmentId: row.id"));
   assert.match(route, /googleIdentity/);
   assert.match(route, /VALIDATED TENANT TRANSACTION/);
   assert.match(route, /summarizeGoogleDriveStudentAccessReadiness/);
-  assert.doesNotMatch(route, /prisma\\./);
-  assert.doesNotMatch(route, /SET TRANSACTION READ ONLY|googleDriveRequest|runGoogleDrivePermissionAudit|permissions\\/|method: "POST"/);
+  assert.equal(route.includes("prisma."), false);
+  for (const forbidden of ["SET TRANSACTION READ ONLY", "googleDriveRequest", "runGoogleDrivePermissionAudit", "permissions/", 'method: "POST"']) {
+    assert.equal(route.includes(forbidden), false, `Unexpected readiness side effect: ${forbidden}`);
+  }
 });
 test("the browser UI separates identity coverage from the Drive audit and classifies teacher-shared folders for owner review", () => {
   const component = read("src/components/GoogleDriveAuditRunner.tsx");
