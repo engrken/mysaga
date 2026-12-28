@@ -264,3 +264,13 @@ The transaction-context foundation is now used by the following protected applic
 
 
 - PR #398's exact source/test commit `066a3d5c87ecfa0edc866885c08d9e2943d3e8ce` passed automatic Dependency Security and Secret Scan. The Learning Workspace regression workflow did not run because its PR-base filter excludes the stacked target; tenant tests, type-check, lint and production build still require validation after retarget/rebase to `main`.
+
+
+## 17. Student Directory request review transaction and directory-write serialization (2026-12-28; source/CI only)
+
+- GET and PATCH on `student-directory-requests` now use transaction-bound actor revalidation and a locked active target School. Local school admins use the school-principal helper; platform managers remain a separate locked configured-identity cross-school exception.
+- PATCH has a streamed 2 KiB request boundary. It locks the pending request row `FOR UPDATE`; rejection and audit or approval, directory creation and audit commit atomically.
+- Approval shares the school advisory key `student-directory-import:${schoolId}` with bulk CSV import. Conflict locks follow StudentDirectory → StudentSchoolRemoval → User, and approval rejects an active archive record.
+- The archive route now acquires the same directory-write advisory lock before its existing StudentDirectory → StudentSchoolRemoval → User lock sequence. This prevents approval/import/archive interleaving over the same school directory operation.
+- Regression checks in `tests/student-directory-request.test.cjs` are part of the full test chain. Source-level checks are recorded; automatic tenant regression/type-check/lint/build remain to run after the stacked PR dependencies are merged or retargeted.
+- StudentDirectory manual creation from the tenant roster, other tenant-management endpoints, complete raw-SQL and Server Action inventory, dedicated platform-manager RLS design, restricted-role two-school acceptance and Production RLS/grants remain open.
