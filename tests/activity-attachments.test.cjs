@@ -349,3 +349,23 @@ test("supported PDF and Word attachments retain their in-SAGA preview paths", ()
   assert.match(viewer, /expanded && isDocx && internalPreviewUrl && <>/);
   assert.match(viewer, /renderDocxPreview\(await response\.arrayBuffer\(\)\)/);
 });
+
+
+test("teacher R2 attachment upload preflight uses a revalidated tenant principal and bounded JSON body", () => {
+  const route = read("src/app/api/teacher/activities/attachment-upload-url/route.ts");
+  assert.match(route, /withSchoolPrincipalContextTransaction/);
+  assert.match(route, /role: "TEACHER"/);
+  assert.match(route, /id: teacher\.id[\s\S]*schoolId: teacher\.schoolId/);
+  assert.match(route, /sessionVersion/);
+  assert.match(route, /isDemo: teacher\.isDemo/);
+  assert.match(route, /readJsonBodyLimited\(request, MAX_REQUEST_BODY_BYTES\)/);
+  assert.match(route, /MAX_REQUEST_BODY_BYTES = 16 \* 1024/);
+  assert.match(route, /RequestBodyTooLargeError[\s\S]*status: 413/);
+  assert.match(route, /InvalidRequestBodyError/);
+  assert.match(route, /tx\.subject\.findFirst/);
+  assert.match(route, /SchoolPrincipalContextError/);
+  assert.doesNotMatch(route, /\bprisma\./, "the upload preflight must not escape through root Prisma");
+  assert.ok(route.indexOf("await withSchoolPrincipalContextTransaction(") < route.indexOf("await getSignedUrl("),
+    "tenant authorization must finish before an R2 upload URL is signed");
+  assert.match(route, /signableHeaders: new Set\(\["content-type", "content-disposition", "content-length"\]\)/);
+});
