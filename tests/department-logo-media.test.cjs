@@ -38,6 +38,7 @@ test("profile media multipart payload is streamed under a hard request-size ceil
   assert.match(source, /content-length/);
   assert.match(source, /if \(!\/\^\\\\d\+\$\/\.test\(declaredLength\)\)/, "Content-Length must be parsed as decimal digits");
   assert.match(source, /request\.body\?\.getReader\(\)/);
+  assert.match(source, /readRequestBodyLimited\(request: Request\): Promise<ArrayBuffer>/, "bounded multipart body is returned as an ArrayBuffer accepted by Request");
   assert.match(source, /totalBytes \+= value\.byteLength/);
   assert.match(source, /totalBytes > MAX_REQUEST_BYTES/);
   assert.match(source, /reader\.cancel\(\)/);
