@@ -3442,3 +3442,20 @@ The all-user rollout remains the release target: all regular authenticated teach
 - The initial combined attempt exposed over-escaped regular expressions in tests/student-directory-request.test.cjs. Replaced that test block with direct string and statement-order assertions on #402's branch; validation was rerun on the refreshed combined tree and all workflows passed. No application behavior was changed to accommodate that test fix.
 - PR #403 is validation-only and is kept Draft; it is not to be merged. The actual work remains in the dependency-ordered Draft PRs #396 → #397 → #398 → #399 → #400 → #401 → #402.
 - This validation was CI-only. No SAGA Neon endpoint/compute/branch/query, Production data, migration, RLS policy, database role/grant, R2 object/bucket, Cloudflare setting, Vercel environment, secret, provider dispatch, manual workflow dispatch/rerun, merge or deployment was used.
+
+
+## 2026-12-28 — Reconfirmed integrated tenant hardening validation
+
+- Re-ran the combined PR #396–#402 source/test tree through main-targeted validation-only PR #407 at exact head `befcb22388916487e0e14e69e1a71c3209fae386`.
+- Learning Workspace regression run `52216639125`, job `161472673720`, passed Prisma schema validation; LMS/learning tests; the full `npm run test` chain (including tenant operations, invitations, roster write-side, student-directory import and request review); private R2 safety tests; release checks; TypeScript; lint; and Next.js production build.
+- Dependency Security run `52216639130` and Secret Scan run `52216639106` also passed. PR #407 was closed Draft after recording these results; it was not merged. No manual dispatch/rerun or Production action was used.
+- This revalidation is for the combined #396–#402 tree only. The invoice/payment tranche on PR #408 is newer and still needs its own validation.
+
+## 2026-12-28 — Tenant invoice transaction authorization (source/CI only)
+
+- Added `withTenantManagerContextTransaction` in `src/lib/tenant-context.ts`. It locks the exact manager User row `FOR SHARE`, revalidates the current session email, teacher role, enabled state and verified email, and then verifies the configured/linked platform-manager identity using the narrow `app.current_tenant_manager_identity=tenant-manager-identity-bootstrap-v1` scope for the identity-owner query. This is an application authorization helper, not an installed RLS policy or broad tenant data capability.
+- Invoice GET, POST and PATCH now run through that helper and use a school-row `FOR SHARE` lock before reading or writing target-school invoice data. The route no longer performs root-Prisma school/invoice/payment reads or writes.
+- POST and PATCH now use streamed JSON parsing with a 2 KiB limit. Invoice creation and audit event are atomic; the invoice notification remains after commit. PATCH locks the exact school invoice `FOR UPDATE`, serializes the school/payment-reference pair with an advisory lock, rechecks reference uniqueness, and commits the ISSUED → PAID/VOID status transition, optional payment record and audit event together.
+- Existing Decimal(12,2) parsing/formatting, PHP string boundaries, the tenant-billing maintenance gate, seven-year/renewal semantics, invoice response shape, payment reference uniqueness and post-commit mail behavior remain unchanged.
+- Added `tests/tenant-billing-money.test.cjs` source assertions for manager identity revalidation, body bounds, school/invoice row locks, payment lock order, atomic audit and email-after-commit behavior.
+- This tranche is on `security/saga-tenant-invoices-transaction-auth-20261228`, stacked on PR #402 (which has the full #396–#402 validation pass above). The new invoice source/test changes have not yet passed the full validation workflow. No SAGA Neon endpoint/compute/branch/query, Production data, migration, RLS policy/grant, R2 object/bucket, Cloudflare setting, Vercel environment, secret, manual workflow, merge or deployment was used.
