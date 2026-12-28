@@ -258,3 +258,6 @@ The transaction-context foundation is now used by the following protected applic
 
 
 - Profile and profile-media principal transactions also bind the expected `sessionVersion` when that field exists on the authenticated session projection, so they can participate in the account-wide revocation generation check after its foundation is integrated. The existing principal lock remains in effect when the field is not present.
+
+
+- Optional session-generation extraction is ordered after each route's null-session rejection, preserving the expected 401 path without dereferencing a missing session.
