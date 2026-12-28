@@ -10,7 +10,7 @@ const MAX_REQUEST_BYTES = MAX_BYTES + 64 * 1024;
 class MediaRequestBodyTooLargeError extends Error {}
 class InvalidMediaRequestBodyError extends Error {}
 
-async function readRequestBodyLimited(request: Request): Promise<Uint8Array> {
+async function readRequestBodyLimited(request: Request): Promise<ArrayBuffer> {
   const declaredLength = request.headers.get("content-length");
   if (declaredLength !== null) {
     if (!/^\d+$/.test(declaredLength)) throw new InvalidMediaRequestBodyError();
@@ -39,13 +39,14 @@ async function readRequestBodyLimited(request: Request): Promise<Uint8Array> {
     reader.releaseLock();
   }
 
-  const bytes = new Uint8Array(totalBytes);
+  const buffer = new ArrayBuffer(totalBytes);
+  const bytes = new Uint8Array(buffer);
   let offset = 0;
   for (const chunk of chunks) {
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return bytes;
+  return buffer;
 }
 
 export async function POST(request: Request) {
