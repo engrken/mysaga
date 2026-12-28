@@ -119,3 +119,6 @@ The profile-media Content-Length test now uses an exact source-string assertion 
 
 
 Concurrent media replacement is serialized by locking the exact User profile-image row or same-school School branding row with `FOR UPDATE` before path replacement. This preserves safe post-commit old-object cleanup under concurrent requests; no Blob call is made while the database transaction is open.
+
+
+The media route's source regression now matches its lock-based query implementation: the tests require parameterized User/School transaction reads, confirm the `FOR UPDATE` row locks precede the writes, and no longer assert the superseded non-locking find methods.
