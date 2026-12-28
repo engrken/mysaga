@@ -2,10 +2,9 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { normalizeAssessmentRawPoints } from "@/lib/grades";
-import { prisma } from "@/lib/prisma";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { aggregateLmsQuizGradebookPoints, gradeLmsQuiz, isQuizTimeLimitExpired, LmsQuizEngineError, resolveLmsQuizRuntimeSettings, type LmsQuestionRecord } from "@/lib/lms-quiz-engine";
-import { findPublishedStudentQuiz } from "@/lib/lms-quiz-access";
+import { withPublishedStudentQuizTransaction } from "@/lib/lms-quiz-access";
 import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
@@ -45,11 +44,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const parsed = submitSchema.safeParse(body);
   if (!parsed.success) return error("A valid attempt ID is required.");
   const { id } = await context.params;
-  const access = await findPublishedStudentQuiz(id, student);
-  if (!access) return error("Quiz not found or not available to this student.", 404);
-
   try {
-    const submitted = await prisma.$transaction(async tx => {
+    const submitted = await withPublishedStudentQuizTransaction(id, student, async (tx, access) => {
       await tx.$queryRawUnsafe<Array<{ id: string }>>(
         'SELECT "id" FROM "LmsQuizAttempt" WHERE "id" = $1 AND "quizId" = $2 AND "studentId" = $3 FOR UPDATE',
         parsed.data.attemptId, access.quiz.id, student.id
@@ -238,6 +234,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       };
     });
 
+    if (submitted === null) return error("Quiz not found or not available to this student.", 404);
     if (!("attempt" in submitted) || !submitted.attempt) {
       return error(
         "failure" in submitted && submitted.failure ? submitted.failure : "Could not submit this quiz attempt.",

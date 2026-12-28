@@ -1,6 +1,8 @@
 import {
-  withSchoolPrincipalContextTransaction
+  withSchoolPrincipalContextTransaction,
+  type SchoolTransactionPrincipal
 } from "@/lib/tenant-context";
+import type { Prisma } from "@/generated/prisma/client";
 import { activityEnrollmentIdentity } from "@/lib/class-activities";
 
 export type LmsStudentIdentity = {
@@ -10,17 +12,52 @@ export type LmsStudentIdentity = {
   sessionVersion: number;
 };
 
-export async function findPublishedStudentQuiz(
-  quizId: string,
-  student: LmsStudentIdentity,
-  options: { allowPastDue?: boolean } = {}
-) {
-  return withSchoolPrincipalContextTransaction({
+export type PublishedStudentQuizAccess = {
+  quiz: Prisma.LmsQuizGetPayload<{
+    include: {
+      activity: {
+        include: {
+          module: { include: { subject: { select: { id: true; schoolId: true; gradeStatus: true; isPublished: true } } } };
+          assessment: { select: { id: true; maxScore: true } };
+        };
+      };
+      questions: { orderBy: [{ orderIndex: "asc" }, { id: "asc" }] };
+    };
+  }>;
+  activity: Prisma.LmsActivityGetPayload<{
+    include: {
+      module: { include: { subject: { select: { id: true; schoolId: true; gradeStatus: true; isPublished: true } } } };
+      assessment: { select: { id: true; maxScore: true } };
+    };
+  }>;
+  module: Prisma.LmsModuleGetPayload<{
+    include: { subject: { select: { id: true; schoolId: true; gradeStatus: true; isPublished: true } } };
+  }>;
+  subject: { id: string; schoolId: string; gradeStatus: string; isPublished: boolean };
+  enrollment: { id: string; studentUserId: string | null };
+};
+
+function principalForStudent(student: LmsStudentIdentity): SchoolTransactionPrincipal {
+  return {
     id: student.id,
     schoolId: student.schoolId,
     role: "STUDENT",
     sessionVersion: student.sessionVersion
-  }, async tx => {
+  };
+}
+
+/**
+ * Resolve published quiz access and perform the caller's operation while the
+ * exact student generation remains row-locked in the same tenant transaction.
+ * Use this for writes whose authorization must serialize with sign-out-all.
+ */
+export async function withPublishedStudentQuizTransaction<TResult>(
+  quizId: string,
+  student: LmsStudentIdentity,
+  operation: (transaction: Prisma.TransactionClient, access: PublishedStudentQuizAccess) => Promise<TResult>,
+  options: { allowPastDue?: boolean } = {}
+): Promise<TResult | null> {
+  return withSchoolPrincipalContextTransaction(principalForStudent(student), async tx => {
     const quiz = await tx.lmsQuiz.findUnique({
       where: { id: quizId },
       include: {
@@ -59,6 +96,20 @@ export async function findPublishedStudentQuiz(
     const enrollment = enrollments.find(row => row.studentUserId === student.id) ?? enrollments[0] ?? null;
     if (!enrollment) return null;
 
-    return { quiz, activity, module: lmsModule, subject, enrollment };
+    return operation(tx, { quiz, activity, module: lmsModule, subject, enrollment });
   });
+}
+
+/** Read-only convenience wrapper. Mutation paths should use the transaction callback above. */
+export async function findPublishedStudentQuiz(
+  quizId: string,
+  student: LmsStudentIdentity,
+  options: { allowPastDue?: boolean } = {}
+): Promise<PublishedStudentQuizAccess | null> {
+  return withPublishedStudentQuizTransaction(
+    quizId,
+    student,
+    async (_transaction, access) => access,
+    options
+  );
 }

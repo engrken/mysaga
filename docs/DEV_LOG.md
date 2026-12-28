@@ -1,3 +1,10 @@
+## 2026-12-28 — LMS quiz submission holds the account session generation through grading and score writes (source-only)
+
+- Added `withPublishedStudentQuizTransaction` so quiz access resolution and a caller's protected operation share the same generation-aware school-principal transaction.
+- Kept the existing read-only `findPublishedStudentQuiz` wrapper for readers; the quiz submission POST now uses the transaction callback variant, so the student User row remains locked through attempt submission, objective grading, response upserts and linked gradebook score writes.
+- This closes the gap where quiz access was authorized in a completed transaction before the later grading/write transaction began.
+- No tests, builds or workflows were run; all validation remains deferred.
+
 ## 2026-12-28 — Account-wide session revocation source tranche ready for integrated review (test-deferred)
 
 - Re-integrated account-session generation on current `main` as `security/saga-account-session-revocation-20261228`; the stale unmerged PR #363 branch was not reopened.
