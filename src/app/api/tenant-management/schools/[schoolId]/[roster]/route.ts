@@ -1,10 +1,13 @@
 import { after, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
+import type { Prisma } from "@/generated/prisma/client";
 import { configuredTenantManagerEmail, requireSchoolAdmin, tenantManagerIdentity } from "@/lib/auth";
 import { sendPortalEmail } from "@/lib/mailer";
 import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle, clearAuthThrottle } from "@/lib/rate-limit";
+import { InvalidRequestBodyError, RequestBodyTooLargeError, readJsonBodyLimited } from "@/lib/request-body";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { parseStudentNameParts, sortRosterBySurname } from "@/lib/student-name-sort";
 
 type Context = { params: Promise<{ schoolId: string; roster: string }> };
@@ -277,12 +280,159 @@ const changeSchema = z.discriminatedUnion("kind", [
   }).refine(value => Boolean((value.firstName && value.lastName) || value.fullName), { message: "Enter the student's first and last name." })
 ]);
 
+
+const ROSTER_MUTATION_BODY_LIMIT = 2_048;
+
+type SchoolAdminSession = NonNullable<Awaited<ReturnType<typeof requireSchoolAdmin>>>;
+
+type RosterLimitedBody =
+  | { ok: true; value: unknown }
+  | { ok: false; response: NextResponse };
+
+async function readRosterMutationBody(request: Request): Promise<RosterLimitedBody> {
+  try {
+    return { ok: true, value: await readJsonBodyLimited(request, ROSTER_MUTATION_BODY_LIMIT) };
+  } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) {
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { error: "Request body exceeds the 2 KiB limit." },
+          { status: 413, headers: { "Cache-Control": "no-store" } }
+        )
+      };
+    }
+    if (error instanceof InvalidRequestBodyError) {
+      return {
+        ok: false,
+        response: NextResponse.json(
+          { error: "Send a valid JSON request." },
+          { status: 400, headers: { "Cache-Control": "no-store" } }
+        )
+      };
+    }
+    throw error;
+  }
+}
+
+async function withConfirmedRosterAdminTransaction<TResult>(
+  manager: SchoolAdminSession,
+  schoolId: string,
+  currentPassword: string,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  if (manager.isTenantManager) {
+    return prisma.$transaction(async transaction => {
+      const actors = await transaction.$queryRaw<Array<{
+        id: string;
+        email: string;
+        passwordHash: string;
+        tenantManagerEmail: string | null;
+      }>>`
+        SELECT "id", "email", "passwordHash", "tenantManagerEmail"
+        FROM "User"
+        WHERE "id" = ${manager.id}
+          AND lower("email") = ${manager.email.trim().toLowerCase()}
+          AND "role" = 'TEACHER'
+          AND "disabledAt" IS NULL
+          AND "emailVerifiedAt" IS NOT NULL
+        FOR SHARE
+      `;
+      const actor = actors[0];
+      const configuredEmail = configuredTenantManagerEmail();
+      if (!actor || !configuredEmail) throw new Error("TENANT_MANAGER_ACCESS_REVOKED");
+      let managerIdentityValid = actor.tenantManagerEmail?.trim().toLowerCase() === configuredEmail;
+      if (!managerIdentityValid && actor.email.trim().toLowerCase() === configuredEmail) {
+        const linkedOwner = await transaction.user.findFirst({
+          where: {
+            id: { not: actor.id },
+            tenantManagerEmail: configuredEmail
+          },
+          select: { id: true }
+        });
+        managerIdentityValid = linkedOwner === null;
+      }
+      if (!managerIdentityValid) throw new Error("TENANT_MANAGER_ACCESS_REVOKED");
+      if (!(await bcrypt.compare(currentPassword, actor.passwordHash))) {
+        throw new Error("INVALID_CURRENT_PASSWORD");
+      }
+
+      const schools = await transaction.$queryRaw<Array<{
+        id: string;
+        isActive: boolean;
+        subscriptionStatus: string;
+        subscriptionExpiresAt: Date | null;
+      }>>`
+        SELECT "id", "isActive", "subscriptionStatus", "subscriptionExpiresAt"
+        FROM "School"
+        WHERE "id" = ${schoolId}
+        FOR SHARE
+      `;
+      const school = schools[0];
+      if (!school) throw new Error("SCHOOL_NOT_FOUND");
+      if (!school.isActive || school.subscriptionStatus !== "ACTIVE" ||
+          (school.subscriptionExpiresAt && school.subscriptionExpiresAt <= new Date())) {
+        throw new Error("SCHOOL_NOT_ACTIVE");
+      }
+      return operation(transaction);
+    }, { maxWait: 10_000, timeout: 30_000 });
+  }
+
+  return withSchoolPrincipalContextTransaction({
+    id: manager.id,
+    schoolId,
+    role: "TEACHER",
+    isDemo: manager.isDemo
+  }, async transaction => {
+    const actor = await transaction.user.findFirst({
+      where: {
+        id: manager.id,
+        schoolId,
+        email: manager.email,
+        role: "TEACHER",
+        isSchoolAdmin: true,
+        disabledAt: null,
+        emailVerifiedAt: { not: null }
+      },
+      select: { passwordHash: true }
+    });
+    if (!actor) throw new Error("SCHOOL_ADMIN_ACCESS_REVOKED");
+    if (!(await bcrypt.compare(currentPassword, actor.passwordHash))) {
+      throw new Error("INVALID_CURRENT_PASSWORD");
+    }
+    return operation(transaction);
+  });
+}
+
+async function isProtectedRosterTenantManager(
+  transaction: Prisma.TransactionClient,
+  account: { id: string; email: string; tenantManagerEmail: string | null }
+): Promise<boolean> {
+  const configuredEmail = configuredTenantManagerEmail();
+  if (!configuredEmail) return false;
+  if (account.tenantManagerEmail?.trim().toLowerCase() === configuredEmail) return true;
+  if (account.email.trim().toLowerCase() !== configuredEmail) return false;
+  const linkedOwner = await transaction.user.findFirst({
+    where: {
+      id: { not: account.id },
+      tenantManagerEmail: configuredEmail
+    },
+    select: { id: true }
+  });
+  return linkedOwner === null;
+}
+
 export async function PATCH(request: Request, { params }: Context) {
   const { schoolId, roster } = await params;
   const manager = await requireSchoolAdmin(schoolId);
   if (!manager) return NextResponse.json({ error: "School administrator access is required." }, { status: 403 });
-  const parsed = changeSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: "Check the email address, verification status, and your current password." }, { status: 400 });
+  const body = await readRosterMutationBody(request);
+  if (!body.ok) return body.response;
+  const parsed = changeSchema.safeParse(body.value);
+  if (!parsed.success) return NextResponse.json(
+    { error: "Check the email address, verification status, and your current password." },
+    { status: 400, headers: { "Cache-Control": "no-store" } }
+  );
   if (roster !== "students" && roster !== "teachers") return NextResponse.json({ error: "Roster not found." }, { status: 404 });
   const input = parsed.data;
   if (roster === "teachers" && input.kind === "DIRECTORY") {
@@ -305,18 +455,23 @@ export async function PATCH(request: Request, { params }: Context) {
   }
 
   const throttle = await checkAuthThrottle(request, `tenant-account-edit:${manager.id}`, 5, undefined, "identity");
-  if (!throttle.allowed) return NextResponse.json({ error: "Too many password attempts. Try again in 15 minutes." }, { status: 429 });
-  const credentials = await prisma.user.findUnique({
-    where: { id: manager.id, email: manager.email, role: "TEACHER" },
-    select: { passwordHash: true }
-  });
-  if (!credentials || !(await bcrypt.compare(input.currentPassword, credentials.passwordHash))) {
-    return NextResponse.json({ error: "Your current password is incorrect." }, { status: 401 });
-  }
-  await clearAuthThrottle(throttle.key);
+  if (!throttle.allowed) return NextResponse.json(
+    { error: "Too many password attempts. Try again in 15 minutes." },
+    { status: 429, headers: { "Cache-Control": "no-store" } }
+  );
 
   try {
-    const result = await prisma.$transaction(async tx => {
+    const result = await withConfirmedRosterAdminTransaction(
+      manager,
+      schoolId,
+      input.currentPassword,
+      async tx => {
+        if (role === "STUDENT") {
+          const directoryWriteKey = "student-directory-import:" + schoolId;
+          await tx.$queryRaw`
+            SELECT pg_advisory_xact_lock(hashtext(${directoryWriteKey}))::text
+          `;
+        }
       if (input.kind === "VERIFY_MANUALLY") {
         const account = await tx.user.findUnique({
           where: { id: input.accountId, schoolId, role: "STUDENT", updatedAt: new Date(input.updatedAt) },
@@ -353,16 +508,46 @@ export async function PATCH(request: Request, { params }: Context) {
 
       if (input.kind === "CLASS_ONLY") {
         if (roster !== "students") return null;
-        const number = input.studentNumber.trim();
+        const number = input.studentNumber.trim().toUpperCase();
         const classRecord = await tx.enrollment.findFirst({
-          where: { studentNumber: number, subject: { schoolId } },
+          where: { studentNumber: { equals: number, mode: "insensitive" }, subject: { schoolId } },
           select: { id: true }
         });
         if (!classRecord) return null;
-        if (await tx.studentDirectory.findFirst({ where: { schoolId, studentNumber: number }, select: { studentNumber: true } })
-          || await tx.user.findFirst({ where: { schoolId, studentNumber: number }, select: { id: true } })) return null;
-        if (await tx.user.findFirst({ where: { schoolId, email: { equals: email, mode: "insensitive" } }, select: { id: true } })
-          || await tx.studentDirectory.findFirst({ where: { schoolId, email: { equals: email, mode: "insensitive" } }, select: { studentNumber: true } })) throw new Error("EMAIL_IN_USE");
+        const directoryConflicts = await tx.$queryRaw<Array<{ studentNumber: string; email: string }>>`
+          SELECT "studentNumber", "email"
+          FROM "StudentDirectory"
+          WHERE "schoolId" = ${schoolId}
+            AND (
+              upper(btrim("studentNumber")) = ${number}
+              OR lower(btrim("email")) = ${email}
+            )
+          FOR UPDATE
+        `;
+        if (directoryConflicts.some(row => row.studentNumber.trim().toUpperCase() === number)) return null;
+        const removals = await tx.$queryRaw<Array<{ restoredAt: Date | null }>>`
+          SELECT "restoredAt"
+          FROM "StudentSchoolRemoval"
+          WHERE "schoolId" = ${schoolId}
+            AND upper(btrim("studentNumber")) = ${number}
+          FOR SHARE
+        `;
+        if (removals.some(row => row.restoredAt === null)) throw new Error("STUDENT_ARCHIVED");
+        const accountConflicts = await tx.$queryRaw<Array<{ id: string; studentNumber: string | null; email: string }>>`
+          SELECT "id", "studentNumber", "email"
+          FROM "User"
+          WHERE "schoolId" = ${schoolId}
+            AND (
+              ("role" = 'STUDENT' AND upper(btrim("studentNumber")) = ${number})
+              OR lower(btrim("email")) = ${email}
+            )
+          FOR SHARE
+        `;
+        if (accountConflicts.some(row => row.studentNumber?.trim().toUpperCase() === number)) return null;
+        if (accountConflicts.length > 0 ||
+            directoryConflicts.some(row => row.email.trim().toLowerCase() === email)) {
+          throw new Error("EMAIL_IN_USE");
+        }
         await tx.studentDirectory.create({ data: {
           schoolId, studentNumber: number, ...nameData!,
           email,
@@ -378,9 +563,28 @@ export async function PATCH(request: Request, { params }: Context) {
           WHERE "schoolId" = ${schoolId} AND "studentNumber" = ${input.studentNumber}
             AND "updatedAt" = ${new Date(input.updatedAt)} FOR UPDATE
         `;
-        if (!entry || await tx.user.findFirst({ where: { schoolId, studentNumber: input.studentNumber }, select: { id: true } })) return null;
+        if (!entry) return null;
+        const removals = await tx.$queryRaw<Array<{ restoredAt: Date | null }>>`
+          SELECT "restoredAt"
+          FROM "StudentSchoolRemoval"
+          WHERE "schoolId" = ${schoolId}
+            AND upper(btrim("studentNumber")) = upper(btrim(${input.studentNumber}))
+          FOR SHARE
+        `;
+        if (removals.some(row => row.restoredAt === null)) throw new Error("STUDENT_ARCHIVED");
+        const accountConflicts = await tx.$queryRaw<Array<{ id: string; studentNumber: string | null; email: string }>>`
+          SELECT "id", "studentNumber", "email"
+          FROM "User"
+          WHERE "schoolId" = ${schoolId}
+            AND (
+              ("role" = 'STUDENT' AND upper(btrim("studentNumber")) = upper(btrim(${input.studentNumber})))
+              OR lower(btrim("email")) = ${email}
+            )
+          FOR SHARE
+        `;
+        if (accountConflicts.some(row => row.studentNumber?.trim().toUpperCase() === input.studentNumber.trim().toUpperCase())) return null;
+        if (accountConflicts.some(row => row.email.trim().toLowerCase() === email)) throw new Error("EMAIL_IN_USE");
         if (entry.email === email && !nameData && !input.courseProgram && !input.yearLevel && !input.section) return { changed: false };
-        if (await tx.user.findFirst({ where: { schoolId, email: { equals: email, mode: "insensitive" } }, select: { id: true } })) throw new Error("EMAIL_IN_USE");
         await tx.studentDirectory.update({
           where: { schoolId_studentNumber: { schoolId, studentNumber: input.studentNumber } },
           data: { email, ...(nameData ?? {}), ...(input.courseProgram ? { courseProgram: input.courseProgram } : {}), ...(input.yearLevel ? { yearLevel: input.yearLevel } : {}), ...(input.section ? { section: input.section } : {}) }
@@ -404,9 +608,20 @@ export async function PATCH(request: Request, { params }: Context) {
         && account.privacyNoticeAcceptedAt === null
         && account.termsAcceptedAt === null;
       if (awaitingActivation && input.verified) throw new Error("PENDING_STUDENT_ACTIVATION");
+      if (role === "STUDENT" && account.studentNumber && input.verified) {
+        const restoredRecord = await tx.studentSchoolRemoval.findFirst({
+          where: {
+            schoolId,
+            studentNumber: { equals: account.studentNumber, mode: "insensitive" },
+            restoredAt: { not: null }
+          },
+          select: { id: true }
+        });
+        if (restoredRecord) throw new Error("RESTORE_REQUIRES_EMAIL_OTP");
+      }
       if (account.isSchoolAdmin && !manager.isTenantManager) throw new Error("SCHOOL_ADMIN_PROTECTED");
       if (role === "TEACHER") {
-        if (await tenantManagerIdentity({ ...account, role })) throw new Error("TENANT_MANAGER_PROTECTED");
+        if (await isProtectedRosterTenantManager(tx, account)) throw new Error("TENANT_MANAGER_PROTECTED");
         if (email === configuredTenantManagerEmail() && email !== account.email) throw new Error("TENANT_MANAGER_EMAIL_RESERVED");
       }
       const emailChanged = account.email !== email;
@@ -435,6 +650,7 @@ export async function PATCH(request: Request, { params }: Context) {
       return { changed: true, previousEmail: emailChanged ? account.email : undefined };
     });
 
+    await clearAuthThrottle(throttle.key).catch(() => undefined);
     if (!result) return NextResponse.json({ error: `The ${accountType} record changed or is unavailable. Refresh the roster and try again.` }, { status: 409 });
     if ("verifiedEmail" in result && result.verifiedEmail) {
       const verifiedEmail = result.verifiedEmail;
@@ -458,6 +674,31 @@ export async function PATCH(request: Request, { params }: Context) {
     }
     return NextResponse.json({ ok: true, changed: result.changed, manuallyVerified: input.kind === "VERIFY_MANUALLY" && result.changed });
   } catch (error) {
+    if (error instanceof SchoolPrincipalContextError ||
+        (error instanceof Error && (
+          error.message === "SCHOOL_ADMIN_ACCESS_REVOKED" ||
+          error.message === "TENANT_MANAGER_ACCESS_REVOKED"
+        ))) {
+      return NextResponse.json(
+        { error: "School administrator access is no longer valid. Refresh the page and sign in again." },
+        { status: 403, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+    if (error instanceof Error && error.message === "SCHOOL_NOT_FOUND") {
+      return NextResponse.json({ error: "School workspace not found." }, { status: 404 });
+    }
+    if (error instanceof Error && error.message === "SCHOOL_NOT_ACTIVE") {
+      return NextResponse.json({ error: "This school workspace is not active for roster changes." }, { status: 403 });
+    }
+    if (error instanceof Error && error.message === "INVALID_CURRENT_PASSWORD") {
+      return NextResponse.json({ error: "Your current password is incorrect." }, { status: 401 });
+    }
+    if (error instanceof Error && error.message === "STUDENT_ARCHIVED") {
+      return NextResponse.json(
+        { error: "This student is currently archived in the selected school. Restore the record before editing it." },
+        { status: 409 }
+      );
+    }
     if (error instanceof Error && error.message === "RESTORE_REQUIRES_EMAIL_OTP") return NextResponse.json({ error: "After restoration, the student must verify their email through the normal OTP sign-in process. Manual verification is disabled for this restored account." }, { status: 409 });
     if (error instanceof Error && error.message === "PENDING_STUDENT_ACTIVATION") {
       return NextResponse.json({ error: "This account is awaiting email activation. Resend its activation link instead of manually verifying it." }, { status: 409 });
