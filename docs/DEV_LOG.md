@@ -3536,3 +3536,13 @@ The all-user rollout remains the release target: all regular authenticated teach
 - TypeScript then found that the FCU Drive route imported `readInventoryFromTransaction` and `runGoogleDrivePermissionAuditFromInventory`, which are exported by `google-drive-audit-core.mjs` but were absent from the companion `google-drive-audit-core.d.mts` declaration file.
 - Added the two declaration signatures and a bounded opaque inventory type; the inventory reader accepts the caller-owned transaction and the runner returns the existing `RawGoogleDriveAuditReport` without opening or persisting any DB transaction.
 - Extended the Drive regression test to assert that both JS exports and declaration exports remain paired. Application behavior remains unchanged by this type-level fix; integrated TypeScript/lint/build must still pass on the updated head.
+
+
+### Integrated SAGA security stack validation — all required workflows green
+
+- The corrected dependency-ordered security stack through PR #411 was validated by draft-only main-targeted PR #414 at code/test head `fdfbfe3bd2d06eaac4c76f1290cb05ac237e3583`.
+- All required workflows completed successfully: Learning Workspace regression (#1875), Google Chat integration validation (#1826), Live Quiz PostgreSQL integration (#658), Dependency Security (#3285), and Secret Scan (#3275).
+- Learning Workspace passed Prisma validation, LMS/Workspace and Class Workspace regression suites, private R2 upload/orphan-cleanup safety tests, release manifest checks, TypeScript, targeted lint, and Next.js production build.
+- Google Chat integration passed ISO workbook tests, Prisma/schema and isolated migration checks, Google Chat OAuth and Drive/Learning upload contracts, TypeScript, and the full application build/test suite.
+- The earlier test-only defects were corrected without changing the endpoint authorization behavior. The FCU Drive route's type declaration contract is now aligned with the actual exported transaction inventory functions.
+- PR #414 remains Draft and validation-only. The actual security PRs remain unmerged and in their existing dependency order. No SAGA Neon/Production database, R2/Cloudflare settings, Vercel environment/secrets, Drive permissions, or production deployment were touched.
