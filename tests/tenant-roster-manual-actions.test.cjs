@@ -254,7 +254,7 @@ test("tenant roster PATCH bounds requests and revalidates the administrator in t
 test("tenant roster GET reads all roster data in a revalidated school transaction", () => {
   const route = read("src/app/api/tenant-management/schools/[schoolId]/[roster]/route.ts");
   const start = route.indexOf("export async function GET");
-  const end = route.indexOf("\\nconst changeDetails", start);
+  const end = route.indexOf("const changeDetails", start);
   assert.ok(start >= 0 && end > start, "GET handler should end before the roster mutation schema.");
   const getRoute = route.slice(start, end);
 
