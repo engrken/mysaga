@@ -1,3 +1,10 @@
+## 2026-12-28 — Session-generation transaction coverage for class enrollment, teacher subjects and password changes (source-only)
+
+- Moved student class-join code validation, verified-student recheck, Enrollment linking/creation and audit event into one generation-aware school-principal transaction. Google Chat enrollment sync remains after commit as an optional provider side effect.
+- Moved teacher subject creation, class-limit/ownership checks, grade-band creation, subject visibility changes and related audit events into row-locked teacher-principal transactions. Optional Google Chat space provisioning remains after commit.
+- Moved password-change final mutation, OTP consumption, password-reset token/OTP cleanup and audit event into one generation-aware principal transaction. The password endpoint now uses a bounded 2 KiB JSON body and same-origin mutation check; password-change timestamp continues to invalidate prior sessions.
+- No tests, builds or workflows were run; validation remains deferred.
+
 ## 2026-12-28 — Lesson progress and student announcement-read mutations serialized with session revocation (source-only)
 
 - Wrapped the lesson-progress lookup, prerequisite check, existing-progress read and upsert in one `withSchoolPrincipalContextTransaction` carrying the signed student generation.
