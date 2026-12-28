@@ -302,3 +302,12 @@ The transaction-context foundation is now used by the following protected applic
 - Teacher protected-manager identity is resolved through the transaction client. Filter options, response shapes, class-only/archived rows, restored OTP markers, surname ordering and page-size behavior are preserved.
 - Regression assertions were added to `tests/tenant-roster-manual-actions.test.cjs`. Source review passed; the stacked branch still requires the full tenant regression, type-check, lint and production build after its dependency chain is landed or on a main-targeting validation branch.
 - GET read-side and PATCH write-side hardening are now separated into PR #402 and PR #401 for review. Other raw SQL/Server Action inventory items, dedicated platform-manager capability, restricted-role two-school testing and Production RLS/grants remain open.
+
+
+## 21. Integrated validation of tenant-management security stack (2026-12-28)
+
+- The combined source/test tree for PRs #396–#402 passed the main-targeted validation-only PR #403 on head 4002b276c366b3e82b743f94fa65cfedffae4b4f.
+- All three workflows passed: Learning Workspace regression, Dependency Security and Secret Scan. Learning Workspace included Prisma validation, full LMS/learning and tenant test chain, Class Workspace navigation regression, private R2 safety tests, release manifest/version tests, TypeScript, lint and Next.js production build.
+- The first run on the prior validation head exposed an invalid over-escaped regex in the added Student Directory request regression. The test was corrected using direct string/ordering assertions; the refreshed combined tree then passed all workflows.
+- PR #403 is a Draft validation-only umbrella and must not be merged. Actual changes remain in PRs #396–#402 and retain their individual review/dependency order. The aggregate result certifies the combined tree at the stated head; it does not itself authorize merging or deployment.
+- No live SAGA database, Neon resource, production data, migration, RLS, provider resource, deployment or manual workflow was used.
