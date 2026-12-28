@@ -3504,3 +3504,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Corrected both test files by replacing fragile over-escaped regex assertions with literal source/ordering checks. These changes preserve the assertions' security intent and do not modify application behavior.
 - On the first combined run, Dependency Security, Secret Scan and Live Quiz PostgreSQL integration passed. The failing test syntax is corrected on the PR #411 source branch; a fresh main-targeted validation run is required to certify the corrected integrated tree.
 - No manual workflow dispatch/rerun, SAGA Neon endpoint/compute/branch/query, Production DB, migration, RLS/grant, R2/Cloudflare object/config, Vercel environment/secret, Drive permission change, merge or deployment was used.
+
+
+### Follow-up — activity query helper assertion corrected
+
+- The replacement integrated run reached the tenant activity/payment regression tests after the regex syntax fixes.
+- One additional assertion incorrectly searched for `transaction.auditEvent.findMany` only inside the `GET` function body, while the reviewed route deliberately extracts the query into `listSchoolActivity(transaction, schoolId, page)`.
+- Updated the test to inspect the helper for the tenant/actor/entity filters, deterministic ordering and page-size bound; separately verifies the authorized GET branches call the helper with their validated transaction client and that the route contains no root-Prisma access.
+- No application route behavior was changed by this correction. A fresh aggregate run on the newly corrected head is still required for full validation.
