@@ -1387,3 +1387,8 @@ test("profile transaction binds the current session generation when the session 
   assert.match(route, /sessionVersion = "sessionVersion" in user/);
   assert.match(route, /\{ sessionVersion \}/);
 });
+
+test("profile route validates the session before reading an optional session generation", () => {
+  const route = fs.readFileSync("src/app/api/profile/route.ts", "utf8");
+  assert.ok(route.indexOf("if (!user)") < route.indexOf("const sessionVersion ="), "a missing session must be rejected before optional property access");
+});
