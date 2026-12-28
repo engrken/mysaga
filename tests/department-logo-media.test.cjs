@@ -30,3 +30,16 @@ test("profile image and school logo metadata are committed under the authenticat
   assert.ok(source.indexOf("const blob = await put(") < source.indexOf("const previousPath = await withSchoolPrincipalContextTransaction("), "Blob upload must complete before the database transaction");
   assert.ok(source.indexOf("withSchoolPrincipalContextTransaction") < source.indexOf("await del(previousPath)"), "old Blob deletion must occur after the metadata transaction commits");
 });
+
+
+test("profile media multipart payload is streamed under a hard request-size ceiling", () => {
+  const source = fs.readFileSync("src/app/api/profile/media/route.ts", "utf8");
+  assert.match(source, /MAX_REQUEST_BYTES = MAX_BYTES \+ 64 \* 1024/);
+  assert.match(source, /content-length/);
+  assert.match(source, /request\.body\?\.getReader\(\)/);
+  assert.match(source, /totalBytes \+= value\.byteLength/);
+  assert.match(source, /totalBytes > MAX_REQUEST_BYTES/);
+  assert.match(source, /reader\.cancel\(\)/);
+  assert.match(source, /new Request\(request\.url[\s\S]*body[\s\S]*\.formData\(\)/);
+  assert.match(source, /MediaRequestBodyTooLargeError[\s\S]*status: 413/);
+});
