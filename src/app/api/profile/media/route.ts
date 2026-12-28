@@ -1,7 +1,7 @@
 import { del, put } from "@vercel/blob";
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_BYTES = 3 * 1024 * 1024;
@@ -9,6 +9,7 @@ const MAX_BYTES = 3 * 1024 * 1024;
 export async function POST(request: Request) {
   const user = await getSession();
   if (!user) return NextResponse.json({ error: "Sign in to upload a profile image." }, { status: 401 });
+  if (user.isDemo) return NextResponse.json({ error: "Demo accounts cannot upload profile or school images." }, { status: 423 });
   let form: FormData;
   try { form = await request.formData(); } catch { return NextResponse.json({ error: "Choose an image file." }, { status: 400 }); }
   const kind = form.get("kind");
@@ -24,21 +25,45 @@ export async function POST(request: Request) {
       access: "private", addRandomSuffix: true, contentType: file.type, cacheControlMaxAge: 3600
     });
     pathname = blob.pathname;
-    let previousPath: string | null = null;
-    if (kind === "profile") {
-      const current = await prisma.user.findFirst({ where: { id: user.id, schoolId: user.schoolId }, select: { profileImagePath: true } });
-      previousPath = current?.profileImagePath || null;
-      await prisma.user.updateMany({ where: { id: user.id, schoolId: user.schoolId }, data: { profileImagePath: pathname } });
-    } else {
+    const previousPath = await withSchoolPrincipalContextTransaction({
+      id: user.id,
+      schoolId: user.schoolId,
+      role: user.role as "TEACHER" | "STUDENT",
+      isDemo: user.isDemo
+    }, async tx => {
+      if (kind === "profile") {
+        const current = await tx.user.findFirst({
+          where: { id: user.id, schoolId: user.schoolId },
+          select: { profileImagePath: true }
+        });
+        if (!current) throw new Error("PROFILE_MEDIA_TARGET_MISSING");
+        const updated = await tx.user.updateMany({
+          where: { id: user.id, schoolId: user.schoolId },
+          data: { profileImagePath: pathname }
+        });
+        if (updated.count !== 1) throw new Error("PROFILE_MEDIA_TARGET_MISSING");
+        return current.profileImagePath || null;
+      }
+
       const field = kind === "school-logo" ? "logoPath" : "departmentLogoPath";
-      const current = await prisma.school.findUnique({ where: { id: user.schoolId }, select: { logoPath: true, departmentLogoPath: true } });
-      previousPath = current?.[field] || null;
-      await prisma.school.update({ where: { id: user.schoolId }, data: { [field]: pathname } });
-    }
+      const current = await tx.school.findUnique({
+        where: { id: user.schoolId },
+        select: { logoPath: true, departmentLogoPath: true }
+      });
+      if (!current) throw new Error("PROFILE_MEDIA_TARGET_MISSING");
+      await tx.school.update({ where: { id: user.schoolId }, data: { [field]: pathname } });
+      return current[field] || null;
+    });
     if (previousPath && previousPath !== pathname) await del(previousPath).catch(() => undefined);
     return NextResponse.json({ ok: true, kind, pathname });
   } catch (error) {
     if (pathname) await del(pathname).catch(() => undefined);
+    if (error instanceof SchoolPrincipalContextError) {
+      return NextResponse.json({ error: "Your school account is no longer authorized to update this image." }, { status: 403 });
+    }
+    if (error instanceof Error && error.message === "PROFILE_MEDIA_TARGET_MISSING") {
+      return NextResponse.json({ error: "The profile or school image target no longer exists." }, { status: 404 });
+    }
     const message = error instanceof Error ? error.message : "Image upload failed.";
     return NextResponse.json({ error: message.includes("BLOB_READ_WRITE_TOKEN") ? "Image storage is not configured yet. Add the Vercel Blob read/write token to this deployment." : "Image upload failed. Please try again." }, { status: 503 });
   }
