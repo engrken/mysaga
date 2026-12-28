@@ -177,3 +177,44 @@ test("a manually verified student can sign in despite a stale pre-verification O
   assert.doesNotMatch(login, /!user\.emailVerifiedAt \|\| manager \|\| challengeId/);
   assert.match(login, /await createSession\(user, manager\)/);
 });
+
+
+test("tenant roster PATCH bounds requests and revalidates the administrator in the mutation transaction", () => {
+  const route = read("src/app/api/tenant-management/schools/[schoolId]/[roster]/route.ts");
+
+  assert.match(route, /ROSTER_MUTATION_BODY_LIMIT = 2_048/);
+  assert.match(route, /readJsonBodyLimited\(request, ROSTER_MUTATION_BODY_LIMIT\)/);
+  assert.match(route, /RequestBodyTooLargeError/);
+  assert.match(route, /InvalidRequestBodyError/);
+  assert.match(route, /status: 413/);
+  assert.doesNotMatch(route, /request\.json\(\)/);
+
+  assert.match(route, /withConfirmedRosterAdminTransaction/);
+  assert.match(route, /withSchoolPrincipalContextTransaction/);
+  assert.match(route, /isSchoolAdmin: true/);
+  assert.match(route, /SCHOOL_ADMIN_ACCESS_REVOKED/);
+  assert.match(route, /TENANT_MANAGER_ACCESS_REVOKED/);
+  assert.match(route, /configuredTenantManagerEmail\(\)/);
+  assert.match(route, /FOR SHARE/);
+  assert.match(route, /bcrypt\.compare\(currentPassword, actor\.passwordHash\)/);
+  assert.doesNotMatch(route, /const credentials = await prisma\.user\.findUnique/);
+
+  const transactionStart = route.indexOf("const result = await withConfirmedRosterAdminTransaction(");
+  const studentAdvisoryLock = route.indexOf("pg_advisory_xact_lock", transactionStart);
+  const classOnlyBranch = route.indexOf('if (input.kind === "CLASS_ONLY")', transactionStart);
+  const directoryBranch = route.indexOf('if (input.kind === "DIRECTORY")', transactionStart);
+  const throttleClear = route.indexOf("await clearAuthThrottle(throttle.key)", transactionStart);
+  const staleResult = route.indexOf("if (!result)", transactionStart);
+  assert.ok(
+    transactionStart >= 0 &&
+    studentAdvisoryLock > transactionStart &&
+    classOnlyBranch > studentAdvisoryLock &&
+    directoryBranch > studentAdvisoryLock &&
+    throttleClear > transactionStart &&
+    staleResult > throttleClear,
+    "Student mutations and authentication-throttle clearing must occur after transactional authorization and commit."
+  );
+  assert.ok(route.includes("student-directory-import:" + "$" + "{schoolId}"));
+  assert.match(route, /STUDENT_ARCHIVED/);
+  assert.match(route, /transaction\.auditEvent\.create/);
+});
