@@ -249,3 +249,6 @@ The transaction-context foundation is now used by the following protected applic
 
 
 - The profile-media request now has a streamed `3 MiB + 64 KiB` multipart byte ceiling before `formData()` parsing. Content-Length is only an early rejection hint; actual streamed bytes are authoritative. Oversized uploads return 413 while the existing 3 MiB image-file and MIME checks remain.
+
+
+- Final review corrected the profile-media Content-Length digit parser to accept ordinary decimal byte counts, and tightened tests to compare actual transaction execution order rather than import position.
