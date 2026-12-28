@@ -214,6 +214,37 @@ test("tenant roster PATCH bounds requests and revalidates the administrator in t
     staleResult > throttleClear,
     "Student mutations and authentication-throttle clearing must occur after transactional authorization and commit."
   );
+  const classOnlyDirectoryLock = route.indexOf('FROM "StudentDirectory"', classOnlyBranch);
+  const classOnlyRemovalLock = route.indexOf('FROM "StudentSchoolRemoval"', classOnlyDirectoryLock);
+  const classOnlyUserLock = route.indexOf('FROM "User"', classOnlyRemovalLock);
+  const classOnlyCreate = route.indexOf("tx.studentDirectory.create", classOnlyUserLock);
+  assert.ok(classOnlyDirectoryLock > classOnlyBranch && classOnlyRemovalLock > classOnlyDirectoryLock &&
+    classOnlyUserLock > classOnlyRemovalLock && classOnlyCreate > classOnlyUserLock,
+    "Class-only registration must lock StudentDirectory, StudentSchoolRemoval, then User before creating the directory record.");
+
+  const directoryTargetLock = route.indexOf('FROM "StudentDirectory"', directoryBranch);
+  const directoryRemovalLock = route.indexOf('FROM "StudentSchoolRemoval"', directoryTargetLock);
+  const directoryUserLock = route.indexOf('FROM "User"', directoryRemovalLock);
+  const directoryUpdate = route.indexOf("tx.studentDirectory.update", directoryUserLock);
+  assert.ok(directoryTargetLock > directoryBranch && directoryRemovalLock > directoryTargetLock &&
+    directoryUserLock > directoryRemovalLock && directoryUpdate > directoryUserLock,
+    "Directory edits must keep the same directory/removal/User lock order.");
+
+  const manualBranch = route.indexOf('if (input.kind === "VERIFY_MANUALLY")', transactionStart);
+  const manualDirectoryLock = route.indexOf('FROM "StudentDirectory"', manualBranch);
+  const manualRemovalLock = route.indexOf('FROM "StudentSchoolRemoval"', manualDirectoryLock);
+  const manualUserUpdate = route.indexOf("tx.user.updateMany", manualRemovalLock);
+  assert.ok(manualDirectoryLock > manualBranch && manualRemovalLock > manualDirectoryLock && manualUserUpdate > manualRemovalLock,
+    "Manual verification must lock directory/removal rows before changing the student User.");
+
+  const accountBranch = route.indexOf("const account = await tx.user.findUnique", directoryBranch);
+  const accountDirectoryLock = route.indexOf('FROM "StudentDirectory"', accountBranch);
+  const accountRemovalLock = route.indexOf('FROM "StudentSchoolRemoval"', accountDirectoryLock);
+  const accountUserUpdate = route.indexOf("tx.user.updateMany", accountRemovalLock);
+  assert.ok(accountBranch > directoryBranch && accountDirectoryLock > accountBranch &&
+    accountRemovalLock > accountDirectoryLock && accountUserUpdate > accountRemovalLock,
+    "Student account edits must lock directory/removal rows before changing the User.");
+
   assert.ok(route.includes("\"student-directory-import:\" + schoolId"));
   assert.match(route, /STUDENT_ARCHIVED/);
   assert.match(route, /tx\.auditEvent\.create/);
