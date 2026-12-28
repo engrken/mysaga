@@ -3433,3 +3433,8 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Source-reviewed `src/lib/r2.ts`: endpoint must be HTTPS with no embedded credentials/query/fragment; S3 client uses region `auto` and retries at most twice. Source-reviewed `docs/r2-orphan-cleanup.md` and the dry-run-first cleanup script: application-side per-file caps are 3 MiB ordinary attachments and 5 MiB Canvas/Chat; signed PUT handlers bind Content-Length and finalizers HeadObject-verify; orphan inventory is allowlisted/prefix-bounded, aged at least seven days, dry-run by default, and apply has explicit bucket/no-upload-write confirmations plus a bounded batch and a fresh DB reference check.
 - The R2 review is not a Cloudflare control-plane attestation. The actual bucket name, token bucket-scope/permissions, public-access setting, lifecycle/retention/versioning configuration and any actual finite bucket storage limit still require an authorized Cloudflare read-only inspection. No R2 bucket, object, credential, lifecycle rule, CORS policy or public-access setting was accessed or changed. The orphan cleanup script was not run.
 - This Phase 0 source/config review did not run local tests, TypeScript, lint or build. The branch has no PR so no branch CI run exists; no workflow was dispatched manually.
+
+
+### Final Content-Length regression assertion normalization
+
+- Simplified the Content-Length source assertion to a direct string check for the exact decimal-digit validator. The prior regex assertion was over-escaped and could look for two backslashes where the route correctly contains one. The implementation remains `/^\\d+$//`-style decimal parsing; no handler behavior changed.
