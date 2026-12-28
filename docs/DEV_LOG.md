@@ -3494,3 +3494,13 @@ The all-user rollout remains the release target: all regular authenticated teach
 - The grant-only legacy pilot endpoint remains byte-for-byte unchanged. No Drive permission grants or revocations, token persistence, R2/Cloudflare/Google Workspace permission changes, or external provider actions were performed. In particular, no public/anyone permission was created and no owner-managed Drive permission was revoked.
 - Source review passes the endpoint, identity, request-boundary and read/write separation checks. Automatic CI is pending. The earlier PR #407 validation certified #396–#402 only; PRs #408–#411 still require a fresh combined main-targeted test/type-check/lint/build run.
 - This work is on `security/saga-google-drive-audit-read-context-20261228`, stacked behind PR #410, #409, #408, #402, #401, #400, #399, #398, #397 and #396. No SAGA Neon/Production database, migration, RLS/grant, R2 object/bucket, Cloudflare setting, Vercel environment, secret, manual workflow dispatch, merge or deployment was used.
+
+
+## 2026-12-28 — Integrated SAGA tenant/security validation through PR #411
+
+- Created validation-only PR #413 at the exact PR #411 source head to run the full main-targeted SAGA regression/build, Google Chat integration, Live Quiz PostgreSQL integration, dependency security and secret scan. The validation branch is never a merge/release candidate.
+- The Learning Workspace workflow reached Prisma validation and the LMS/learning-workspace tests successfully, then exposed a JavaScript test-file parse failure in `tests/tenant-billing-money.test.cjs:119`: the newly added RegExp literal over-escaped its opening parenthesis and became invalid.
+- Google Chat integration validation exposed a second test-file parse failure in `tests/google-drive-audit-runner.test.mjs:356–370` from over-escaped regular-expression literals in the new Drive readiness assertions. The failure occurred before the later TypeScript/full-build stages; it is a test harness syntax issue, not evidence of a production endpoint failure.
+- Corrected both test files by replacing fragile over-escaped regex assertions with literal source/ordering checks. These changes preserve the assertions' security intent and do not modify application behavior.
+- On the first combined run, Dependency Security, Secret Scan and Live Quiz PostgreSQL integration passed. The failing test syntax is corrected on the PR #411 source branch; a fresh main-targeted validation run is required to certify the corrected integrated tree.
+- No manual workflow dispatch/rerun, SAGA Neon endpoint/compute/branch/query, Production DB, migration, RLS/grant, R2/Cloudflare object/config, Vercel environment/secret, Drive permission change, merge or deployment was used.
