@@ -360,8 +360,9 @@ test("teacher R2 attachment upload preflight uses a revalidated tenant principal
   assert.match(route, /isDemo: teacher\.isDemo/);
   assert.match(route, /readJsonBodyLimited\(request, MAX_REQUEST_BODY_BYTES\)/);
   assert.match(route, /MAX_REQUEST_BODY_BYTES = 16 \* 1024/);
-  assert.match(route, /RequestBodyTooLargeError[\s\S]*status: 413/);
+  assert.match(route, /RequestBodyTooLargeError[\s\S]*error\("Upload request is too large\.", 413\)/);
   assert.match(route, /InvalidRequestBodyError/);
+  assert.match(route, /InvalidRequestBodyError[\s\S]*error\("Enter valid upload details\.", 400\)/);
   assert.match(route, /tx\.subject\.findFirst/);
   assert.match(route, /SchoolPrincipalContextError/);
   assert.doesNotMatch(route, /\bprisma\./, "the upload preflight must not escape through root Prisma");
