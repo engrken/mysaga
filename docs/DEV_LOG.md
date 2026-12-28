@@ -3336,3 +3336,14 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added Google Drive OAuth tenant-context regression tests to Learning Workspace and Google Chat/Drive integration validation.
 - Permission grant/revocation engine behavior was not changed. Existing owner-managed permissions remain untouched; only SAGA-managed entitlement lifecycle code retains its pre-existing management checks. No new provider permission was granted or revoked.
 - Source/CI only: no Production database, RLS/grant, Neon resource, Drive permission, Google OAuth scope, provider credential, merge or deployment change was performed.
+
+
+## 2026-12-28 — Teacher Google Drive resumable upload tenant scope (dependent source/CI tranche)
+
+- Based this follow-up on the in-progress Google Drive OAuth tenant branch so it can reuse that branch's owner-bound token-refresh persistence rather than retaining the root-Prisma token write from main.
+- Moved the teacher class Subject DRAFT-state and GoogleDriveConnection lookups in `POST /api/teacher/activities/drive-upload-session` into one `withSchoolPrincipalContextTransaction`. Both reads are constrained to the exact teacher and school; demo/read-only gates remain; stale principal errors fail closed.
+- Added a 16 KiB streamed JSON request ceiling with explicit 413/400 handling.
+- Extended `googleDriveAccessToken` with an optional expected session generation. The request passes its current session version, when available, through to the scoped refresh-persistence transaction. The Google OAuth token exchange and resumable upload-session HTTP call remain outside the database transaction.
+- Added route coverage to `tests/activity-attachments.test.cjs` and extended `tests/google-drive-oauth-tenant-context.test.mjs` to assert generation propagation.
+- This is a dependent branch: it contains the current PR #384 OAuth branch history plus the teacher upload-session changes. Integrate after PR #384 is refreshed and merged/rebased; do not merge this child independently into main while the base branch is unresolved.
+- Source-only verification; no local tests/type-check/lint/build, provider upload, Neon access, manual workflow dispatch, merge or deployment was performed.
