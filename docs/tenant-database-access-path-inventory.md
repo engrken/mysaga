@@ -389,3 +389,17 @@ The source contract now checks:
 - no direct `getSession()`, root-Prisma read or unbounded request JSON.
 
 This corrects a stale test assumption and does not loosen authorization. The current main-targeted validation must run again at the updated head.
+
+
+## 29. FCU Drive source contract now follows the canonical admin path (2026-12-28)
+
+The integrated test subsequently failed on a second obsolete assertion in `tests/google-drive-audit-runner.test.mjs`: it expected direct `getSession()`, inline role conditions, and a root-Prisma Drive inventory call. These are no longer the implementation contract.
+
+The endpoint uses `requireSchoolAdmin(SCHOOL_ID)`, then:
+- branches between the tenant-manager and school-principal transaction helpers;
+- verifies active and email-verified school-principal state within the transaction;
+- checks the current password while the corresponding tenant identity is locked;
+- reads the inventory through `readInventoryFromTransaction(transaction, ...)`;
+- calls the read-only Drive API audit only after the DB transaction returns.
+
+The test now verifies those exact invariants, alongside origin validation, explicit confirmation, bounded request-body handling, rate limiting, and the lack of direct-session/root-Prisma access. No application authorization or endpoint behavior was weakened.
