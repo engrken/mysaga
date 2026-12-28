@@ -1380,3 +1380,10 @@ test("self-service profile writes use a revalidated tenant principal and bounded
   assert.doesNotMatch(route, /\bprisma\./, "the profile handler must not escape through root Prisma");
   assert.match(route, /SchoolPrincipalContextError/);
 });
+
+
+test("profile transaction binds the current session generation when the session exposes one", () => {
+  const route = fs.readFileSync("src/app/api/profile/route.ts", "utf8");
+  assert.match(route, /sessionVersion = "sessionVersion" in user/);
+  assert.match(route, /\{ sessionVersion \}/);
+});
