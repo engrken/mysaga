@@ -3347,3 +3347,9 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added route coverage to `tests/activity-attachments.test.cjs` and extended `tests/google-drive-oauth-tenant-context.test.mjs` to assert generation propagation.
 - This is a dependent branch: it contains the current PR #384 OAuth branch history plus the teacher upload-session changes. Integrate after PR #384 is refreshed and merged/rebased; do not merge this child independently into main while the base branch is unresolved.
 - Source-only verification; no local tests/type-check/lint/build, provider upload, Neon access, manual workflow dispatch, merge or deployment was performed.
+
+
+### Teacher Drive upload response assertions normalized
+
+- Replaced broad cross-line regex assertions with exact source-string checks for the 413 and 400 branches in the Drive resumable-session handler. This avoids matching the import occurrence of the error class instead of its request-handling branch.
+- No route implementation changed.
