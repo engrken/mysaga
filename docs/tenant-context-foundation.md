@@ -71,3 +71,6 @@ The disposable PostgreSQL 16 integration suite adds a synthetic challenge table 
 ## 2026-12-28 — Teacher Drive upload session tenant boundary
 
 The teacher's Drive resumable upload preflight now loads Subject ownership/DRAFT state and the same-school teacher Drive connection in a single verified principal transaction. It forwards the optional session generation to the owner-bound token-refresh helper. OAuth token exchange and Google resumable-session creation remain outside transactions. This branch intentionally depends on the Google Drive OAuth tenant branch; reconcile that parent before integration.
+
+
+Drive upload body-boundary tests use exact source-string assertions for the handler's 413/400 branches, avoiding cross-line regex ambiguity with imported error class names.
