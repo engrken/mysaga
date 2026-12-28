@@ -95,4 +95,15 @@ test("tenant invitation routes bind reads, writes, and audit events to revalidat
   const deleteAudit = route.indexOf("transaction.auditEvent.create", deleteTransaction);
   assert.ok(deleteTransaction >= 0 && deleteWrite > deleteTransaction && deleteAudit > deleteWrite,
     "Revocation and its audit event must commit in the same authorization transaction.");
+
+  const registration = fs.readFileSync(
+    path.join(__dirname, "../src/app/api/auth/register/route.ts"),
+    "utf8"
+  );
+  const acceptanceLock = registration.indexOf("tenant-invitation:${invitation.schoolId}:${normalizedEmail}");
+  const invitationClaim = registration.indexOf("tx.tenantInvitation.updateMany");
+  assert.ok(acceptanceLock >= 0 && invitationClaim > acceptanceLock,
+    "Public invitation acceptance must share the admin invitation-replacement advisory lock.");
+  assert.ok(route.includes("tenant-invitation:${schoolId}:${email}"),
+    "Admin invitation replacement and public acceptance must use the same school/email lock key.");
 });
