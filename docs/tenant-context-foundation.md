@@ -88,3 +88,6 @@ The profile-media ordering regression compares the Blob upload call against the 
 
 
 The profile-media handler now reads multipart bodies under a streamed byte ceiling (3 MiB image allowance plus 64 KiB multipart overhead) before calling `formData()`. Content-Length is an optimization only; counted stream bytes enforce the limit. No body-parser dependency or provider change was added.
+
+
+The profile-media byte-boundary regression also verifies decimal Content-Length parsing and checks the actual principal-transaction invocation when asserting that old Blob deletion occurs after commit.
