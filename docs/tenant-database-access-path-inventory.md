@@ -261,3 +261,12 @@ The transaction-context foundation is now used by the following protected applic
 
 
 - Optional session-generation extraction is ordered after each route's null-session rejection, preserving the expected 401 path without dereferencing a missing session.
+
+
+## 2026-12-28 — Public and system-boundary endpoint classification
+
+- `src/app/api/schools/route.ts`: intentionally public school catalog; the endpoint uses an explicit display-only projection and excludes the demo school. It does not return account or student data, so it is not a candidate for school-principal GUC context. Treat the public catalog as its own reviewed capability and preserve the projection if it changes.
+- `src/app/api/health/route.ts`: global readiness probe performs only `SELECT 1`; it reveals only generic service/database state, has no-store/noindex headers, and does not access tenant records. Root Prisma use here is an explicit connectivity check, not an unscoped tenant query.
+- `src/app/api/calendar/holidays/route.ts`: year-bounded public external holiday feed, no DB access. `src/app/api/media/route.ts`: private Blob retrieval bound to the authenticated user's profile prefix or current school logo prefixes, no DB access. `src/app/api/profile/email-status/route.ts`: authenticated and throttled SMTP connectivity check only, no tenant-record query or email send.
+- `src/app/api/portal/activity-badges/route.ts` is already part of PR #376; `src/app/api/activities/files/route.ts` is part of PR #374; and `src/app/api/activities/materials/download/route.ts` is part of PR #377. Do not duplicate their changes; integrate and validate those dependent route branches in their declared order.
+- The public catalog, health endpoint, calendar feed, media retrieval, and SMTP check were source-reviewed only; no live endpoint/provider/database was called.
