@@ -1,3 +1,16 @@
+import { NextResponse } from "next/server";
+import { randomBytes } from "node:crypto";
+import { z } from "zod";
+import { Prisma } from "@/generated/prisma/client";
+import { configuredTenantManagerEmail, requireTenantManager } from "@/lib/auth";
+import { InvalidRequestBodyError, RequestBodyTooLargeError, readJsonBodyLimited } from "@/lib/request-body";
+import { TenantManagerContextError, withTenantManagerContextTransaction } from "@/lib/tenant-context";
+import { normalizePositivePhpAmount } from "@/lib/money";
+import { isTenantBillingMaintenanceEnabled, TENANT_BILLING_MAINTENANCE_MESSAGE } from "@/lib/tenant-billing-maintenance";
+import { sendPortalEmail } from "@/lib/mailer";
+import { createTenantInvitationToken, tenantInvitationUrl } from "@/lib/tenant-invitations";
+import { checkAuthThrottle } from "@/lib/rate-limit";
+
 
 const TENANT_SCHOOL_REQUEST_BODY_LIMIT = 2_048;
 
@@ -70,19 +83,6 @@ function tenantSchoolErrorResponse(error: unknown): NextResponse | null {
   }
   return null;
 }
-
-import { NextResponse } from "next/server";
-import { randomBytes } from "node:crypto";
-import { z } from "zod";
-import { Prisma } from "@/generated/prisma/client";
-import { configuredTenantManagerEmail, requireTenantManager } from "@/lib/auth";
-import { InvalidRequestBodyError, RequestBodyTooLargeError, readJsonBodyLimited } from "@/lib/request-body";
-import { TenantManagerContextError, withTenantManagerContextTransaction } from "@/lib/tenant-context";
-import { normalizePositivePhpAmount } from "@/lib/money";
-import { isTenantBillingMaintenanceEnabled, TENANT_BILLING_MAINTENANCE_MESSAGE } from "@/lib/tenant-billing-maintenance";
-import { sendPortalEmail } from "@/lib/mailer";
-import { createTenantInvitationToken, tenantInvitationUrl } from "@/lib/tenant-invitations";
-import { checkAuthThrottle } from "@/lib/rate-limit";
 
 // Keep the dashboard lightweight as schools and class rosters grow. Do not
 // download every Subject just to calculate the number of enrollments.
