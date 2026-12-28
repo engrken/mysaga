@@ -28,7 +28,8 @@ test("manual verification requires a manager password and explicit school-record
   assert.match(component, /confirmedSchoolRecord: true/);
   assert.match(route, /kind: z\.literal\("VERIFY_MANUALLY"\)/);
   assert.match(route, /confirmedSchoolRecord: z\.literal\(true\)/);
-  assert.match(route, /bcrypt\.compare\(input\.currentPassword, credentials\.passwordHash\)/);
+  assert.match(route, /withConfirmedRosterAdminTransaction/);
+  assert.match(route, /bcrypt\.compare\(currentPassword, actor\.passwordHash\)/);
   assert.match(route, /role: "STUDENT", updatedAt: new Date\(input\.updatedAt\)/);
   assert.match(route, /emailVerifiedAt: now, emailIdentityChangedAt: now/);
   assert.match(route, /manually verified student email after school-record confirmation/);
