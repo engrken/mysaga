@@ -506,3 +506,23 @@ test("legacy FCU grant-only POST validates actor, password, file owner and two i
   assert.ok(tokenRefresh.includes("decryptGoogleToken(connection.encryptedRefreshToken)"));
   assert.doesNotMatch(tokenRefresh, /prisma\.|googleDriveConnection\.update/);
 });
+
+
+test("legacy FCU Drive retry locks the owner token row and refreshes only staged ledger metadata", () => {
+  const route = read("src/app/api/tenant-management/google-drive-audit/legacy-pilot/route.ts");
+  const snapshotStart = route.indexOf("async function readPilotGrantSnapshot");
+  const snapshotEnd = route.indexOf("export async function GET", snapshotStart);
+  const snapshot = route.slice(snapshotStart, snapshotEnd);
+  const post = route.slice(route.indexOf("export async function POST"));
+
+  assert.match(snapshot, /SELECT "id", "googleSubject", "googleEmail", "encryptedAccessToken"/);
+  assert.match(snapshot, /FROM "GoogleDriveConnection"[\s\S]*?LIMIT 1[\s\S]*?FOR SHARE/);
+  assert.match(snapshot, /ORDER BY e\."id"[\s\S]*?FOR SHARE OF e, student, identity/);
+  assert.match(snapshot, /status: "PENDING"/);
+  assert.match(snapshot, /googleEmail: normalizeEmail\(identity\.googleEmail\)/);
+  assert.match(snapshot, /ownerGoogleSubject: connection\.googleSubject/);
+  assert.match(snapshot, /recipientUserId: row\.studentUserId!/);
+  assert.match(snapshot, /lastError: null/);
+  assert.match(post, /Google Drive reader permission could not be provisioned\./);
+  assert.doesNotMatch(post, /prisma\./);
+});
