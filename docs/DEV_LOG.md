@@ -1,3 +1,10 @@
+## 2026-12-28 — Session-generation enforcement across Live Quiz session APIs (source-only)
+
+- Added transaction-local, row-locked principal validation carrying the signed account generation to Live Quiz control, events, feedback, heartbeat and leaderboard handlers.
+- Teacher and student role branches remain explicit; the authenticated principal and exact account generation are revalidated in the same transaction as the protected operation.
+- Outbox dispatch stays separately scoped to the same principal generation. A revoked account can no longer continue authenticated Live Quiz calls after its session reload is rejected.
+- No tests, builds or workflows were run. No database, secret, provider grant, R2 object, merge or deployment was changed.
+
 ## 2026-12-28 — Session-generation enforcement in class chat, quiz access and invitation OTP helpers (source-only)
 
 - Replaced preflight-only class chat and LMS quiz access checks with transaction-scoped principal validation carrying the current account session generation.
