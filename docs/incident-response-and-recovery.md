@@ -17,7 +17,7 @@ Escalate Critical/High incidents immediately to the platform owner and the insti
 ## 2. Immediate containment
 
 1. Stop further risky mutations. Use the narrowest affected feature gate/route capability in a controlled Production configuration change; do not disable unrelated academic workflows.
-2. For an affected SAGA account, block/deactivate the account through the authorized school/platform workflow. Account-wide session revocation is being re-integrated in Draft PR #416 and is not available in Production. Do not assume all-device revocation is active until its additive migration and reviewed application release are deployed and verified.
+2. For an affected SAGA account, block/deactivate the account through the authorized school/platform workflow. Account-wide session revocation is implemented in source in Draft PR #416 but is not available in Production. Do not assume all-device revocation is active until its additive migration and reviewed application release are deployed and verified.
 3. For an exposed Google OAuth credential/grant, separately revoke the provider grant in Google Workspace/Google Account administration and rotate only the affected SAGA server credential. SAGA session revocation does not revoke a Google-issued grant.
 4. If R2 exposure is suspected, disable the affected upload/download path or restrict bucket public access only after verifying the authenticated replacement download path. Do not guess bucket names, remove owner-managed permissions, or bulk-delete objects.
 5. Preserve the active Production deployment identity and affected request/error logs. Roll back only after identifying a known-good READY deployment and assessing whether a schema change would make the rollback incompatible.

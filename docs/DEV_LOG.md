@@ -1,3 +1,13 @@
+## 2026-12-28 — Account-wide session revocation source tranche ready for integrated review (test-deferred)
+
+- Re-integrated account-session generation on current `main` as `security/saga-account-session-revocation-20261228`; the stale unmerged PR #363 branch was not reopened.
+- Added the additive `User.sessionVersion` migration, signed JWT generation checks, a bounded password-confirmed all-device revocation endpoint, account-menu confirmation and demo-account exclusion.
+- Bound password, registration, demo, class-invitation and Google sign-in issuance to the stored generation.
+- Bound Drive/Chat OAuth and student identity-link callbacks to the initiating generation, and moved provider-credential persistence into transaction-client-only writes with a generation row lock.
+- Bound Engineering HQ delegated grants and high-value Live Quiz, LMS quiz, class chat, student activity/submission, teacher score and profile email-change transactions to the authenticated account generation.
+- Added a focused source-contract suite, isolated additive migration rehearsal and manual-only GitHub Actions validation workflow for the deferred consolidated test cycle.
+- **Validation is deliberately deferred.** No tests, lint, TypeScript, build, workflow, Neon/Production access, secret mutation, provider grant, R2 change, merge or deployment was performed. All testing is to occur after the remaining development updates are complete.
+
 ## 2026-12-28 — Session-generation enforcement for teacher score mutations and email change (source-only)
 
 - Teacher score POST operations now validate the signed generation in the same school-principal transaction as their protected student/subject score work.
