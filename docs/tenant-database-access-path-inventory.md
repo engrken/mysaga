@@ -228,3 +228,10 @@ The transaction-context foundation is now used by the following protected applic
 - PR #360's R2 cleanup utility has not been run. Exact bucket configuration, Cloudflare token scope, lifecycle/public-access/retention settings and the dedicated maintenance role remain unverified.
 - PR #365 remains Draft. Its automatic checks passed on the recorded head; its manual-only comprehensive account/session/auth/tenant workflow is still outstanding.
 - Production RLS, FORCE RLS, runtime privilege reduction and a two-school restricted-runtime-role acceptance suite are not enabled or certified.
+
+
+## 2026-12-28 — Teacher Activity R2 upload URL access path
+
+- `src/app/api/teacher/activities/attachment-upload-url/route.ts` now validates the teacher's exact account/school/role inside `withSchoolPrincipalContextTransaction` before reading the Subject and its DRAFT state. It no longer uses root Prisma. A session generation is passed when available.
+- The endpoint now uses the shared streamed JSON parser with a 16 KiB ceiling, preserving the existing 3 MiB per-file cap and signed Content-Length/content-type/content-disposition policy. R2 signing runs only after the tenant transaction commits.
+- The adjacent Google Drive resumable upload session route is not included in this tranche. Its token helper can rotate and persist an encrypted OAuth access token via root Prisma, so that flow must be adapted in coordination with the Google Drive OAuth helper/permission branch before it is safe to migrate independently.
