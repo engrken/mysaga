@@ -481,8 +481,25 @@ export async function PATCH(request: Request, { params }: Context) {
           }
         });
         if (!account || account.disabledAt) return null;
-        const restoredRecord = account.studentNumber ? await tx.studentSchoolRemoval.findFirst({ where: { schoolId, studentNumber: { equals: account.studentNumber, mode: "insensitive" }, restoredAt: { not: null } }, select: { id: true } }) : null;
-        if (restoredRecord) throw new Error("RESTORE_REQUIRES_EMAIL_OTP");
+        if (account.studentNumber) {
+          const number = account.studentNumber.trim().toUpperCase();
+          await tx.$queryRaw<Array<{ studentNumber: string }>>`
+            SELECT "studentNumber"
+            FROM "StudentDirectory"
+            WHERE "schoolId" = ${schoolId}
+              AND upper(btrim("studentNumber")) = ${number}
+            FOR UPDATE
+          `;
+          const removals = await tx.$queryRaw<Array<{ restoredAt: Date | null }>>`
+            SELECT "restoredAt"
+            FROM "StudentSchoolRemoval"
+            WHERE "schoolId" = ${schoolId}
+              AND upper(btrim("studentNumber")) = ${number}
+            FOR SHARE
+          `;
+          if (removals.some(row => row.restoredAt === null)) throw new Error("STUDENT_ARCHIVED");
+          if (removals.some(row => row.restoredAt !== null)) throw new Error("RESTORE_REQUIRES_EMAIL_OTP");
+        }
         if (account.termsOfServiceVersion === "PENDING_STUDENT_ACTIVATION" && !account.privacyNoticeAcceptedAt && !account.termsAcceptedAt) {
           throw new Error("PENDING_STUDENT_ACTIVATION");
         }
@@ -598,27 +615,37 @@ export async function PATCH(request: Request, { params }: Context) {
         select: {
           id: true, studentNumber: true, email: true, emailVerifiedAt: true,
           emailIdentityChangedAt: true, privacyNoticeAcceptedAt: true, termsAcceptedAt: true,
-          termsOfServiceVersion: true, tenantManagerEmail: true, isSchoolAdmin: true
+          termsOfServiceVersion: true, tenantManagerEmail: true, isSchoolAdmin: true, disabledAt: true
         }
       });
-      if (!account) return null;
+      if (!account || account.disabledAt) return null;
+      if (role === "STUDENT" && account.studentNumber) {
+        const number = account.studentNumber.trim().toUpperCase();
+        await tx.$queryRaw<Array<{ studentNumber: string }>>`
+          SELECT "studentNumber"
+          FROM "StudentDirectory"
+          WHERE "schoolId" = ${schoolId}
+            AND upper(btrim("studentNumber")) = ${number}
+          FOR UPDATE
+        `;
+        const removals = await tx.$queryRaw<Array<{ restoredAt: Date | null }>>`
+          SELECT "restoredAt"
+          FROM "StudentSchoolRemoval"
+          WHERE "schoolId" = ${schoolId}
+            AND upper(btrim("studentNumber")) = ${number}
+          FOR SHARE
+        `;
+        if (removals.some(row => row.restoredAt === null)) throw new Error("STUDENT_ARCHIVED");
+        if (removals.some(row => row.restoredAt !== null) && input.verified) {
+          throw new Error("RESTORE_REQUIRES_EMAIL_OTP");
+        }
+      }
       const awaitingActivation = role === "STUDENT"
         && account.emailVerifiedAt === null
         && account.termsOfServiceVersion === "PENDING_STUDENT_ACTIVATION"
         && account.privacyNoticeAcceptedAt === null
         && account.termsAcceptedAt === null;
       if (awaitingActivation && input.verified) throw new Error("PENDING_STUDENT_ACTIVATION");
-      if (role === "STUDENT" && account.studentNumber && input.verified) {
-        const restoredRecord = await tx.studentSchoolRemoval.findFirst({
-          where: {
-            schoolId,
-            studentNumber: { equals: account.studentNumber, mode: "insensitive" },
-            restoredAt: { not: null }
-          },
-          select: { id: true }
-        });
-        if (restoredRecord) throw new Error("RESTORE_REQUIRES_EMAIL_OTP");
-      }
       if (account.isSchoolAdmin && !manager.isTenantManager) throw new Error("SCHOOL_ADMIN_PROTECTED");
       if (role === "TEACHER") {
         if (await isProtectedRosterTenantManager(tx, account)) throw new Error("TENANT_MANAGER_PROTECTED");
