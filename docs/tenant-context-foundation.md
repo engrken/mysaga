@@ -82,3 +82,6 @@ The self-service `PATCH /api/profile` handler now uses `withSchoolPrincipalConte
 ## 2026-12-28 — Profile media adopts tenant principal boundary (source/CI only)
 
 Profile-image and school/department-logo metadata writes now use the exact session user/school/role in `withSchoolPrincipalContextTransaction`. Blob I/O remains outside the DB transaction: upload first, commit the tenant-scoped path change, then best-effort delete the previous path. Failure cleanup targets only the new upload. Demo persistence is denied. No live Blob operation or Production policy change was performed.
+
+
+The profile-media ordering regression compares the Blob upload call against the transaction invocation itself; the helper import is not treated as execution. Provider calls remain outside the tenant transaction.
