@@ -25,6 +25,12 @@ on:
       - "tests/live-quiz-postgres.integration.test.mjs"
       - "tests/live-quiz-provider.test.mjs"
       - "tests/live-quiz-outbox.test.mjs"
+      - "prisma/migrations/20261225000200_account_session_revocation/migration.sql"
+      - "src/app/api/profile/sessions/revoke/route.ts"
+      - "src/lib/auth.ts"
+      - "src/lib/tenant-context.ts"
+      - "tests/account-session-revocation.test.mjs"
+      - "tests/account-session-revocation-migration.integration.test.mjs"
       - "package.json"
       - "package-lock.json"
 permissions:
@@ -52,6 +58,7 @@ jobs:
       DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/saga_live_quiz_ci
       DIRECT_URL: postgresql://postgres:postgres@127.0.0.1:5432/saga_live_quiz_ci
       LIVE_QUIZ_POSTGRES_INTEGRATION: "true"
+      ACCOUNT_SESSION_MIGRATION_TEST: "true"
     steps:
       - name: Check out development branch
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -64,6 +71,8 @@ jobs:
         run: npm ci
       - name: Validate Prisma schema
         run: npx prisma validate
+      - name: Rehearse account session revocation migration on disposable PostgreSQL
+        run: node --experimental-strip-types --test tests/account-session-revocation-migration.integration.test.mjs
       - name: Verify tenant composite foreign keys on isolated PostgreSQL schema
         run: node --experimental-strip-types --test tests/tenant-composite-fks-postgres.test.mjs
       - name: Verify transaction-local tenant context and synthetic RLS on disposable PostgreSQL
