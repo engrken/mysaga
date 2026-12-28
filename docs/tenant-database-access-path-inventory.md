@@ -246,3 +246,6 @@ The transaction-context foundation is now used by the following protected applic
 
 
 - Regression-test review clarified that Blob upload ordering must be compared to the transaction invocation (not its top-of-file import). The source remains provider-first, tenant-transaction-second, previous-Blob-delete-after-commit.
+
+
+- The profile-media request now has a streamed `3 MiB + 64 KiB` multipart byte ceiling before `formData()` parsing. Content-Length is only an early rejection hint; actual streamed bytes are authoritative. Oversized uploads return 413 while the existing 3 MiB image-file and MIME checks remain.
