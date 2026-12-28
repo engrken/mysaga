@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSession } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
+import { InvalidRequestBodyError, RequestBodyTooLargeError, readJsonBodyLimited } from "@/lib/request-body";
 import { normalizeFacultyId } from "@/lib/account-identifiers";
+
+const MAX_PROFILE_BODY_BYTES = 256 * 1024;
 
 const schema = z.object({
   fullName: z.string().trim().min(2).max(120),
@@ -30,7 +33,22 @@ const schema = z.object({
 export async function PATCH(request: Request) {
   const user = await getSession();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const parsed = schema.safeParse(await request.json().catch(() => null));
+  if (user.isDemo) {
+    return NextResponse.json({ error: "Demo accounts cannot save profile changes." }, { status: 423 });
+  }
+  let body: unknown;
+  try {
+    body = await readJsonBodyLimited(request, MAX_PROFILE_BODY_BYTES);
+  } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) {
+      return NextResponse.json({ error: "Profile update is too large." }, { status: 413 });
+    }
+    if (error instanceof InvalidRequestBodyError) {
+      return NextResponse.json({ error: "Enter a valid profile update." }, { status: 400 });
+    }
+    return NextResponse.json({ error: "Enter a valid profile update." }, { status: 400 });
+  }
+  const parsed = schema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "Enter a valid full name and Faculty ID." }, { status: 400 });
   if (parsed.data.defaultGradeSheetComponents && new Set(parsed.data.defaultGradeSheetComponents.map(item => item.name.toLocaleLowerCase())).size !== parsed.data.defaultGradeSheetComponents.length) return NextResponse.json({ error: "Default grading categories must be unique." }, { status: 400 });
 
@@ -49,7 +67,12 @@ export async function PATCH(request: Request) {
   const changedFacultyId = facultyId !== undefined && facultyId !== user.facultyId;
 
   try {
-    const updated = await prisma.$transaction(async tx => {
+    const updated = await withSchoolPrincipalContextTransaction({
+      id: user.id,
+      schoolId: user.schoolId,
+      role: user.role as "TEACHER" | "STUDENT",
+      isDemo: user.isDemo
+    }, async tx => {
       const result = await tx.user.updateMany({
         where: { id: user.id, schoolId: user.schoolId },
         data: {
@@ -82,6 +105,9 @@ export async function PATCH(request: Request) {
     if (!updated.count) return NextResponse.json({ error: "Profile not found." }, { status: 404 });
     return NextResponse.json({ ok: true, facultyId: facultyId ?? user.facultyId });
   } catch (error) {
+    if (error instanceof SchoolPrincipalContextError) {
+      return NextResponse.json({ error: "Your school account is no longer authorized to update this profile." }, { status: 403 });
+    }
     if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
       return NextResponse.json({
         error: "This Faculty ID is already in use by another teacher at your school."
