@@ -82,3 +82,11 @@ Maintain a private incident timeline with decision owner, UTC/PHT timestamps, ex
 - Cloudflare provider-side controls still need an owner-approved read-only inspection: exact bucket assignment, API-token bucket scope and permissions, public-access state, incomplete multipart cleanup, lifecycle/retention rules and object versioning. Do not expire active attachment prefixes.
 - Vercel BLOB_READ_WRITE_TOKEN was converted to Secret in both projects without reading its value. The change retained existing environment targets. Vercel now returns no readable-secret finding for either token.
 - Do not claim restore readiness until a successful isolated backup restore rehearsal is documented. No production database or bucket restore was attempted.
+
+
+### GitHub Actions and Vercel platform updates — 2026-12-28
+
+- SAGA Vercel Function default region is now `sin1`, aligned with its primary Singapore database region. Node remains 24.x. Tracked `vercel.json` has the same region. Automatic Git deployments remain disabled; no deployment was created.
+- Both SAGA and CLEAR `BLOB_READ_WRITE_TOKEN` variables were converted to Vercel Secret type without retrieving or replacing values. Read-back shows secret visibility and no readable-secret warning.
+- SAGA's nine GitHub Actions workflows now use immutable action SHAs and explicit permissions. The only write-capable workflow is branch-restricted lockfile remediation; regular PR checks do not consume Production credentials.
+- Cloudflare R2 bucket/token/lifecycle settings and the Vercel project environment list's omitted entries are not fully verifiable through the current connector view. No R2 bucket policy, lifecycle or object was changed.
