@@ -281,3 +281,6 @@ The transaction-context foundation is now used by the following protected applic
 - **R2 source state:** application limits in the existing storage runbook remain 3 MiB ordinary attachments and 5 MiB Canvas/Chat attachments. Signed upload handlers bind the expected content length; finalization verifies stored objects. The orphan cleanup script is an explicit manual dry-run by default and has an allowlisted prefix set, seven-day minimum object age, role/privilege preflight, reference recheck, and guarded/bounded apply mode. It has not been run.
 - **R2 control-plane items remain unverified:** exact bucket name, bucket-scoped token permissions, public-access setting, lifecycle rules, retention/versioning settings, and any finite bucket-size limit. These cannot be concluded from source, lockfiles or Vercel project settings; an authorized Cloudflare-side read-only inspection is still required. No Cloudflare/R2 state or credential was changed.
 - No local tests/type-check/lint/build were executed, no workflow was dispatched, and no PR CI is available for this unsubmitted branch.
+
+
+- The Content-Length regression now checks the exact source string for the decimal-digit validator, avoiding regex meta-escaping ambiguity.
