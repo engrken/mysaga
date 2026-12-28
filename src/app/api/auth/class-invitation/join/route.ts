@@ -146,14 +146,22 @@ export async function POST(request: Request) {
         select: {
           id: true, schoolId: true, role: true, fullName: true, studentNumber: true,
           email: true, passwordHash: true, disabledAt: true, emailVerifiedAt: true,
-          emailIdentityChangedAt: true
+          emailIdentityChangedAt: true, sessionVersion: true
         }
       });
+      const lockedVersion = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id" FROM "User"
+        WHERE "id" = ${user.id} AND "schoolId" = ${subject.schoolId}
+          AND "role" = 'STUDENT' AND "sessionVersion" = ${user.sessionVersion}
+        FOR SHARE
+      `;
+      if (lockedVersion.length !== 1) return { failure: "invalid" as const };
       if (!currentUser || currentUser.disabledAt || currentUser.role !== "STUDENT" ||
           currentUser.schoolId !== subject.schoolId ||
           currentUser.email.toLowerCase() !== normalizedEmail ||
           currentUser.passwordHash !== user.passwordHash ||
-          currentUser.emailIdentityChangedAt?.toISOString() !== user.emailIdentityChangedAt?.toISOString()) {
+          currentUser.emailIdentityChangedAt?.toISOString() !== user.emailIdentityChangedAt?.toISOString() ||
+          currentUser.sessionVersion !== user.sessionVersion) {
         return { failure: "invalid" as const };
       }
 
@@ -174,7 +182,8 @@ export async function POST(request: Request) {
           email: normalizedEmail,
           passwordHash: user.passwordHash,
           disabledAt: null,
-          emailIdentityChangedAt: user.emailIdentityChangedAt
+          emailIdentityChangedAt: user.emailIdentityChangedAt,
+          sessionVersion: user.sessionVersion
         },
         data: { emailVerifiedAt: now }
       });
@@ -184,7 +193,7 @@ export async function POST(request: Request) {
         where: { id: user.id },
         select: {
           id: true, schoolId: true, role: true, fullName: true, studentNumber: true,
-          email: true, emailVerifiedAt: true, emailIdentityChangedAt: true
+          email: true, emailVerifiedAt: true, emailIdentityChangedAt: true, sessionVersion: true
         }
       });
       if (!verified || !verified.emailVerifiedAt) return { failure: "invalid" as const };

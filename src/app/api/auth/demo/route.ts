@@ -32,7 +32,7 @@ export async function POST(request: Request) {
 
     const user = await prisma.user.findUnique({
       where: { id: DEMO_USER_IDS[parsed.data.role] },
-      select: { id: true, role: true, schoolId: true, emailVerifiedAt: true, emailIdentityChangedAt: true }
+      select: { id: true, role: true, schoolId: true, emailVerifiedAt: true, emailIdentityChangedAt: true, sessionVersion: true }
     });
     if (!user || user.schoolId !== school.id || user.role !== parsed.data.role || !user.emailVerifiedAt) {
       return NextResponse.json({ error: "Sample accounts have not been initialized." }, { status: 503 });

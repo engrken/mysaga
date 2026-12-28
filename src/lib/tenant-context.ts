@@ -78,6 +78,7 @@ export type PublicClassInvitationStudent = {
   disabledAt: Date | null;
   emailVerifiedAt: Date | null;
   emailIdentityChangedAt: Date | null;
+  sessionVersion: number;
 };
 
 export type PublicGoogleClassInvitationScope = {
@@ -221,7 +222,7 @@ export async function findPublicClassInvitationStudent(
           select: {
             id: true, schoolId: true, role: true, fullName: true,
             studentNumber: true, email: true, passwordHash: true,
-            disabledAt: true, emailVerifiedAt: true, emailIdentityChangedAt: true
+            disabledAt: true, emailVerifiedAt: true, emailIdentityChangedAt: true, sessionVersion: true
           }
         })
       )
@@ -608,6 +609,7 @@ export type PublicLoginCandidate = {
   disabledAt: Date | null;
   emailVerifiedAt: Date | null;
   emailIdentityChangedAt: Date | null;
+  sessionVersion: number;
   tenantManagerEmail: string | null;
   school: {
     isActive: boolean;
@@ -650,6 +652,7 @@ export async function findPublicLoginCandidate(
           disabledAt: true,
           emailVerifiedAt: true,
           emailIdentityChangedAt: true,
+          sessionVersion: true,
           tenantManagerEmail: true,
           school: {
             select: {

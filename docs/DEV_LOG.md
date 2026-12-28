@@ -1,3 +1,5 @@
+- 2026-12-28 source-only: began re-integrating account-wide session revocation on current main in `security/saga-account-session-revocation-20261228`. Added `User.sessionVersion` generation, JWT issue/reload checks, and populated generation across password, registration, demo, class invitation and Google login flows. Pending OAuth / Engineering HQ propagation remains open. No tests, builds, workflows, Neon/Production DB, secret, R2, provider grant, merge or deployment.
+
 ## 2026-12-21 — Confirmed deletion for student private lesson notes
 
 **Base:** `main` at `580cd6071c13d8c6026a60c4d34447ea6f3c7e2b`.

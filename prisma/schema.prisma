@@ -127,6 +127,7 @@ model User {
   emailVerifiedAt          DateTime?
   emailIdentityChangedAt   DateTime?
   disabledAt              DateTime?
+  sessionVersion           Int                  @default(0)
   tenantManagerEmail       String?              @unique
   isSchoolAdmin          Boolean              @default(false)
   role                    Role
