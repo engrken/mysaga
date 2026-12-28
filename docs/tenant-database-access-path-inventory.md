@@ -255,3 +255,6 @@ The transaction-context foundation is now used by the following protected applic
 
 
 - The bounded multipart reader returns an `ArrayBuffer` for the reconstructed Request body, keeping the typed body value explicit and compatible with the Fetch `BodyInit` contract.
+
+
+- Profile and profile-media principal transactions also bind the expected `sessionVersion` when that field exists on the authenticated session projection, so they can participate in the account-wide revocation generation check after its foundation is integrated. The existing principal lock remains in effect when the field is not present.
