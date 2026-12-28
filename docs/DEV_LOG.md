@@ -1,3 +1,10 @@
+## 2026-12-28 — Session-generation enforcement for teacher score mutations and email change (source-only)
+
+- Teacher score POST operations now validate the signed generation in the same school-principal transaction as their protected student/subject score work.
+- Profile email-change is now executed through a row-locked school-principal transaction with the current session generation, preserving same-origin/password proof and account/email identity change safeguards.
+- Password changes continue to invalidate sessions using the existing passwordChangedAt timestamp; email identity changes invalidate sessions through the existing signed identity timestamp, now serialized with session-generation revocation.
+- No tests, builds or workflows were run. No database, secret, provider grant, R2 object, merge or deployment was changed.
+
 ## 2026-12-28 — Session-generation enforcement for quiz attempts and student submissions (source-only)
 
 - Added row-locked session-generation checks to Live Quiz leave, quiz attempt and Live Quiz session creation endpoints.
