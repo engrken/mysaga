@@ -228,3 +228,53 @@ test("global school management validates the platform manager and transacts scho
   assert.match(route, /DUPLICATE_PAYMENT_REFERENCE/);
   assert.match(route, /new Prisma\.Decimal\(normalizedPaymentAmount!/);
 });
+
+
+test("tenant activity history and payment CSV export use validated transaction clients", () => {
+  const activity = fs.readFileSync(
+    path.join(__dirname, "../src/app/api/tenant-management/schools/[schoolId]/activity/route.ts"),
+    "utf8"
+  );
+  const paymentExport = fs.readFileSync(
+    path.join(__dirname, "../src/app/api/tenant-management/payments/export/route.ts"),
+    "utf8"
+  );
+
+  const activityGet = activity.slice(activity.indexOf("export async function GET"));
+  assert.match(activityGet, /requireSchoolAdmin\(schoolId\)/);
+  assert.match(activityGet, /withSchoolPrincipalContextTransaction/);
+  assert.match(activityGet, /withTenantManagerContextTransaction/);
+  assert.match(activityGet, /isSchoolAdmin: true/);
+  assert.match(activityGet, /configuredTenantManagerEmail\(\)/);
+  assert.match(activityGet, /lockActivitySchool/);
+  assert.match(activityGet, /transaction\.auditEvent\.findMany/);
+  assert.match(activityGet, /actor: \{ schoolId \}/);
+  assert.match(activityGet, /entity: \{ not: "score" \}/);
+  assert.match(activityGet, /entityId: schoolId/);
+  assert.match(activityGet, /pageSize \+ 1/);
+  assert.match(activityGet, /orderBy: \[\{ createdAt: "desc" \}, \{ id: "desc" \}\]/);
+  assert.doesNotMatch(activityGet, /prisma\./);
+  assert.match(activity, /function lockActivitySchool/);
+  assert.match(activity, /FOR SHARE/);
+  assert.match(activity, /SchoolPrincipalContextError/);
+  assert.match(activity, /TenantManagerContextError/);
+
+  const exportGet = paymentExport.slice(paymentExport.indexOf("export async function GET"));
+  assert.match(exportGet, /requireTenantManager\(\)/);
+  assert.match(exportGet, /withTenantManagerContextTransaction/);
+  assert.match(exportGet, /configuredTenantManagerEmail\(\)/);
+  assert.match(exportGet, /transaction\.tenantPayment\.findMany/);
+  assert.match(exportGet, /take: 10001/);
+  assert.match(exportGet, /rows\.length > 10000/);
+  assert.match(exportGet, /status: 413/);
+  assert.match(exportGet, /transaction\.\$queryRaw/);
+  assert.match(exportGet, /FROM "School"[\s\S]*?FOR SHARE/);
+  assert.match(exportGet, /csvCell/);
+  assert.match(exportGet, /"\\uFEFF" \+ contents/);
+  assert.match(exportGet, /text\/csv; charset=utf-8/);
+  assert.match(exportGet, /Cache-Control.*private, no-store/);
+  assert.match(exportGet, /X-Content-Type-Options.*nosniff/);
+  assert.doesNotMatch(exportGet, /prisma\./);
+  assert.match(exportGet, /TenantManagerContextError/);
+  assert.match(exportGet, /SCHOOL_NOT_FOUND/);
+});
