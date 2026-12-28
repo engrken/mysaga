@@ -158,6 +158,7 @@ test("tenant invoice routes revalidate the platform manager and transact invoice
   assert.match(context, /TenantManagerContextError/);
   assert.match(context, /FOR SHARE/);
   assert.match(context, /"disabledAt" IS NULL/);
+  assert.ok(context.includes('AND "schoolId" = ${normalizedSchoolId}'));
   assert.match(context, /"emailVerifiedAt" IS NOT NULL/);
   assert.match(context, /configuredManagerEmail/);
   assert.match(context, /withTransactionLocalTenantContext/);
