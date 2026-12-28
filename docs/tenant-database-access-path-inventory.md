@@ -252,3 +252,6 @@ The transaction-context foundation is now used by the following protected applic
 
 
 - Final review corrected the profile-media Content-Length digit parser to accept ordinary decimal byte counts, and tightened tests to compare actual transaction execution order rather than import position.
+
+
+- The bounded multipart reader returns an `ArrayBuffer` for the reconstructed Request body, keeping the typed body value explicit and compatible with the Fetch `BodyInit` contract.
