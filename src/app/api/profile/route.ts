@@ -32,8 +32,8 @@ const schema = z.object({
 
 export async function PATCH(request: Request) {
   const user = await getSession();
-  const sessionVersion = "sessionVersion" in user && typeof user.sessionVersion === "number" ? user.sessionVersion : undefined;
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const sessionVersion = "sessionVersion" in user && typeof user.sessionVersion === "number" ? user.sessionVersion : undefined;
   if (user.isDemo) {
     return NextResponse.json({ error: "Demo accounts cannot save profile changes." }, { status: 423 });
   }
