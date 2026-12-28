@@ -331,3 +331,13 @@ The transaction-context foundation is now used by the following protected applic
 - Payment CSV export revalidates the manager in the same transaction as the payment query and locks the selected School row when a school filter is supplied. The existing CSV shape and maximum export count remain.
 - New source tests in `tests/tenant-billing-money.test.cjs` cover actor revalidation, duplicate-reference serialization, row locks and transaction ordering. This branch is stacked after PR #404; automatic tests/build and integrated validation remain pending.
 - No live financial records, Neon resources, payment providers, gateways, migrations, RLS policy/grants or production services were touched. Further review of school listing/creation, invoice reminder/background workers and billing read paths remains open.
+
+
+## 24. Invoice/payment entry and export transaction hardening (2026-12-28; source/CI only)
+
+- Introduced a shared application-level tenant-manager authorization transaction helper. It locks the exact active/verified manager teacher row `FOR SHARE` and revalidates the configured/linked manager identity before the protected financial operation. This does not implement a dedicated platform-manager RLS capability.
+- Invoice GET/POST/PATCH, payment CSV export, and direct school billing PATCH now use the helper. Invoice status/payment recording, payment export reads, and school subscription/payment writes are transaction-bound; bounded request bodies were added to invoice writes and school billing PATCH.
+- Invoice payment marking and direct school billing share `tenant-payment-reference:${schoolId}:${reference}`, serializing duplicate-reference checks across both paths. Invoice PATCH locks its invoice row before the reference lock; duplicate read, status update, payment insert and audit commit in the same transaction. Invoice email stays after commit.
+- `tests/tenant-billing-money.test.cjs` now asserts the manager lock, transaction boundaries and shared payment-reference sequence. Full CI for this tranche is pending.
+- Draft PR #405 contains the reviewable change and is stacked after #404. Draft PR #406 is a temporary `main`-targeted validation-only PR to run the combined Learning Workspace workflow; it must not be merged.
+- No live financial records, SAGA Neon resources, payment providers/gateways, migration, RLS policy/grants or production services were touched. Reminder/background workers and other financial read/write surfaces remain open for separate review.
