@@ -1,5 +1,38 @@
 import type { RawGoogleDriveAuditReport } from "./google-drive-audit-summary";
 
+export type GoogleDriveAuditInventory = {
+  fileMap: unknown[];
+  folderMap: unknown[];
+  unresolvedReferences: unknown[];
+  teacherConnections: unknown[];
+  studentConnections: unknown[];
+  ledgerAvailable: boolean;
+  ledgerTableAvailable: boolean;
+  folderInventoryTruncated: boolean;
+  inventoryTruncated: boolean;
+};
+
+/**
+ * Reads the fixed-school Drive inventory through a caller-owned, already
+ * authorized Prisma transaction. The transaction and authorization lifetime
+ * remain the caller's responsibility.
+ */
+export function readInventoryFromTransaction(
+  transaction: object,
+  schoolId: string,
+  maxFiles: number
+): Promise<GoogleDriveAuditInventory>;
+
+/**
+ * Performs the bounded, read-only Drive API inspection using a transaction-
+ * derived inventory. No Prisma transaction or persistence is opened here.
+ */
+export function runGoogleDrivePermissionAuditFromInventory(
+  inventory: GoogleDriveAuditInventory,
+  schoolId: string,
+  rawMaxFiles?: number
+): Promise<RawGoogleDriveAuditReport>;
+
 export function runGoogleDrivePermissionAudit(
   prisma: object,
   schoolId: string,
