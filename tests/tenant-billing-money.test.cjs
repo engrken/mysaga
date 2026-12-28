@@ -270,7 +270,7 @@ test("tenant activity history and payment CSV export use validated transaction c
   assert.match(exportGet, /transaction\.\$queryRaw/);
   assert.match(exportGet, /FROM "School"[\s\S]*?FOR SHARE/);
   assert.match(exportGet, /csvCell/);
-  assert.match(exportGet, /"\\uFEFF" \+ contents/);
+  assert.match(exportGet, /new Response\("\\uFEFF" \+ contents/);
   assert.match(exportGet, /text\/csv; charset=utf-8/);
   assert.match(exportGet, /Cache-Control.*private, no-store/);
   assert.match(exportGet, /X-Content-Type-Options.*nosniff/);
