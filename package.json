@@ -27,7 +27,7 @@
     "version:fix": "node scripts/bump-release.mjs fix",
     "version:feature": "node scripts/bump-release.mjs feature",
     "version:major": "node scripts/bump-release.mjs major",
-    "test:release": "node --test tests/footer-version.test.cjs",
+    "test:release": "node --test tests/footer-version.test.cjs && node --experimental-strip-types --test tests/platform-runtime-config.test.mjs",
     "test:invites": "node --test tests/class-invite-code.test.cjs tests/student-class-invite-registration.test.cjs tests/student-class-invite-login.test.cjs",
     "test:theme": "node --test tests/theme-palette.test.cjs",
     "test:demo": "node --test tests/demo-experience.test.cjs tests/authentic-demo-authorization.test.cjs && node --experimental-strip-types --test tests/demo-seed-data.test.mjs",
