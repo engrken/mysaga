@@ -3396,3 +3396,8 @@ The all-user rollout remains the release target: all regular authenticated teach
 
 - Final source review caught an over-escaped digit-class in the new early Content-Length validator, which would have rejected ordinary numeric length headers. Corrected it to the decimal-digit pattern and strengthened the regression assertion to detect future escaping errors.
 - Corrected the old-Blob ordering assertion to compare against the actual principal-transaction invocation rather than the import statement. The Blob/database sequencing itself is unchanged.
+
+
+### Multipart body type compatibility refinement
+
+- Refined the bounded multipart reader to assemble and return an `ArrayBuffer` directly. The rebuilt Request now receives an explicit BodyInit-compatible byte buffer, avoiding TypeScript typed-array generic ambiguity across the project's DOM/Node type definitions. The stream cap and request behavior are unchanged.
