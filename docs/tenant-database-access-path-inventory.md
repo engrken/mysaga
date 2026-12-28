@@ -311,3 +311,12 @@ The transaction-context foundation is now used by the following protected applic
 - The first run on the prior validation head exposed an invalid over-escaped regex in the added Student Directory request regression. The test was corrected using direct string/ordering assertions; the refreshed combined tree then passed all workflows.
 - PR #403 is a Draft validation-only umbrella and must not be merged. Actual changes remain in PRs #396–#402 and retain their individual review/dependency order. The aggregate result certifies the combined tree at the stated head; it does not itself authorize merging or deployment.
 - No live SAGA database, Neon resource, production data, migration, RLS, provider resource, deployment or manual workflow was used.
+
+
+## 22. School activity read transaction (2026-12-28; source/CI only)
+
+- GET for `/api/tenant-management/schools/[schoolId]/activity` now runs the target School lookup and AuditEvent list inside one transaction after revalidating the current actor.
+- Ordinary local admins use the school-principal transaction helper and remain subject to active/subscription checks. The platform manager remains a separate cross-school exception with exact actor `FOR SHARE`, configured/linked identity recheck and target School `FOR SHARE`.
+- Platform-manager reads deliberately remain available for inactive schools so audit history can be used during workspace suspension/investigation. No profile/subscription mutation is performed by this endpoint.
+- Preserved existing event filtering, sort, 20-row page size, hasMore and response shape. Added source assertions in `tests/tenant-operations.test.cjs` that GET has no root-Prisma reads and uses the validated transaction client.
+- This is a source/CI-only addition stacked after PR #402; it requires a new integrated validation run. Other tenant admin read paths, nested writes/raw SQL/Server Actions, manager RLS capability, restricted-role multi-school tests and Production RLS/grants remain open.
