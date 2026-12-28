@@ -104,3 +104,64 @@ test("Prisma schema and guarded migration use NUMERIC(12,2) with reference uniqu
   assert.match(migration, /SET LOCAL lock_timeout = '5s'/);
   assert.match(migration, /COMMIT;\s*$/);
 });
+
+
+test("tenant invoice routes revalidate the platform manager and transact invoice/payment operations", () => {
+  const route = fs.readFileSync(
+    path.join(__dirname, "../src/app/api/tenant-management/schools/[schoolId]/invoices/route.ts"),
+    "utf8"
+  );
+  const context = fs.readFileSync(
+    path.join(__dirname, "../src/lib/tenant-context.ts"),
+    "utf8"
+  );
+
+  assert.equal((route.match(/withTenantManagerContextTransaction\\(/g) || []).length, 3);
+  assert.match(route, /configuredTenantManagerEmail\\(\\)/);
+  assert.match(route, /TenantManagerContextError/);
+  assert.match(route, /function lockInvoiceSchool/);
+  assert.match(route, /FROM "School"[\\s\\S]*?FOR SHARE/);
+
+  assert.match(route, /INVOICE_REQUEST_BODY_LIMIT = 2_048/);
+  assert.match(route, /readJsonBodyLimited\\(request, INVOICE_REQUEST_BODY_LIMIT\\)/);
+  assert.match(route, /RequestBodyTooLargeError/);
+  assert.match(route, /InvalidRequestBodyError/);
+  assert.match(route, /status: 413/);
+  assert.doesNotMatch(route, /request\\.json\\(\\)/);
+  assert.doesNotMatch(route, /prisma\\.(?:school|tenantInvoice|tenantPayment)\\./);
+
+  const patchStart = route.indexOf("export async function PATCH");
+  const invoiceLock = route.indexOf('FROM "TenantInvoice"', patchStart);
+  const paymentAdvisory = route.indexOf("pg_advisory_xact_lock", invoiceLock);
+  const duplicateCheck = route.indexOf("transaction.tenantPayment.findFirst", paymentAdvisory);
+  const invoiceUpdate = route.indexOf("transaction.tenantInvoice.updateMany", duplicateCheck);
+  const paymentCreate = route.indexOf("transaction.tenantPayment.create", invoiceUpdate);
+  const audit = route.indexOf("transaction.auditEvent.create", paymentCreate);
+  assert.ok(
+    patchStart >= 0 && invoiceLock > patchStart && paymentAdvisory > invoiceLock &&
+    duplicateCheck > paymentAdvisory && invoiceUpdate > duplicateCheck &&
+    paymentCreate > invoiceUpdate && audit > paymentCreate,
+    "Payment transition must lock invoice/reference and commit invoice, payment and audit in order."
+  );
+  assert.match(route, /status: "ISSUED"/);
+  assert.match(route, /INVOICE_NOT_ISSUED/);
+  assert.match(route, /DUPLICATE_PAYMENT_REFERENCE/);
+  assert.match(route, /INVOICE_CHANGED/);
+
+  const invoiceCreate = route.indexOf("transaction.tenantInvoice.create");
+  const invoiceAudit = route.indexOf("transaction.auditEvent.create", invoiceCreate);
+  const mail = route.indexOf("await sendPortalEmail");
+  assert.ok(invoiceCreate >= 0 && invoiceAudit > invoiceCreate && mail > invoiceAudit,
+    "Invoice issue audit must commit before its notification email is sent.");
+
+  assert.match(context, /export function withTenantManagerContextTransaction/);
+  assert.match(context, /TenantManagerContextError/);
+  assert.match(context, /FOR SHARE/);
+  assert.match(context, /"disabledAt" IS NULL/);
+  assert.match(context, /"emailVerifiedAt" IS NOT NULL/);
+  assert.match(context, /configuredManagerEmail/);
+  assert.match(context, /withTransactionLocalTenantContext/);
+  assert.match(context, /TENANT_CONTEXT_SETTING_NAMES\\.tenantManagerIdentity/);
+  assert.match(context, /"tenant-manager-identity-bootstrap-v1"/);
+  assert.match(context, /managerIdentityValid/);
+});
