@@ -3571,3 +3571,12 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Regression assertions cover current-password timing, bounded JSON, FCU/subject/teacher/connection/student locks, PENDING-before-provider ordering, transaction-ledger success/failure helpers, non-persisting token refresh, no public sharing, and no revocation.
 - This is source/CI work only: no Google Drive API was invoked and no permission was granted or revoked during development. The legacy pilot POST is still an explicit user-initiated write path; this work does not enable RLS or a restricted runtime DB role.
 - Branch `security/saga-drive-legacy-pilot-grant-auth-20261228` is stacked behind #412, #411, #410, #409, #408, #402, #401, #400, #399, #398, #397 and #396. Full combined validation is pending.
+
+
+## 2026-12-28 — Legacy FCU pilot pending-ledger retry and owner-lock refinement
+
+- Finalized the owner Drive connection read as one `SELECT ... FOR SHARE` returning the exact encrypted access/refresh tokens and owner Google identity used by the pilot. It no longer reads the token row first and locks it later.
+- Sorted the two selected Enrollment rows by ID before `FOR SHARE` locking the Enrollment, student User and GoogleIdentity records, giving the pilot a deterministic lock order.
+- Retrying an existing permission-ledger entitlement now resets the intent to `PENDING` and refreshes only the validated owner/recipient/subject/activity metadata plus `lastError = null`; it preserves the prior permission ID and `managedBySaga` ownership state until provider verification completes.
+- Provider grant failures are recorded with a generic message rather than persisting raw provider error strings. If the post-provider ledger transaction fails, the pre-staged PENDING intent remains as a visible reconciliation item; no permission revoke or rollback is attempted.
+- Expanded `tests/google-drive-audit-runner.test.mjs` to assert the single locked owner-token read, deterministic student row lock ordering, and PENDING retry metadata. This is source/test work only; no Google Drive API or permission action was invoked.
