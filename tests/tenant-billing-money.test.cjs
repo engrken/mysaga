@@ -172,7 +172,7 @@ test("invoice payment marking and school billing payments share reference serial
   const schoolPatch = schools.slice(schools.indexOf("export async function PATCH"));
   assert.ok(schoolPatch.includes("withTenantManagerAuthorizationTransaction"));
   assert.ok(schoolPatch.includes("readJsonBodyLimited(request, SCHOOL_BILLING_REQUEST_BODY_LIMIT)"));
-  assert.ok(schoolPatch.includes("SCHOOL_BILLING_REQUEST_BODY_LIMIT = 4_096"));
+  assert.ok(schools.includes("SCHOOL_BILLING_REQUEST_BODY_LIMIT = 4_096"));
   const schoolLock = schoolPatch.indexOf('FROM "School"');
   const referenceLock = schoolPatch.indexOf("pg_advisory_xact_lock");
   const duplicateRead = schoolPatch.indexOf('FROM "TenantPayment"', referenceLock);
