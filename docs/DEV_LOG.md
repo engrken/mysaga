@@ -3528,3 +3528,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - The current endpoint correctly uses `requireSchoolAdmin(SCHOOL_ID)`, then revalidates school-principal or tenant-manager authority within a transaction and reads inventory through the transaction client before the read-only Drive API work.
 - Replaced the obsolete assertions with checks for the canonical school-admin guard, both transaction paths, verified school-principal attributes, bounded JSON, origin/password/confirmation/rate-limit controls, transaction-derived inventory, and no root-Prisma/direct-session access.
 - This is test-only; endpoint behavior is unchanged. The corrected SAGA aggregate needs a new automatic run before full certification.
+
+
+### TypeScript integration fix — Drive audit declaration contract
+
+- The latest SAGA aggregate passed all Learning Workspace functional regressions, Class Workspace navigation, private R2 upload/orphan-cleanup safety tests, and release manifest checks.
+- TypeScript then found that the FCU Drive route imported `readInventoryFromTransaction` and `runGoogleDrivePermissionAuditFromInventory`, which are exported by `google-drive-audit-core.mjs` but were absent from the companion `google-drive-audit-core.d.mts` declaration file.
+- Added the two declaration signatures and a bounded opaque inventory type; the inventory reader accepts the caller-owned transaction and the runner returns the existing `RawGoogleDriveAuditReport` without opening or persisting any DB transaction.
+- Extended the Drive regression test to assert that both JS exports and declaration exports remain paired. Application behavior remains unchanged by this type-level fix; integrated TypeScript/lint/build must still pass on the updated head.
