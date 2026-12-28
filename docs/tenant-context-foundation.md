@@ -100,3 +100,8 @@ Profile and profile-media routes pass the session's expected `sessionVersion` in
 
 
 The profile routes reject a missing session before checking whether the session projection contains `sessionVersion`; regression coverage protects this ordering.
+
+
+## 2026-12-28 — Explicit public/system access exceptions
+
+The tenant inventory now distinguishes public catalog and platform health from tenant-owned data. The public school discovery API exposes only selected school branding/display metadata and excludes the demo school; the health probe performs only global `SELECT 1` and returns generic readiness status. The holiday feed is a bounded public provider read; private media is path-bound to the current user's profile or school logos; the SMTP diagnostic checks connection only and sends nothing. These explicit capabilities should not be forced through an ordinary school principal context, and each must retain its narrow data projection/side-effect boundary.
