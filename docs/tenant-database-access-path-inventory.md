@@ -218,3 +218,10 @@ The transaction-context foundation is now used by the following protected applic
 - `feedback` POST validates the completed session, participant/enrollment membership and feedback upsert through one verified school-principal transaction. Feedback review GET checks the host session and loads anonymized feedback inside one such transaction.
 - SSE keeps its existing short stream lifetime and PostgreSQL fallback poll. Its initial session authorization runs in a school context; each later session/count poll independently opens a short principal-validated school transaction, so no interactive transaction remains open during streaming or provider subscription.
 - Source regression asserts all three routes use the verified context client and do not reference root Prisma. Production RLS, restricted DB roles, and the remaining quiz-to-subject parent-key chain are still open.
+
+
+## 2026-12-28 — Teacher Google Drive resumable upload access path (dependent on OAuth helper)
+
+- The teacher Activity Drive-upload-session route now loads the owning Subject and the exact `(schoolId, teacherId)` GoogleDriveConnection inside one verified teacher-principal transaction. The route no longer uses root Prisma.
+- The request body is capped at 16 KiB. The current session generation is forwarded to `googleDriveAccessToken` when available, so token-refresh persistence uses the same expected revocation generation in its owner-bound transaction.
+- Google token exchange and Drive resumable-session creation remain external to DB transactions. The route is dependent on the existing OAuth-scoping branch and must only be integrated after that branch.
