@@ -91,3 +91,6 @@ The profile-media handler now reads multipart bodies under a streamed byte ceili
 
 
 The profile-media byte-boundary regression also verifies decimal Content-Length parsing and checks the actual principal-transaction invocation when asserting that old Blob deletion occurs after commit.
+
+
+The multipart reader returns the assembled `ArrayBuffer` directly to the Fetch Request constructor, avoiding typed-array generic ambiguity while preserving the enforced stream-size ceiling.
