@@ -32,6 +32,7 @@ const schema = z.object({
 
 export async function PATCH(request: Request) {
   const user = await getSession();
+  const sessionVersion = "sessionVersion" in user && typeof user.sessionVersion === "number" ? user.sessionVersion : undefined;
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   if (user.isDemo) {
     return NextResponse.json({ error: "Demo accounts cannot save profile changes." }, { status: 423 });
@@ -71,6 +72,7 @@ export async function PATCH(request: Request) {
       id: user.id,
       schoolId: user.schoolId,
       role: user.role as "TEACHER" | "STUDENT",
+      ...(sessionVersion !== undefined ? { sessionVersion } : {}),
       isDemo: user.isDemo
     }, async tx => {
       const result = await tx.user.updateMany({
