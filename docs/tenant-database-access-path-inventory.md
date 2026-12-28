@@ -251,3 +251,13 @@ The transaction-context foundation is now used by the following protected applic
 
 
 - On stacked PR #397 head `13d13d0cc32ef9eedea6ab70d733529782dee974`, Dependency Security and Secret scan passed. The Learning Workspace regression did not trigger because its PR-base filter excludes this dependent branch; tenant-specific tests, type-check, lint and production build remain unverified until PR #397 is retargeted/rebased onto `main`. No manual workflow was dispatched.
+
+
+## 16. Tenant invitation route authorization and acceptance serialization (2026-12-28; source/CI only)
+
+- The invitation list, creation and revocation handlers now use a shared transaction helper. Ordinary local admins go through `withSchoolPrincipalContextTransaction` plus an in-transaction school-admin recheck. A platform manager is handled as a separate cross-school exception with locked actor identity, configured/linked identity revalidation and locked target-School lifecycle validation.
+- GET reads pending invitations through the authorized transaction. POST validates role authority inside the transaction, applies a 2 KiB streamed JSON limit, locks the same-school/email invitation key, checks for an existing account, and commits pending-invitation replacement, new invitation and audit event together. Email remains post-commit.
+- DELETE uses a bounded request body, locks the target pending invitation row `FOR UPDATE`, and commits deletion plus audit event together. Accepted/non-pending invitations cannot be revoked through this action.
+- Public registration now obtains the same school/email advisory key before claiming an invitation, serializing invitation acceptance against admin-side pending-invitation replacement.
+- Regression coverage was added in `tests/tenant-invitations.test.cjs`. This route's source changes do not complete the separate dedicated platform-manager RLS capability. Student-directory request decisions, school settings, the remaining handler/Server Action/raw-SQL inventory, restricted-role two-school tests and Production RLS/grants remain open.
+- Branch `security/saga-school-invitations-transaction-auth-20261228` is stacked on the student-directory import Draft PR (#397), itself stacked on student removal (#396). Review and merge only in dependency order, after the base PRs are validated and landed or after appropriate retarget/rebase.
