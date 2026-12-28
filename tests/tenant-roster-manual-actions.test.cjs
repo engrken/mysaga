@@ -250,3 +250,32 @@ test("tenant roster PATCH bounds requests and revalidates the administrator in t
   assert.match(route, /STUDENT_ARCHIVED/);
   assert.match(route, /tx\.auditEvent\.create/);
 });
+
+test("tenant roster GET reads all roster data in a revalidated school transaction", () => {
+  const route = read("src/app/api/tenant-management/schools/[schoolId]/[roster]/route.ts");
+  const start = route.indexOf("export async function GET");
+  const end = route.indexOf("\\nconst changeDetails", start);
+  assert.ok(start >= 0 && end > start, "GET handler should end before the roster mutation schema.");
+  const getRoute = route.slice(start, end);
+
+  assert.match(getRoute, /requireSchoolAdmin\\(schoolId\\)/);
+  assert.match(getRoute, /withRosterReadAdminTransaction/);
+  assert.doesNotMatch(getRoute, /prisma\\./);
+  assert.doesNotMatch(getRoute, /tenantManagerIdentity/);
+
+  assert.match(route, /withSchoolPrincipalContextTransaction/);
+  assert.match(route, /isSchoolAdmin: true/);
+  assert.match(route, /TENANT_MANAGER_ACCESS_REVOKED/);
+  assert.match(route, /configuredTenantManagerEmail\\(\\)/);
+  assert.match(route, /FOR SHARE/);
+  assert.match(route, /function rosterReadAuthorizationFailure/);
+  assert.match(route, /function isProtectedRosterTenantManager/);
+
+  assert.match(getRoute, /transaction\\.user\\.findMany/);
+  assert.match(getRoute, /transaction\\.\\$queryRaw/);
+  assert.match(getRoute, /isProtectedRosterTenantManager\\(transaction, account\\)/);
+  assert.match(getRoute, /filterOptions/);
+  assert.match(getRoute, /students: sortedRows\\.slice/);
+  assert.match(getRoute, /teachers, hasMore: accounts\\.length > pageSize/);
+  assert.match(getRoute, /sortRosterBySurname/);
+});
