@@ -717,6 +717,7 @@ export async function hasTenantManagerIdentityOwner(email: string): Promise<bool
 export type TenantManagerTransactionPrincipal = {
   id: string;
   email: string;
+  schoolId: string;
 };
 
 export class TenantManagerContextError extends Error {
@@ -738,8 +739,9 @@ export function withTenantManagerContextTransaction<TResult>(
   operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
 ): Promise<TResult> {
   const normalizedSessionEmail = principal.email.trim().toLowerCase();
+  const normalizedSchoolId = principal.schoolId.trim();
   const normalizedConfiguredEmail = configuredManagerEmail.trim().toLowerCase();
-  if (!principal.id || !normalizedSessionEmail || !normalizedConfiguredEmail) {
+  if (!principal.id || !normalizedSessionEmail || !normalizedSchoolId || !normalizedConfiguredEmail) {
     throw new TenantManagerContextError();
   }
 
@@ -753,6 +755,7 @@ export function withTenantManagerContextTransaction<TResult>(
       FROM "User"
       WHERE "id" = ${principal.id}
         AND lower("email") = ${normalizedSessionEmail}
+        AND "schoolId" = ${normalizedSchoolId}
         AND "role" = 'TEACHER'
         AND "disabledAt" IS NULL
         AND "emailVerifiedAt" IS NOT NULL
