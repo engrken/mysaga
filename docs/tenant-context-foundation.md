@@ -85,3 +85,6 @@ Profile-image and school/department-logo metadata writes now use the exact sessi
 
 
 The profile-media ordering regression compares the Blob upload call against the transaction invocation itself; the helper import is not treated as execution. Provider calls remain outside the tenant transaction.
+
+
+The profile-media handler now reads multipart bodies under a streamed byte ceiling (3 MiB image allowance plus 64 KiB multipart overhead) before calling `formData()`. Content-Length is an optimization only; counted stream bytes enforce the limit. No body-parser dependency or provider change was added.
