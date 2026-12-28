@@ -4,7 +4,8 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
+import { InvalidRequestBodyError, RequestBodyTooLargeError, readJsonBodyLimited } from "@/lib/request-body";
 import { assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { activityHeaders } from "@/lib/class-activities";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
@@ -14,6 +15,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MAX_R2_FILE_SIZE = 3 * 1024 * 1024;
+const MAX_REQUEST_BODY_BYTES = 16 * 1024;
 const inputSchema = z.object({
   subjectId: z.string().trim().min(1).max(128),
   fileName: z.string().trim().min(1).max(180),
@@ -36,14 +38,42 @@ export async function POST(request: Request) {
       if (!assertActivitiesWritable("teacher")) {
         return { kind: "response" as const, response: error("Class Activities is in read-only mode.", 423) };
       }
-      const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+      let requestBody: unknown;
+      try {
+        requestBody = await readJsonBodyLimited(request, MAX_REQUEST_BODY_BYTES);
+      } catch (cause) {
+        if (cause instanceof RequestBodyTooLargeError) {
+          return { kind: "response" as const, response: error("Upload request is too large.", 413) };
+        }
+        if (cause instanceof InvalidRequestBodyError) {
+          return { kind: "response" as const, response: error("Enter valid upload details.", 400) };
+        }
+        return { kind: "response" as const, response: error("Enter valid upload details.", 400) };
+      }
+      const parsed = inputSchema.safeParse(requestBody);
       if (!parsed.success) {
         return { kind: "response" as const, response: error("Cloudflare R2 stores class materials up to 3 MB. Connect Google Drive for larger files.") };
       }
-      const subject = await prisma.subject.findFirst({
-        where: { id: parsed.data.subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
-        select: { id: true, gradeStatus: true }
-      });
+      const sessionVersion = "sessionVersion" in teacher && typeof teacher.sessionVersion === "number"
+        ? teacher.sessionVersion : undefined;
+      let subject: { id: string; gradeStatus: string } | null;
+      try {
+        subject = await withSchoolPrincipalContextTransaction({
+          id: teacher.id,
+          schoolId: teacher.schoolId,
+          role: "TEACHER",
+          ...(sessionVersion !== undefined ? { sessionVersion } : {}),
+          isDemo: teacher.isDemo
+        }, tx => tx.subject.findFirst({
+          where: { id: parsed.data.subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
+          select: { id: true, gradeStatus: true }
+        }));
+      } catch (cause) {
+        if (cause instanceof SchoolPrincipalContextError) {
+          return { kind: "response" as const, response: error("Your teacher session or school membership is no longer active.", 401) };
+        }
+        throw cause;
+      }
       if (!subject) return { kind: "response" as const, response: error("Class not found.", 404) };
       if (subject.gradeStatus !== "DRAFT") {
         return { kind: "response" as const, response: error("Recall the class record to Draft before uploading class materials.", 409) };
