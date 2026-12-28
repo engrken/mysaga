@@ -77,7 +77,8 @@ async function lockActiveSchool(
     FOR SHARE
   `;
   const school = schools[0];
-  if (!school || !school.isActive || school.subscriptionStatus !== "ACTIVE" ||
+  if (!school) throw new Error("SCHOOL_NOT_FOUND");
+  if (!school.isActive || school.subscriptionStatus !== "ACTIVE" ||
       (school.subscriptionExpiresAt && school.subscriptionExpiresAt <= new Date())) {
     throw new Error("SCHOOL_NOT_ACTIVE");
   }
@@ -171,6 +172,12 @@ function authorizationFailure(error: unknown): NextResponse | null {
     return NextResponse.json(
       { error: "School administrator access is no longer valid. Refresh the page and sign in again." },
       { status: 403, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+  if (error instanceof Error && error.message === "SCHOOL_NOT_FOUND") {
+    return NextResponse.json(
+      { error: "School workspace not found." },
+      { status: 404, headers: { "Cache-Control": "no-store" } }
     );
   }
   if (error instanceof Error && error.message === "SCHOOL_NOT_ACTIVE") {
