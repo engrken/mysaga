@@ -4,12 +4,14 @@ import { requireRole } from "@/lib/auth";
 import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { activityEnrollmentIdentity, activityHeaders, isPublicationDue } from "@/lib/class-activities";
+import { InvalidRequestBodyError, readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import { googleDriveStudentAccessToken } from "@/lib/google-drive-student";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MIN_DRIVE_UPLOAD = 3 * 1024 * 1024 + 1;
+const MAX_REQUEST_BYTES = 16 * 1024;
 const MAX_DRIVE_UPLOAD = 5_120_000_000_000;
 const inputSchema = z.object({
   assignmentId: z.string().trim().min(1).max(128),
@@ -27,7 +29,15 @@ export async function POST(request: Request) {
   if (activitiesExplorationOnly || !assertActivitiesWritable("student")) {
     return error("Student assignment uploads are disabled during Activities exploration mode.", 423);
   }
-  const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+  let requestBody: unknown;
+  try {
+    requestBody = await readJsonBodyLimited(request, MAX_REQUEST_BYTES);
+  } catch (cause) {
+    if (cause instanceof RequestBodyTooLargeError) return error("Upload request is too large.", 413);
+    if (cause instanceof InvalidRequestBodyError) return error("Enter valid upload details.", 400);
+    throw cause;
+  }
+  const parsed = inputSchema.safeParse(requestBody);
   if (!parsed.success) return error("Google Drive accepts files larger than 3 MB, up to its 5 TB per-file limit.");
   const input = parsed.data;
   const prepared = await withSchoolPrincipalContextTransaction({ id: student.id, schoolId: student.schoolId, role: "STUDENT" }, async tx => {
