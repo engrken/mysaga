@@ -306,36 +306,36 @@ export async function PATCH(request: Request, { params }: Context) {
 
         const normalizedStudentNumber = studentRequest.studentNumber.trim().toUpperCase();
         const normalizedEmail = studentRequest.email.trim().toLowerCase();
-        const [directoryConflicts, accountConflicts, activeRemovals] = await Promise.all([
-          transaction.$queryRaw<Array<{ studentNumber: string }>>`
-            SELECT "studentNumber"
-            FROM "StudentDirectory"
-            WHERE "schoolId" = ${schoolId}
-              AND (
-                upper(btrim("studentNumber")) = ${normalizedStudentNumber}
-                OR lower(btrim("email")) = ${normalizedEmail}
-              )
-            FOR UPDATE
-          `,
-          transaction.$queryRaw<Array<{ id: string }>>`
-            SELECT "id"
-            FROM "User"
-            WHERE "schoolId" = ${schoolId}
-              AND (
-                ("role" = 'STUDENT' AND upper(btrim("studentNumber")) = ${normalizedStudentNumber})
-                OR lower(btrim("email")) = ${normalizedEmail}
-              )
-            FOR SHARE
-          `,
-          transaction.$queryRaw<Array<{ id: string }>>`
-            SELECT "id"
-            FROM "StudentSchoolRemoval"
-            WHERE "schoolId" = ${schoolId}
-              AND upper(btrim("studentNumber")) = ${normalizedStudentNumber}
-              AND "restoredAt" IS NULL
-            FOR SHARE
-          `
-        ]);
+        // Keep the same row-lock order as roster removal and registration:
+        // StudentDirectory → StudentSchoolRemoval → User.
+        const directoryConflicts = await transaction.$queryRaw<Array<{ studentNumber: string }>>`
+          SELECT "studentNumber"
+          FROM "StudentDirectory"
+          WHERE "schoolId" = ${schoolId}
+            AND (
+              upper(btrim("studentNumber")) = ${normalizedStudentNumber}
+              OR lower(btrim("email")) = ${normalizedEmail}
+            )
+          FOR UPDATE
+        `;
+        const activeRemovals = await transaction.$queryRaw<Array<{ id: string }>>`
+          SELECT "id"
+          FROM "StudentSchoolRemoval"
+          WHERE "schoolId" = ${schoolId}
+            AND upper(btrim("studentNumber")) = ${normalizedStudentNumber}
+            AND "restoredAt" IS NULL
+          FOR SHARE
+        `;
+        const accountConflicts = await transaction.$queryRaw<Array<{ id: string }>>`
+          SELECT "id"
+          FROM "User"
+          WHERE "schoolId" = ${schoolId}
+            AND (
+              ("role" = 'STUDENT' AND upper(btrim("studentNumber")) = ${normalizedStudentNumber})
+              OR lower(btrim("email")) = ${normalizedEmail}
+            )
+          FOR SHARE
+        `;
 
         if (directoryConflicts.length > 0) {
           throw new DirectoryRequestError(
