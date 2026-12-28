@@ -3407,3 +3407,9 @@ The all-user rollout remains the release target: all regular authenticated teach
 
 - Both profile metadata and profile-media principal transactions now pass through the signed session's expected `sessionVersion` when the session projection exposes it. The field is feature-compatible with the in-progress account-wide revocation foundation; older sessions/projections without that field continue to use the existing locked ID/school/role revalidation until the revocation foundation is integrated.
 - Regression assertions were added to the profile and media source tests. This does not alter session issuance, the account-revocation migration or session cookies.
+
+
+### Optional session-generation null-guard ordering
+
+- Moved optional `sessionVersion` extraction below the existing unauthenticated-session guard in both profile handlers. This prevents an unauthenticated `null` session from being used with the JavaScript `in` operator before the intended 401 response.
+- Added regression assertions that the missing-session guard precedes this optional property access.
