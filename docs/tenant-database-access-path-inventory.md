@@ -225,3 +225,6 @@ The transaction-context foundation is now used by the following protected applic
 - The teacher Activity Drive-upload-session route now loads the owning Subject and the exact `(schoolId, teacherId)` GoogleDriveConnection inside one verified teacher-principal transaction. The route no longer uses root Prisma.
 - The request body is capped at 16 KiB. The current session generation is forwarded to `googleDriveAccessToken` when available, so token-refresh persistence uses the same expected revocation generation in its owner-bound transaction.
 - Google token exchange and Drive resumable-session creation remain external to DB transactions. The route is dependent on the existing OAuth-scoping branch and must only be integrated after that branch.
+
+
+- Drive resumable-session response tests now check the exact RequestBodyTooLargeError/InvalidRequestBodyError branches and their error(message, status) arguments.
