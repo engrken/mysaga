@@ -100,3 +100,37 @@ test("unsupported legacy Drive URLs are reported instead of being silently skipp
   assert.ok(!classLoop.includes("if (!parsed) continue"));
   assert.ok(!submissionLoop.includes("if (!parsed) continue"));
 });
+
+
+test("FCU Drive audit revalidates administrators and passwords before loading a transaction-bound inventory", () => {
+  const route = read("src/app/api/tenant-management/google-drive-audit/route.ts");
+  const core = read("src/lib/google-drive-audit-core.mjs");
+
+  assert.match(route, /requireSchoolAdmin\(SCHOOL_ID\)/);
+  assert.match(route, /withSchoolPrincipalContextTransaction/);
+  assert.match(route, /withTenantManagerContextTransaction/);
+  assert.match(route, /isSchoolAdmin: true/);
+  assert.match(route, /configuredTenantManagerEmail\(\)/);
+  assert.match(route, /bcrypt\.compare\(currentPassword, credentials\.passwordHash\)/);
+  assert.match(route, /AUDIT_REQUEST_BODY_LIMIT = 2_048/);
+  assert.match(route, /readJsonBodyLimited\(request, AUDIT_REQUEST_BODY_LIMIT\)/);
+  assert.match(route, /RequestBodyTooLargeError/);
+  assert.match(route, /InvalidRequestBodyError/);
+  assert.match(route, /status: 413/);
+  assert.match(route, /readInventoryFromTransaction\(transaction, SCHOOL_ID, MAX_FILES\)/);
+  assert.match(route, /runGoogleDrivePermissionAuditFromInventory\(inventory, SCHOOL_ID, MAX_FILES\)/);
+  assert.doesNotMatch(route, /request\.json\(\)|prisma\./);
+
+  const inventoryLoad = route.indexOf("const inventory = await loadFcuAuditInventory");
+  const providerScan = route.indexOf("const report = await runGoogleDrivePermissionAuditFromInventory(inventory");
+  assert.ok(inventoryLoad >= 0 && providerScan > inventoryLoad,
+    "The validated inventory transaction must finish before Google Drive API scans begin.");
+
+  assert.match(core, /export async function readInventoryFromTransaction/);
+  assert.match(core, /export async function runGoogleDrivePermissionAuditFromInventory/);
+  assert.match(core, /async function readInventory\(prisma, schoolId, maxFiles\)/);
+  assert.match(core, /SET TRANSACTION READ ONLY/);
+  assert.match(core, /method: "GET"/);
+  assert.match(core, /readOnly: true/);
+  assert.match(core, /noPermissionCreateUpdateOrDelete: true/);
+});
