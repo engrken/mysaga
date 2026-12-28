@@ -243,6 +243,17 @@ test("tenant activity history and payment CSV export use validated transaction c
     "utf8"
   );
 
+  const activityQuery = activity.slice(
+    activity.indexOf("async function listSchoolActivity"),
+    activity.indexOf("export async function GET")
+  );
+  assert.match(activityQuery, /transaction\.auditEvent\.findMany/);
+  assert.match(activityQuery, /actor: \{ schoolId \}/);
+  assert.match(activityQuery, /entity: \{ not: "score" \}/);
+  assert.match(activityQuery, /entityId: schoolId/);
+  assert.match(activityQuery, /pageSize \+ 1/);
+  assert.match(activityQuery, /orderBy: \[\{ createdAt: "desc" \}, \{ id: "desc" \}\]/);
+
   const activityGet = activity.slice(activity.indexOf("export async function GET"));
   assert.match(activityGet, /requireSchoolAdmin\(schoolId\)/);
   assert.match(activityGet, /withSchoolPrincipalContextTransaction/);
@@ -250,13 +261,8 @@ test("tenant activity history and payment CSV export use validated transaction c
   assert.match(activityGet, /isSchoolAdmin: true/);
   assert.match(activityGet, /configuredTenantManagerEmail\(\)/);
   assert.match(activityGet, /lockActivitySchool/);
-  assert.match(activityGet, /transaction\.auditEvent\.findMany/);
-  assert.match(activityGet, /actor: \{ schoolId \}/);
-  assert.match(activityGet, /entity: \{ not: "score" \}/);
-  assert.match(activityGet, /entityId: schoolId/);
-  assert.match(activityGet, /pageSize \+ 1/);
-  assert.match(activityGet, /orderBy: \[\{ createdAt: "desc" \}, \{ id: "desc" \}\]/);
-  assert.doesNotMatch(activityGet, /prisma\./);
+  assert.match(activityGet, /listSchoolActivity\(transaction, schoolId, parsed\.data\.page\)/);
+  assert.doesNotMatch(activity, /prisma\./);
   assert.match(activity, /function lockActivitySchool/);
   assert.match(activity, /FOR SHARE/);
   assert.match(activity, /SchoolPrincipalContextError/);
