@@ -73,6 +73,15 @@ test("tenant review endpoint revalidates administrators and school lifecycle for
   assert.match(route, /status: "APPROVED"/);
   assert.match(route, /pg_advisory_xact_lock/);
   assert.ok(route.includes("student-directory-import:${schoolId}"));
+  const removal = fs.readFileSync(
+    "src/app/api/tenant-management/schools/[schoolId]/student-removals/route.ts",
+    "utf8"
+  );
+  assert.ok(removal.includes("student-directory-import:${schoolId}"),
+    "Roster archive and request approval must serialize on the shared school directory-write lock.");
+  const removalAdvisoryLock = removal.indexOf("pg_advisory_xact_lock");
+  const removalDirectoryLock = removal.indexOf('FROM "StudentDirectory"', removalAdvisoryLock);
+  assert.ok(removalAdvisoryLock >= 0 && removalDirectoryLock > removalAdvisoryLock);
   assert.match(route, /FROM "StudentDirectory"[\\s\\S]*?FOR UPDATE/);
   assert.match(route, /FROM "User"[\\s\\S]*?FOR SHARE/);
   assert.match(route, /FROM "StudentSchoolRemoval"[\\s\\S]*?FOR SHARE/);
