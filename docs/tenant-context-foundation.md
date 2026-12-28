@@ -94,3 +94,6 @@ The profile-media byte-boundary regression also verifies decimal Content-Length 
 
 
 The multipart reader returns the assembled `ArrayBuffer` directly to the Fetch Request constructor, avoiding typed-array generic ambiguity while preserving the enforced stream-size ceiling.
+
+
+Profile and profile-media routes pass the session's expected `sessionVersion` into the principal helper whenever the authenticated session projection exposes it. This makes the routes compatible with the separate account-wide session-revocation foundation without introducing a dependency on its schema migration into this branch.
