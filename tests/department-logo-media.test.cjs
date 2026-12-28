@@ -45,3 +45,10 @@ test("profile media multipart payload is streamed under a hard request-size ceil
   assert.match(source, /new Request\(request\.url[\s\S]*body[\s\S]*\.formData\(\)/);
   assert.match(source, /MediaRequestBodyTooLargeError[\s\S]*status: 413/);
 });
+
+
+test("profile media transaction binds the current session generation when available", () => {
+  const source = fs.readFileSync("src/app/api/profile/media/route.ts", "utf8");
+  assert.match(source, /sessionVersion = "sessionVersion" in user/);
+  assert.match(source, /\{ sessionVersion \}/);
+});
