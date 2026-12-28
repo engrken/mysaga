@@ -3367,3 +3367,12 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added a source regression to `tests/fcu-grade-format.test.cjs`, already executed by the existing `test:scorebook-layout` script. It checks principal binding, demo denial, body limit/error handling, transaction-client-only writes and audit ordering.
 - Source-only verification was performed against the exact GitHub branch contents. No local clone, local test, type-check, lint or build was executed in this environment; normal PR CI remains the required executable gate.
 - No Neon endpoint/compute/branch/query, schema/migration, Production data, RLS policy, database role/grant, R2/Cloudflare object or setting, Vercel environment/secret/deployment, OAuth/Drive permission, workflow dispatch/rerun, merge or deployment was used.
+
+
+## 2026-12-28 — Profile image and school logo metadata transaction (source/CI only)
+
+- Migrated `POST /api/profile/media` user and school metadata reads/writes from root Prisma to `withSchoolPrincipalContextTransaction`. The profile image update is constrained to the exact signed-in user and school; school/department logo metadata is constrained to the session school.
+- Demo accounts cannot persist profile or school images. The route now maps stale/disabled principal failures to 403 and missing profile/school records to 404.
+- External Blob upload remains before the database transaction, and deletion of the prior Blob remains after the transaction commits. If authorization or persistence fails, the newly uploaded Blob is best-effort deleted. This avoids holding DB locks during provider I/O and avoids removing the previous image before metadata changes commit.
+- Extended `tests/department-logo-media.test.cjs`, already included by `test:department-logo`, to assert transaction-client-only metadata operations and provider/transaction ordering.
+- Source inspection only; no local test/type-check/lint/build was run. No Vercel Blob object, token, environment, Neon resource, Production data, database policy/grant, deployment, or workflow dispatch was touched.
