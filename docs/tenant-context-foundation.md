@@ -113,3 +113,6 @@ The tenant inventory now distinguishes public catalog and platform health from t
 - Package and connected Vercel runtime both use Node `24.x`. Vercel supports Node 24 and 26 (26 is the new-project default); retain 24 until compatibility checks justify a controlled switch.
 - Flat ESLint Next presets, baseline response security headers, and global Git deployment disablement are already present.
 - R2 application-side limits and dry-run-first cleanup safeguards are source-documented. The real Cloudflare bucket/access configuration remains a separate, unverified control-plane boundary and must not be inferred from environment-variable listings. No live storage call or provider setting change was made.
+
+
+The profile-media Content-Length test now uses an exact source-string assertion for the decimal-digit validator, avoiding an over-escaped test regular expression.
