@@ -360,3 +360,17 @@ The transaction-context foundation is now used by the following protected applic
 - The assertions have been corrected to use literal source checks. Dependency Security, Secret Scan and Live Quiz PostgreSQL integration were green on the initial aggregate run; complete regression, TypeScript, lint and Next.js build remain unverified until a fresh run on the corrected head.
 - #413 is tied to the pre-fix head and is validation-only. A replacement validation branch/PR must run against the corrected PR #411 head; neither validation PR may be merged or deployed.
 - This is source/CI-only work. No SAGA Neon/Production DB, migration, RLS/grant, R2/Cloudflare, Vercel setting, secret or Google Drive permission mutation was made.
+
+
+## 27. SAGA activity-query source contract correction (2026-12-28)
+
+The PR #414 aggregate regression run passed Prisma schema validation and the Learning Management/Workspace regression tests, then exposed a source-contract assertion scoped too narrowly: it searched inside the activity route's GET function for `transaction.auditEvent.findMany`, although the handler correctly delegates that query to `listSchoolActivity(transaction, schoolId, page)`.
+
+The test now inspects the extracted helper for:
+- actor school scope and exclusion of score events;
+- school-entity event inclusion;
+- deterministic `createdAt`/ID ordering and `pageSize + 1`;
+- the GET handler's manager/admin transaction branches and helper invocation with the transaction client;
+- the absence of root-Prisma reads in the route.
+
+This correction changes the regression test only, not the endpoint implementation. The integrated run must be repeated on the corrected commit before calling TypeScript, lint and build complete.
