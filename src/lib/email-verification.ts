@@ -58,7 +58,7 @@ export function issueEmailChangeChallenge(binding: string[], currentEmail: strin
       sendPortalEmail({
         to: newEmail,
         subject: "SAGA email change code for your new address",
-        text: `Use ${newCode} in SAGA to verify this as your new sign-in email.\n\nThe code expires in 10 minutes. If you did not request this change, you can ignore this email.`
+        text: `Use ${newCode} in SAGA to verify this as your new sign-in email.\n\nThe code expires in 10 minutes. If you did not request this change, you can ignore this message.`
       })
     ]);
     if (results.some(result => result.status === "rejected")) throw new Error("EMAIL_CHANGE_DELIVERY_FAILED");
@@ -67,72 +67,58 @@ export function issueEmailChangeChallenge(binding: string[], currentEmail: strin
 
 async function issueChallenge(binding: string[], code: string, deliver: () => Promise<void>) {
   const id = opaqueChallengeId();
+  const now = new Date();
   const bindingHash = emailChallengeBindingHash(binding);
   const codeHash = emailChallengeCodeHash(id, code);
-  const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+  const expiresAt = new Date(now.getTime() + 10 * 60 * 1000);
 
-  // Store exactly one challenge under its opaque ID + keyed binding capability.
-  // Do not prune every expired challenge in a public request: retention cleanup
-  // is a separate bounded worker capability.
-  await prisma.$transaction(async transaction => {
-    await withPublicEmailChallengeContextInTransaction(
+  // An OTP is a pre-session identity record, not a cross-tenant cleanup
+  // capability. Create and later remove only this exact opaque ID + keyed
+  // binding hash. Expired-row pruning belongs to a separate bounded worker.
+  await prisma.$transaction(transaction =>
+    withPublicEmailChallengeContextInTransaction(
       transaction,
       { id, bindingHash },
-      async challengeTx => {
-        await challengeTx.emailVerificationChallenge.create({
-          data: { id, bindingHash, codeHash, expiresAt }
-        });
-      }
-    );
-  });
+      challengeTx => challengeTx.emailVerificationChallenge.create({
+        data: { id, bindingHash, codeHash, expiresAt }
+      })
+    )
+  );
 
   try {
-    // Provider calls remain outside the database transaction.
     await deliver();
   } catch (error) {
-    await prisma.$transaction(async transaction => {
-      await withPublicEmailChallengeContextInTransaction(
+    await prisma.$transaction(transaction =>
+      withPublicEmailChallengeContextInTransaction(
         transaction,
         { id, bindingHash },
-        async challengeTx => {
-          await challengeTx.emailVerificationChallenge.deleteMany({ where: { id, bindingHash } });
-        }
-      );
-    });
+        challengeTx => challengeTx.emailVerificationChallenge.deleteMany({ where: { id, bindingHash } })
+      )
+    );
     throw error;
   }
   return id;
 }
 
 export async function consumeEmailChallenge(
-  db: Prisma.TransactionClient,
+  db: Pick<Prisma.TransactionClient, "emailVerificationChallenge">,
   binding: string[],
   id: string,
   code: string
 ) {
   const now = new Date();
-  const bindingHash = emailChallengeBindingHash(binding);
-  return withPublicEmailChallengeContextInTransaction(
-    db,
-    { id, bindingHash },
-    async challengeTx => {
-      const where = {
-        id,
-        bindingHash,
-        usedAt: null,
-        expiresAt: { gt: now },
-        attempts: { lt: 5 }
-      };
-      const result = await challengeTx.emailVerificationChallenge.updateMany({
-        where: { ...where, codeHash: emailChallengeCodeHash(id, code) },
-        data: { usedAt: now }
-      });
-      if (result.count === 1) return true;
-      await challengeTx.emailVerificationChallenge.updateMany({
-        where,
-        data: { attempts: { increment: 1 } }
-      });
-      return false;
-    }
-  );
+  const where = {
+    id,
+    bindingHash: digest(["binding", ...binding]),
+    usedAt: null,
+    expiresAt: { gt: now },
+    attempts: { lt: 5 }
+  };
+  const result = await db.emailVerificationChallenge.updateMany({
+    where: { ...where, codeHash: digest(["code", id, code]) },
+    data: { usedAt: now }
+  });
+  if (result.count === 1) return true;
+  await db.emailVerificationChallenge.updateMany({ where, data: { attempts: { increment: 1 } } });
+  return false;
 }

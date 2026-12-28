@@ -1,3 +1,10 @@
+## 2026-12-28 — Session-generation enforcement in class chat, quiz access and invitation OTP helpers (source-only)
+
+- Replaced preflight-only class chat and LMS quiz access checks with transaction-scoped principal validation carrying the current account session generation.
+- Updated Live Quiz join and answer operations to use row-locked principal context for protected reads/writes and outbox dispatch.
+- Refined email verification challenge helpers so they can operate on a caller-owned transaction client, allowing issuance/consumption/cleanup to remain in the validated tenant transaction instead of starting a nested transaction.
+- No tests, builds or workflows were run. No database, provider credential, secret, R2 object, merge or deployment was changed.
+
 ## 2026-12-28 — Account session generation propagated to Google OAuth and Engineering HQ (source-only Draft)
 
 - Added a purpose-bound Google OAuth principal helper that verifies the exact signed account generation under the transaction-scoped school principal lock, including the current school lifecycle.
