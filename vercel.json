@@ -12,5 +12,8 @@
       "main": false,
       "qa-preview": false
     }
-  }
+  },
+  "regions": [
+    "sin1"
+  ]
 }
