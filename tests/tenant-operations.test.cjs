@@ -90,3 +90,38 @@ test("school settings routes bind profile reads and writes to revalidated admin 
     "School profile changes must share the new-school creation advisory lock.");
   assert.doesNotMatch(route, /prisma\.school\.(findUnique|findFirst|update)/);
 });
+
+test("school activity history is read only in a revalidated tenant transaction", () => {
+  const route = fs.readFileSync(
+    path.join(__dirname, "../src/app/api/tenant-management/schools/[schoolId]/activity/route.ts"),
+    "utf8"
+  );
+  const getStart = route.indexOf("export async function GET");
+  const helperEnd = route.indexOf("function activityAuthorizationFailure", getStart);
+  assert.ok(getStart >= 0 && helperEnd > getStart);
+  const getRoute = route.slice(getStart, helperEnd);
+
+  assert.ok(getRoute.includes("requireSchoolAdmin(schoolId)"));
+  assert.ok(getRoute.includes("withSchoolActivityReadTransaction"));
+  assert.ok(!getRoute.includes("prisma."));
+  assert.ok(!getRoute.includes("tenantManagerIdentity"));
+  assert.ok(getRoute.includes("transaction.auditEvent.findMany"));
+
+  assert.ok(route.includes("withSchoolPrincipalContextTransaction"));
+  assert.ok(route.includes("isSchoolAdmin: true"));
+  assert.ok(route.includes("TENANT_MANAGER_ACCESS_REVOKED"));
+  assert.ok(route.includes("configuredTenantManagerEmail()"));
+  assert.ok(route.includes("FOR SHARE"));
+  assert.ok(route.includes("activityAuthorizationFailure"));
+
+  assert.ok(route.includes('entity: "school", entityId: schoolId'));
+  assert.ok(route.includes('entity: { not: "score" }'));
+  assert.ok(route.includes("skip: (parsed.data.page - 1) * pageSize"));
+  assert.ok(route.includes("take: pageSize + 1"));
+  assert.ok(route.includes("events: rows.slice(0, pageSize)"));
+  assert.ok(route.includes("hasMore: rows.length > pageSize"));
+
+  // Activity is retained for platform-manager review even if a school becomes inactive.
+  assert.ok(route.includes("An inactive school's history remains visible"));
+  assert.ok(!route.includes("subscriptionStatus !== \"ACTIVE\""));
+});
