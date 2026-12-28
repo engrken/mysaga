@@ -3390,3 +3390,9 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Only after the bounded byte read does the route construct a bounded Request and parse FormData; the tenant transaction/Blob ordering from the previous tranche is unchanged.
 - Added source assertions to `tests/department-logo-media.test.cjs`; no new dependency or runtime service was introduced.
 - Source review only. No local test/type-check/lint/build, Blob operation, Vercel setting, Neon access, Production write, workflow dispatch, merge or deployment was performed.
+
+
+### Profile-media Content-Length parser review
+
+- Final source review caught an over-escaped digit-class in the new early Content-Length validator, which would have rejected ordinary numeric length headers. Corrected it to the decimal-digit pattern and strengthened the regression assertion to detect future escaping errors.
+- Corrected the old-Blob ordering assertion to compare against the actual principal-transaction invocation rather than the import statement. The Blob/database sequencing itself is unchanged.
