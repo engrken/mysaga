@@ -3401,3 +3401,9 @@ The all-user rollout remains the release target: all regular authenticated teach
 ### Multipart body type compatibility refinement
 
 - Refined the bounded multipart reader to assemble and return an `ArrayBuffer` directly. The rebuilt Request now receives an explicit BodyInit-compatible byte buffer, avoiding TypeScript typed-array generic ambiguity across the project's DOM/Node type definitions. The stream cap and request behavior are unchanged.
+
+
+### Session-generation binding for profile operations
+
+- Both profile metadata and profile-media principal transactions now pass through the signed session's expected `sessionVersion` when the session projection exposes it. The field is feature-compatible with the in-progress account-wide revocation foundation; older sessions/projections without that field continue to use the existing locked ID/school/role revalidation until the revocation foundation is integrated.
+- Regression assertions were added to the profile and media source tests. This does not alter session issuance, the account-revocation migration or session cookies.
