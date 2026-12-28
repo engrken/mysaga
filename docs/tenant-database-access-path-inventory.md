@@ -443,3 +443,11 @@ The corrected activity-history and FCU Drive source contracts passed on the vali
 - The grant audit event is transaction-bound. Regression checks cover bounded body, password revalidation, exact row locks, PENDING-before-provider ordering and the no-revocation/public-sharing safeguards.
 - No Drive API or permission action was executed during this code change. The combined stack still requires a new main-targeted test/type-check/lint/build validation after PR #412 and this grant tranche are finalized.
 - Other callers of the shared root-Prisma grant wrapper, additional cross-school operations, Production RLS/grants and restricted-role two-school tests remain open.
+
+
+## 28. FCU pilot grant retry and lock refinement (2026-12-28; source/CI only)
+
+- Owner GoogleDriveConnection token and identity fields are now selected from the same `FOR SHARE` row lock. The two Enrollment/student/GoogleIdentity rows are locked in deterministic Enrollment ID order.
+- Existing permission intents are reset to PENDING with current validated owner/recipient/class metadata on retry, while retaining prior permission ID and SAGA-managed ownership metadata. Final success/failure status is recorded via transaction-client helpers.
+- Provider error details are not stored raw in the permission ledger. A failed post-provider database update leaves the pending intent visible. The flow does not revoke or roll back pre-existing Drive access.
+- Regression coverage for the owner lock, deterministic enrollment lock order and retry metadata is included in `tests/google-drive-audit-runner.test.mjs`.
