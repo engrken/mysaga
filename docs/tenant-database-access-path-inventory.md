@@ -284,3 +284,6 @@ The transaction-context foundation is now used by the following protected applic
 
 
 - The Content-Length regression now checks the exact source string for the decimal-digit validator, avoiding regex meta-escaping ambiguity.
+
+
+- Profile-media metadata replacement now locks the exact User row or same-school School row with `FOR UPDATE` before reading the previous Blob path. This serializes concurrent profile-image and school-logo replacements so cleanup cannot delete an object that another request has just made current. Provider calls remain outside the transaction.
