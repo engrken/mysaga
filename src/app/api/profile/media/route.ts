@@ -51,8 +51,8 @@ async function readRequestBodyLimited(request: Request): Promise<ArrayBuffer> {
 
 export async function POST(request: Request) {
   const user = await getSession();
-  const sessionVersion = "sessionVersion" in user && typeof user.sessionVersion === "number" ? user.sessionVersion : undefined;
   if (!user) return NextResponse.json({ error: "Sign in to upload a profile image." }, { status: 401 });
+  const sessionVersion = "sessionVersion" in user && typeof user.sessionVersion === "number" ? user.sessionVersion : undefined;
   if (user.isDemo) return NextResponse.json({ error: "Demo accounts cannot upload profile or school images." }, { status: 423 });
   let form: FormData;
   try {
