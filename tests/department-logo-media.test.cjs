@@ -14,3 +14,19 @@ test("department logo upload persists to its own school field and blob prefix", 
   assert.match(source, /const field = kind === "school-logo" \? "logoPath" : "departmentLogoPath"/);
   assert.match(source, /data: \{ \[field\]: pathname \}/);
 });
+
+
+test("profile image and school logo metadata are committed under the authenticated tenant principal", () => {
+  const source = fs.readFileSync("src/app/api/profile/media/route.ts", "utf8");
+  assert.match(source, /withSchoolPrincipalContextTransaction/);
+  assert.match(source, /id: user\.id[\s\S]*schoolId: user\.schoolId[\s\S]*role: user\.role/);
+  assert.match(source, /tx\.user\.findFirst/);
+  assert.match(source, /tx\.user\.updateMany/);
+  assert.match(source, /tx\.school\.findUnique/);
+  assert.match(source, /tx\.school\.update/);
+  assert.match(source, /SchoolPrincipalContextError/);
+  assert.match(source, /user\.isDemo[\s\S]*status: 423/);
+  assert.doesNotMatch(source, /\bprisma\./, "profile media metadata must not escape through root Prisma");
+  assert.ok(source.indexOf("await put(") < source.indexOf("withSchoolPrincipalContextTransaction"), "Blob upload must complete before the database transaction");
+  assert.ok(source.indexOf("withSchoolPrincipalContextTransaction") < source.indexOf("await del(previousPath)"), "old Blob deletion must occur after the metadata transaction commits");
+});
