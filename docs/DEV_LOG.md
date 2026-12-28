@@ -3546,3 +3546,14 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Google Chat integration passed ISO workbook tests, Prisma/schema and isolated migration checks, Google Chat OAuth and Drive/Learning upload contracts, TypeScript, and the full application build/test suite.
 - The earlier test-only defects were corrected without changing the endpoint authorization behavior. The FCU Drive route's type declaration contract is now aligned with the actual exported transaction inventory functions.
 - PR #414 remains Draft and validation-only. The actual security PRs remain unmerged and in their existing dependency order. No SAGA Neon/Production database, R2/Cloudflare settings, Vercel environment/secrets, Drive permissions, or production deployment were touched.
+
+
+### Platform runtime and R2 secret review — 2026-12-28
+
+- Verified both repositories use Next.js 16.5.3 and Vercel Node 24.x. CLEAR's ESLint config imports eslint-config-next/core-web-vitals and eslint-config-next/typescript, matching SAGA's presets.
+- Reviewed SAGA Vercel project settings: Hobby plan, basic build machine, 300-second function timeout, and Node 24.x. The configured default Function region was iad1 while the primary SAGA Neon region is Singapore. Moved the Vercel project Function default region to sin1 and mirrored it in vercel.json. Git deployment remains disabled; no deployment was created.
+- Vercel environment metadata shows SAGA R2 endpoint/access key/secret values are typed as Secrets for Production and Preview. Their values were not retrieved. The exact R2_BUCKET_NAME and cleanup-maintenance role could not be confirmed because the Vercel environment listing is truncated; do not infer absence from a partial list.
+- Vercel flagged BLOB_READ_WRITE_TOKEN as a readable secret in both SAGA and CLEAR. Changed only its type to Secret; existing token values and target environments were preserved. Read-back confirms type=sensitive, visibility=secret, and no security warning on both projects.
+- Existing R2 source protections are present and CI-tested: six private presigned PUT handlers sign the exact validated content length; finalization checks provider object metadata; upload caps are 3 MiB ordinary and 5 MiB Content Canvas/Class Chat; orphan cleanup is a manual dry-run-first script with 7-day minimum age, allowlisted prefixes and repeated database reference checks.
+- Cloudflare bucket lifecycle/retention/versioning/public access and actual token bucket scope cannot be read through the connected GitHub/Vercel tools. No Cloudflare access token was retrieved, no bucket policy or lifecycle was changed, and no R2 objects were listed/deleted.
+- PR #365 session-revocation code and additive migration are up to date with main, and its six automatic workflows passed. Its separate comprehensive auth/tenant workflow is still manual-only; it was not dispatched.
