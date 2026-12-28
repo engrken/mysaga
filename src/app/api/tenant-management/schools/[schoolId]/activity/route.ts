@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import type { Prisma } from "@/generated/prisma/client";
 import { configuredTenantManagerEmail, requireSchoolAdmin } from "@/lib/auth";
-import { TenantManagerContextError, withTenantManagerContextTransaction } from "@/lib/tenant-context";
 import {
   SchoolPrincipalContextError,
-  withSchoolPrincipalContextTransaction
+  TenantManagerContextError,
+  withSchoolPrincipalContextTransaction,
+  withTenantManagerContextTransaction
 } from "@/lib/tenant-context";
 
 type Context = { params: Promise<{ schoolId: string }> };
@@ -12,7 +14,7 @@ const listSchema = z.object({ page: z.coerce.number().int().min(1).max(1000).def
 const pageSize = 20;
 
 async function lockActivitySchool(
-  transaction: Parameters<Parameters<typeof withTenantManagerContextTransaction>[2]>[0],
+  transaction: Prisma.TransactionClient,
   schoolId: string
 ): Promise<void> {
   const rows = await transaction.$queryRaw<Array<{ id: string }>>`
@@ -25,7 +27,7 @@ async function lockActivitySchool(
 }
 
 async function listSchoolActivity(
-  transaction: Parameters<Parameters<typeof withTenantManagerContextTransaction>[2]>[0],
+  transaction: Prisma.TransactionClient,
   schoolId: string,
   page: number
 ) {
@@ -104,10 +106,8 @@ export async function GET(request: Request, { params }: Context) {
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     if (error instanceof TenantManagerContextError ||
-        (error instanceof Error && (
-          error.message === "SCHOOL_ADMIN_ACCESS_REVOKED" ||
-          error instanceof SchoolPrincipalContextError
-        ))) {
+        error instanceof SchoolPrincipalContextError ||
+        (error instanceof Error && error.message === "SCHOOL_ADMIN_ACCESS_REVOKED")) {
       return NextResponse.json(
         { error: "School administrator access is no longer valid. Refresh the page and sign in again." },
         { status: 403, headers: { "Cache-Control": "no-store" } }
@@ -117,12 +117,6 @@ export async function GET(request: Request, { params }: Context) {
       return NextResponse.json(
         { error: "School workspace not found." },
         { status: 404, headers: { "Cache-Control": "no-store" } }
-      );
-    }
-    if (error instanceof SchoolPrincipalContextError) {
-      return NextResponse.json(
-        { error: "The school workspace is not active for activity access." },
-        { status: 403, headers: { "Cache-Control": "no-store" } }
       );
     }
     throw error;
