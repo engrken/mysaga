@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
+import { withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { googleChatAccessToken, googleChatRequest } from "@/lib/google-chat";
 import { academicPeriodPrismaFilter } from "@/lib/academic-period";
 import { hasApprovedGoogleChatScopes } from "@/lib/google-chat-scopes";
@@ -32,6 +33,14 @@ function summarizeMemberships(statuses: Array<{ status: string }>) {
 export async function GET(request: Request) {
   const user = await getSession();
   if (!user || user.isDemo) return NextResponse.json({ error: "Unauthorized" }, { status: 401, headers: cacheHeaders });
+  if (user.role !== "TEACHER" && user.role !== "STUDENT") {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 403, headers: cacheHeaders });
+  }
+  const withUserContext = <T>(operation: (transaction: Prisma.TransactionClient) => Promise<T>) =>
+    withSchoolPrincipalContextTransaction(
+      { id: user.id, schoolId: user.schoolId, role: user.role, sessionVersion: user.sessionVersion, isDemo: user.isDemo },
+      operation
+    );
 
   const searchParams = new URL(request.url).searchParams;
   const academicYear = searchParams.get("academicYear")?.trim() ?? "";
@@ -62,18 +71,20 @@ export async function GET(request: Request) {
       }
     } as const;
 
-    let subjects = await prisma.subject.findMany({
+    let subjects = await withUserContext(transaction => transaction.subject.findMany({
       where: { schoolId: user.schoolId, teacherId: user.id, ...periodFilter },
       orderBy: [{ academicYear: "desc" }, { term: "desc" }, { code: "asc" }],
       select: subjectSelect
-    });
+    }));
 
     // Resolve older linked Spaces whose canonical URI has not yet been stored.
     const missingUris = subjects.filter(item => item.googleChatSpace && !trustedSpaceUri(item.googleChatSpace.spaceUri));
     if (missingUris.length) {
-      const connection = await prisma.googleChatConnection.findUnique({
-        where: { schoolId_teacherId: { schoolId: user.schoolId, teacherId: user.id } }
-      });
+      const connection = await withUserContext(transaction =>
+        transaction.googleChatConnection.findUnique({
+          where: { schoolId_teacherId: { schoolId: user.schoolId, teacherId: user.id } }
+        })
+      );
       if (connection && hasApprovedGoogleChatScopes(connection.scopes)) {
         try {
           const token = await googleChatAccessToken(connection);
@@ -83,17 +94,19 @@ export async function GET(request: Request) {
             const remote = await googleChatRequest<{ spaceUri?: string }>(token, space.spaceName);
             const spaceUri = trustedSpaceUri(remote.spaceUri);
             if (spaceUri) {
-              await prisma.googleChatSpace.update({
-                where: { id: space.id },
-                data: { spaceUri }
-              });
+              await withUserContext(transaction =>
+                transaction.googleChatSpace.update({
+                  where: { id: space.id, schoolId: user.schoolId },
+                  data: { spaceUri }
+                })
+              );
             }
           }));
-          subjects = await prisma.subject.findMany({
+          subjects = await withUserContext(transaction => transaction.subject.findMany({
             where: { schoolId: user.schoolId, teacherId: user.id, ...periodFilter },
             orderBy: [{ academicYear: "desc" }, { term: "desc" }, { code: "asc" }],
             select: subjectSelect
-          });
+          }));
         } catch {
           // A temporarily unavailable Google token should not hide SAGA class conversations.
         }
@@ -124,7 +137,7 @@ export async function GET(request: Request) {
   }
 
   if (user.role === "STUDENT") {
-    const records = await prisma.enrollment.findMany({
+    const records = await withUserContext(transaction => transaction.enrollment.findMany({
       where: {
         subject: {
           schoolId: user.schoolId,
@@ -160,7 +173,7 @@ export async function GET(request: Request) {
           }
         }
       }
-    });
+    }));
 
     const uniqueClasses = new Map<string, {
       subjectId: string;

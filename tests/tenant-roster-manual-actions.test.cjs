@@ -123,9 +123,11 @@ test("school-level student removal is reversible, audited, and preserves academi
   const registrationTxEnd = registration.indexOf("if (!user)", registrationTxStart);
   const registrationTx = registration.slice(registrationTxStart, registrationTxEnd);
   const registrationDirectoryLock = registrationTx.indexOf('FROM "StudentDirectory"');
-  const registrationRemovalCheck = registrationTx.indexOf("tx.studentSchoolRemoval.findFirst");
-  assert.ok(registrationDirectoryLock >= 0 && registrationRemovalCheck > registrationDirectoryLock);
-  assert.match(registrationTx, /studentNumber: normalizedStudentNumber!, restoredAt: null/);
+  const registrationRemovalCheck = registrationTx.lastIndexOf("studentSchoolRemoval.findFirst");
+  assert.ok(registrationDirectoryLock >= 0 && registrationRemovalCheck > registrationDirectoryLock,
+    "Registration must recheck active removal after taking the StudentDirectory row lock.");
+  assert.match(registrationTx.slice(registrationRemovalCheck), /studentNumber: normalizedStudentNumber!, restoredAt: null/);
+  assert.match(registrationTx.slice(registrationRemovalCheck), /if \(activeRemoval\) throw new Error\("STUDENT_REMOVED"\)/);
   assert.match(registration, /error\.message === "STUDENT_REMOVED"[\s\S]*?status: 409/);
 
   const removalDirectoryLock = removal.indexOf('FROM "StudentDirectory"');

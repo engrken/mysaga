@@ -1,7 +1,9 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
-import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
+import { withSchoolContextTransaction } from "@/lib/tenant-context";
 import { readGoogleOAuthReturnTarget, type GoogleOAuthReturnTarget } from "@/lib/google-oauth-return";
+import { withGoogleOAuthPrincipalTransaction, type GoogleOAuthStatePayload } from "@/lib/google-oauth-principal";
 import { GOOGLE_CHAT_ADMIN_SCOPES, GOOGLE_CHAT_IDENTITY_SCOPES, GOOGLE_CHAT_SCOPE, hasGoogleChatScopes, hasApprovedGoogleChatScopes, hasOnlyGoogleChatScopes } from "@/lib/google-chat-scopes";
 import { DEMO_SCHOOL_ID } from "@/lib/demo-access";
 
@@ -43,7 +45,7 @@ export function decryptGoogleToken(value: string) {
 }
 
 export async function createGoogleOAuthUrl(
-  user: { id: string; schoolId: string },
+  user: { id: string; schoolId: string; sessionVersion: number },
   returnTarget: GoogleOAuthReturnTarget
 ) {
   const clientId = requiredEnv("GOOGLE_CLIENT_ID");
@@ -52,6 +54,7 @@ export async function createGoogleOAuthUrl(
     uid: user.id,
     sid: user.schoolId,
     purpose: "google-chat-oauth",
+    sessionVersion: user.sessionVersion,
     ...returnTarget
   })
     .setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("10m").setJti(randomBytes(16).toString("hex")).sign(oauthKey());
@@ -71,11 +74,12 @@ export async function createGoogleOAuthUrl(
 
 async function verifyGoogleOAuthState(state: string) {
   const { payload } = await jwtVerify(state, oauthKey(), { algorithms: ["HS256"] });
-  if (payload.purpose !== "google-chat-oauth" || typeof payload.uid !== "string" || typeof payload.sid !== "string") {
+  if (payload.purpose !== "google-chat-oauth" || typeof payload.uid !== "string" || typeof payload.sid !== "string" ||
+      typeof payload.sessionVersion !== "number" || !Number.isSafeInteger(payload.sessionVersion) || payload.sessionVersion < 0) {
     throw new Error("Invalid Google authorization state.");
   }
   const returnTarget = readGoogleOAuthReturnTarget(payload, new URL(requiredEnv("GOOGLE_REDIRECT_URI")).origin);
-  return { payload, ...returnTarget };
+  return { payload: payload as GoogleOAuthStatePayload, ...returnTarget };
 }
 
 export async function getGoogleOAuthReturnTarget(state: string) {
@@ -87,10 +91,25 @@ export async function completeGoogleOAuth(code: string, state: string) {
   const stateData = await verifyGoogleOAuthState(state);
   const { payload } = stateData;
   if (payload.sid === DEMO_SCHOOL_ID) throw new Error("Demo accounts cannot connect Google Chat.");
-  const user = await prisma.user.findFirst({
-    where: { id: payload.uid as string, schoolId: payload.sid as string, role: "TEACHER", emailVerifiedAt: { not: null }, disabledAt: null },
-    select: { id: true, schoolId: true }
-  });
+  const principal = {
+    id: payload.uid,
+    schoolId: payload.sid,
+    role: "TEACHER" as const,
+    sessionVersion: payload.sessionVersion
+  };
+  const user = await withGoogleOAuthPrincipalTransaction(principal, async transaction =>
+    await transaction.user.findFirst({
+      where: {
+        id: principal.id,
+        schoolId: principal.schoolId,
+        role: principal.role,
+        sessionVersion: principal.sessionVersion,
+        disabledAt: null,
+        emailVerifiedAt: { not: null }
+      },
+      select: { id: true, schoolId: true }
+    })
+  );
   if (!user) throw new Error("The teacher account is no longer available.");
 
   const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
@@ -129,41 +148,43 @@ export async function completeGoogleOAuth(code: string, state: string) {
     throw new Error("Google did not return a verified email address for this account.");
   }
 
-  const existingConnection = await prisma.googleChatConnection.findUnique({
-    where: { schoolId_teacherId: { schoolId: user.schoolId, teacherId: user.id } },
-    select: { encryptedRefreshToken: true, googleSubject: true, scopes: true }
-  });
-  if (!tokens.refresh_token && !existingConnection) {
-    throw new Error("Google did not grant offline access. Reconnect and approve the requested access.");
-  }
-  if (existingConnection && !tokens.refresh_token && !hasApprovedGoogleChatScopes(existingConnection.scopes)) {
-    throw new Error("Google did not issue a replacement refresh token with the reduced Space-only permissions. Remove SAGA's existing Google grant in Google Account Security Settings, then reconnect. This may require reconnecting Google Drive afterward.");
-  }
-
-  if (existingConnection && existingConnection.googleSubject !== identity.sub) {
-    const linkedSpaces = await prisma.googleChatSpace.count({ where: { schoolId: user.schoolId, teacherId: user.id } });
-    if (linkedSpaces > 0) {
-      throw new Error("This teacher already has class Spaces linked to a different Google account. Reconnect with the original account or unlink those Spaces first.");
+  await withGoogleOAuthPrincipalTransaction(principal, async transaction => {
+    const existingConnection = await transaction.googleChatConnection.findUnique({
+      where: { schoolId_teacherId: { schoolId: user.schoolId, teacherId: user.id } },
+      select: { encryptedRefreshToken: true, googleSubject: true, scopes: true }
+    });
+    if (!tokens.refresh_token && !existingConnection) {
+      throw new Error("Google did not grant offline access. Reconnect and approve the requested access.");
     }
-  }
-
-  await prisma.googleChatConnection.upsert({
-    where: { schoolId_teacherId: { schoolId: user.schoolId, teacherId: user.id } },
-    create: {
-      schoolId: user.schoolId, teacherId: user.id, googleSubject: identity.sub,
-      googleEmail: identity.email.toLowerCase(),
-      encryptedAccessToken: encryptGoogleToken(tokens.access_token),
-      encryptedRefreshToken: tokens.refresh_token ? encryptGoogleToken(tokens.refresh_token) : existingConnection!.encryptedRefreshToken,
-      accessTokenExpiresAt: new Date(Date.now() + Math.max(60, tokens.expires_in ?? 3600) * 1000),
-      scopes: tokens.scope!
-    },
-    update: {
-      googleSubject: identity.sub, googleEmail: identity.email.toLowerCase(),
-      encryptedAccessToken: encryptGoogleToken(tokens.access_token),
-      encryptedRefreshToken: tokens.refresh_token ? encryptGoogleToken(tokens.refresh_token) : existingConnection!.encryptedRefreshToken,
-      accessTokenExpiresAt: new Date(Date.now() + Math.max(60, tokens.expires_in ?? 3600) * 1000),
-      scopes: tokens.scope!
+    if (existingConnection && !tokens.refresh_token && !hasApprovedGoogleChatScopes(existingConnection.scopes)) {
+      throw new Error("Google did not issue a replacement refresh token with the reduced Space-only permissions. Remove SAGA's existing Google grant in Google Account Security Settings, then reconnect. This may require reconnecting Google Drive afterward.");
     }
+
+    if (existingConnection && existingConnection.googleSubject !== identity.sub) {
+      const linkedSpaces = await transaction.googleChatSpace.count({ where: { schoolId: user.schoolId, teacherId: user.id } });
+      if (linkedSpaces > 0) {
+        throw new Error("This teacher already has class Spaces linked to a different Google account. Reconnect with the original account or unlink those Spaces first.");
+      }
+    }
+
+    await transaction.googleChatConnection.upsert({
+      where: { schoolId_teacherId: { schoolId: user.schoolId, teacherId: user.id } },
+      create: {
+        schoolId: user.schoolId, teacherId: user.id, googleSubject: identity.sub!,
+        googleEmail: identity.email!.toLowerCase(),
+        encryptedAccessToken: encryptGoogleToken(tokens.access_token!),
+        encryptedRefreshToken: tokens.refresh_token ? encryptGoogleToken(tokens.refresh_token) : existingConnection!.encryptedRefreshToken,
+        accessTokenExpiresAt: new Date(Date.now() + Math.max(60, tokens.expires_in ?? 3600) * 1000),
+        scopes: tokens.scope!
+      },
+      update: {
+        googleSubject: identity.sub!, googleEmail: identity.email!.toLowerCase(),
+        encryptedAccessToken: encryptGoogleToken(tokens.access_token!),
+        encryptedRefreshToken: tokens.refresh_token ? encryptGoogleToken(tokens.refresh_token) : existingConnection!.encryptedRefreshToken,
+        accessTokenExpiresAt: new Date(Date.now() + Math.max(60, tokens.expires_in ?? 3600) * 1000),
+        scopes: tokens.scope!
+      }
+    });
   });
   return {
     email: identity.email.toLowerCase(),
@@ -174,7 +195,11 @@ export async function completeGoogleOAuth(code: string, state: string) {
 }
 
 export async function googleChatAccessToken(connection: {
-  id: string; encryptedAccessToken: string; encryptedRefreshToken: string; accessTokenExpiresAt: Date
+  id: string;
+  schoolId: string;
+  encryptedAccessToken: string;
+  encryptedRefreshToken: string;
+  accessTokenExpiresAt: Date;
 }) {
   if (connection.accessTokenExpiresAt.getTime() > Date.now() + 60_000) {
     return decryptGoogleToken(connection.encryptedAccessToken);
@@ -191,14 +216,19 @@ export async function googleChatAccessToken(connection: {
     cache: "no-store"
   });
   const data = await response.json().catch(() => null) as null | { access_token?: string; expires_in?: number };
-  if (!response.ok || !data?.access_token) throw new Error("Google connection expired or was revoked. Ask the teacher to reconnect Google Chat.");
-  await prisma.googleChatConnection.update({
-    where: { id: connection.id },
-    data: {
-      encryptedAccessToken: encryptGoogleToken(data.access_token),
-      accessTokenExpiresAt: new Date(Date.now() + Math.max(60, data.expires_in ?? 3600) * 1000)
-    }
-  });
+  if (!response.ok || !data?.access_token) {
+    throw new Error("Google connection expired or was revoked. Ask the teacher to reconnect Google Chat.");
+  }
+  const refreshedAt = new Date();
+  await withSchoolContextTransaction(connection.schoolId, transaction =>
+    transaction.googleChatConnection.update({
+      where: { id: connection.id, schoolId: connection.schoolId },
+      data: {
+        encryptedAccessToken: encryptGoogleToken(data.access_token!),
+        accessTokenExpiresAt: new Date(refreshedAt.getTime() + Math.max(60, data.expires_in ?? 3600) * 1000)
+      }
+    })
+  );
   return data.access_token;
 }
 
@@ -253,7 +283,7 @@ export async function getLiveGoogleChatSpace(input: {
       : 0;
     if (status !== 404 && status !== 410) throw error;
 
-    await prisma.$transaction(async transaction => {
+    await withSchoolContextTransaction(input.schoolId, async transaction => {
       const removed = await transaction.googleChatSpace.deleteMany({
         where: {
           schoolId: input.schoolId,
@@ -279,98 +309,177 @@ export async function getLiveGoogleChatSpace(input: {
 
 export async function syncGoogleChatEnrollment(enrollmentId: string, schoolId: string) {
   if (schoolId === DEMO_SCHOOL_ID) return { synced: false, reason: "demo-school" };
-  const enrollment = await prisma.enrollment.findFirst({
-    where: { id: enrollmentId, subject: { schoolId }, student: { is: { schoolId, role: "STUDENT", emailVerifiedAt: { not: null }, disabledAt: null } } },
-    select: {
-      id: true, student: { select: { id: true, googleIdentity: { select: { schoolId: true, googleSubject: true, googleEmail: true, emailVerifiedAt: true } } } },
-      subject: { select: { id: true, schoolId: true, teacherId: true, googleChatSpace: { select: { spaceName: true } } } }
-    }
-  });
-  if (!enrollment || !enrollment.subject.googleChatSpace) return { synced: false, reason: "not-configured" };
-  const studentId = enrollment.student?.id;
-  if (!studentId) return { synced: false, reason: "student-account-not-linked" };
-  const participants = await prisma.user.findMany({
-    where: { id: { in: [studentId, enrollment.subject.teacherId] }, schoolId, disabledAt: null },
-    select: { id: true, schoolId: true, role: true }
-  });
-  const studentUser = participants.find(item => item.id === studentId);
-  const teacherUser = participants.find(item => item.id === enrollment.subject.teacherId);
-  if (!studentUser || studentUser.role !== "STUDENT" || !teacherUser || teacherUser.role !== "TEACHER") {
-    return { synced: false, reason: "class-participant-unavailable" };
-  }
-  const identity = enrollment.student?.googleIdentity;
-  if (!identity || identity.schoolId !== schoolId || !identity.googleEmail || !identity.emailVerifiedAt) {
-    return { synced: false, reason: "missing-google-identity" };
-  }
-  const spaceName = enrollment.subject.googleChatSpace.spaceName;
-  const studentEmail = identity.googleEmail.trim().toLowerCase();
-  const [connection] = await prisma.googleChatConnection.findMany({
-    where: { schoolId, teacherId: enrollment.subject.teacherId }, take: 1
-  });
-  if (!connection) return { synced: false, reason: "teacher-not-connected" };
-  if (!hasApprovedGoogleChatScopes(connection.scopes) || !hasGoogleChatScopes(connection.scopes, [GOOGLE_CHAT_SCOPE.memberships])) {
-    return { synced: false, reason: "teacher-membership-scope-required" };
-  }
 
-  const sync = await prisma.googleChatMembershipSync.upsert({
-    where: { enrollmentId },
-    create: {
-      schoolId, subjectId: enrollment.subject.id, enrollmentId,
-      studentEmail, status: "PENDING"
-    },
-    update: { studentEmail, status: "PENDING", lastError: null }
-  });
-  try {
-    const token = await googleChatAccessToken(connection);
-    const membership = await googleChatRequest<{ name?: string; state?: string }>(
-      token, `${spaceName}/members`,
-      { method: "POST", body: JSON.stringify({ member: { name: `users/${studentEmail}`, type: "HUMAN" } }) }
-    );
-    await prisma.googleChatMembershipSync.update({
-      where: { id: sync.id },
-      data: {
-        googleMembershipName: membership.name ?? null,
-        status: membership.state === "INVITED" ? "INVITED" : "MEMBER",
-        attempts: { increment: 1 }, lastAttemptAt: new Date(), lastError: null
+  // Keep every database read/write in a school-scoped transaction. Google
+  // token exchange and Chat API calls deliberately occur after this transaction
+  // closes, never while a database connection is held across the network.
+  const state = await withSchoolContextTransaction(schoolId, async transaction => {
+    const enrollment = await transaction.enrollment.findFirst({
+      where: {
+        id: enrollmentId,
+        subject: { schoolId },
+        student: {
+          is: {
+            schoolId,
+            role: "STUDENT",
+            emailVerifiedAt: { not: null },
+            disabledAt: null
+          }
+        }
+      },
+      select: {
+        id: true,
+        student: {
+          select: {
+            id: true,
+            googleIdentity: {
+              select: {
+                schoolId: true,
+                googleSubject: true,
+                googleEmail: true,
+                emailVerifiedAt: true
+              }
+            }
+          }
+        },
+        subject: {
+          select: {
+            id: true,
+            schoolId: true,
+            teacherId: true,
+            googleChatSpace: { select: { spaceName: true } }
+          }
+        }
       }
     });
+    if (!enrollment || !enrollment.subject.googleChatSpace) {
+      return { kind: "skip" as const, reason: "not-configured" };
+    }
+    const studentId = enrollment.student?.id;
+    if (!studentId) return { kind: "skip" as const, reason: "student-account-not-linked" };
+
+    const participants = await transaction.user.findMany({
+      where: { id: { in: [studentId, enrollment.subject.teacherId] }, schoolId, disabledAt: null },
+      select: { id: true, schoolId: true, role: true }
+    });
+    const studentUser = participants.find(item => item.id === studentId);
+    const teacherUser = participants.find(item => item.id === enrollment.subject.teacherId);
+    if (!studentUser || studentUser.role !== "STUDENT" ||
+        !teacherUser || teacherUser.role !== "TEACHER") {
+      return { kind: "skip" as const, reason: "class-participant-unavailable" };
+    }
+
+    const identity = enrollment.student?.googleIdentity;
+    if (!identity || identity.schoolId !== schoolId || !identity.googleEmail || !identity.emailVerifiedAt) {
+      return { kind: "skip" as const, reason: "missing-google-identity" };
+    }
+
+    const [connection] = await transaction.googleChatConnection.findMany({
+      where: { schoolId, teacherId: enrollment.subject.teacherId },
+      take: 1
+    });
+    if (!connection) return { kind: "skip" as const, reason: "teacher-not-connected" };
+    if (!hasApprovedGoogleChatScopes(connection.scopes) ||
+        !hasGoogleChatScopes(connection.scopes, [GOOGLE_CHAT_SCOPE.memberships])) {
+      return { kind: "skip" as const, reason: "teacher-membership-scope-required" };
+    }
+
+    const spaceName = enrollment.subject.googleChatSpace.spaceName;
+    const studentEmail = identity.googleEmail.trim().toLowerCase();
+    const sync = await transaction.googleChatMembershipSync.upsert({
+      where: { enrollmentId },
+      create: {
+        schoolId,
+        subjectId: enrollment.subject.id,
+        enrollmentId,
+        studentEmail,
+        status: "PENDING"
+      },
+      update: { studentEmail, status: "PENDING", lastError: null }
+    });
+
+    return {
+      kind: "ready" as const,
+      connection,
+      sync,
+      spaceName,
+      subjectId: enrollment.subject.id,
+      teacherId: enrollment.subject.teacherId,
+      studentEmail
+    };
+  });
+
+  if (state.kind === "skip") return { synced: false, reason: state.reason };
+
+  try {
+    const token = await googleChatAccessToken(state.connection);
+    const membership = await googleChatRequest<{ name?: string; state?: string }>(
+      token,
+      `${state.spaceName}/members`,
+      { method: "POST", body: JSON.stringify({ member: { name: `users/${state.studentEmail}`, type: "HUMAN" } }) }
+    );
+    await withSchoolContextTransaction(schoolId, transaction =>
+      transaction.googleChatMembershipSync.update({
+        where: { id: state.sync.id, schoolId },
+        data: {
+          googleMembershipName: membership.name ?? null,
+          status: membership.state === "INVITED" ? "INVITED" : "MEMBER",
+          attempts: { increment: 1 },
+          lastAttemptAt: new Date(),
+          lastError: null
+        }
+      })
+    );
     return { synced: true, status: membership.state === "INVITED" ? "INVITED" : "MEMBER" };
   } catch (error) {
     const status = error && typeof error === "object" && "status" in error ? Number(error.status) : 0;
     const message = error instanceof Error ? error.message.slice(0, 500) : "Google Chat sync failed.";
+
     if (status === 404 || status === 410) {
       try {
-        const token = await googleChatAccessToken(connection);
+        const token = await googleChatAccessToken(state.connection);
         const liveSpace = await getLiveGoogleChatSpace({
           accessToken: token,
           schoolId,
-          subjectId: enrollment.subject.id,
-          teacherId: enrollment.subject.teacherId,
-          spaceName
+          subjectId: state.subjectId,
+          teacherId: state.teacherId,
+          spaceName: state.spaceName
         });
         if (liveSpace.deleted) return { synced: false, reason: "space-deleted" };
       } catch {
         // Preserve the original invitation failure unless Google confirms deletion.
       }
     }
-    await prisma.googleChatMembershipSync.update({
-      where: { id: sync.id },
-      data: { status: "FAILED", attempts: { increment: 1 }, lastAttemptAt: new Date(), lastError: message }
-    });
+
+    await withSchoolContextTransaction(schoolId, transaction =>
+      transaction.googleChatMembershipSync.update({
+        where: { id: state.sync.id, schoolId },
+        data: {
+          status: "FAILED",
+          attempts: { increment: 1 },
+          lastAttemptAt: new Date(),
+          lastError: message
+        }
+      })
+    );
+
     if (status === 409) {
       try {
-        const token = await googleChatAccessToken(connection);
+        const token = await googleChatAccessToken(state.connection);
         const existing = await googleChatRequest<{ name?: string; state?: string }>(
-          token, `${spaceName}/members/${encodeURIComponent(studentEmail)}`
+          token,
+          `${state.spaceName}/members/${encodeURIComponent(state.studentEmail)}`
         );
-        await prisma.googleChatMembershipSync.update({
-          where: { id: sync.id },
-          data: {
-            googleMembershipName: existing.name ?? null,
-            status: existing.state === "INVITED" ? "INVITED" : "MEMBER",
-            lastError: null
-          }
-        });
+        await withSchoolContextTransaction(schoolId, transaction =>
+          transaction.googleChatMembershipSync.update({
+            where: { id: state.sync.id, schoolId },
+            data: {
+              googleMembershipName: existing.name ?? null,
+              status: existing.state === "INVITED" ? "INVITED" : "MEMBER",
+              lastError: null
+            }
+          })
+        );
         return { synced: true, status: existing.state === "INVITED" ? "INVITED" : "MEMBER" };
       } catch {
         // A conflict is only treated as an existing membership after Google confirms it.
@@ -382,74 +491,123 @@ export async function syncGoogleChatEnrollment(enrollmentId: string, schoolId: s
 
 export async function removeGoogleChatEnrollment(enrollmentId: string, schoolId: string) {
   if (schoolId === DEMO_SCHOOL_ID) return { ok: true, skipped: true };
-  const sync = await prisma.googleChatMembershipSync.findFirst({
-    where: { enrollmentId, schoolId },
-    select: {
-      id: true, studentEmail: true, googleMembershipName: true,
-      subject: { select: { teacherId: true, googleChatSpace: { select: { spaceName: true } } } },
-      enrollment: { select: { studentUserId: true } }
+
+  const state = await withSchoolContextTransaction(schoolId, async transaction => {
+    const sync = await transaction.googleChatMembershipSync.findFirst({
+      where: { enrollmentId, schoolId },
+      select: {
+        id: true,
+        studentEmail: true,
+        googleMembershipName: true,
+        subject: {
+          select: {
+            teacherId: true,
+            googleChatSpace: { select: { spaceName: true } }
+          }
+        }
+      }
+    });
+    if (!sync) return { kind: "missing" as const };
+
+    const teacher = await transaction.user.findFirst({
+      where: { id: sync.subject.teacherId, schoolId, role: "TEACHER", disabledAt: null },
+      select: { id: true }
+    });
+    if (!teacher) return { kind: "skipped" as const };
+
+    if (!sync.subject.googleChatSpace) {
+      await transaction.googleChatMembershipSync.update({
+        where: { id: sync.id, schoolId },
+        data: { status: "REMOVED", lastError: null }
+      });
+      return { kind: "removed" as const };
     }
+
+    const connection = await transaction.googleChatConnection.findUnique({
+      where: { schoolId_teacherId: { schoolId, teacherId: sync.subject.teacherId } }
+    });
+    if (!connection) return { kind: "no-connection" as const };
+    if (!hasApprovedGoogleChatScopes(connection.scopes) ||
+        !hasGoogleChatScopes(connection.scopes, [GOOGLE_CHAT_SCOPE.memberships])) {
+      return { kind: "missing-scope" as const };
+    }
+
+    return {
+      kind: "ready" as const,
+      syncId: sync.id,
+      studentEmail: sync.studentEmail,
+      membershipName: sync.googleMembershipName,
+      spaceName: sync.subject.googleChatSpace.spaceName,
+      connection
+    };
   });
-  if (!sync) return { ok: true };
-  const teacher = await prisma.user.findFirst({
-    where: { id: sync.subject.teacherId, schoolId, role: "TEACHER", disabledAt: null },
-    select: { id: true, schoolId: true, role: true }
-  });
-  if (!teacher) return { ok: true, skipped: true };
-  if (!sync.subject.googleChatSpace) {
-    await prisma.googleChatMembershipSync.update({ where: { id: sync.id }, data: { status: "REMOVED" } });
-    return { ok: true };
+
+  if (state.kind === "missing" || state.kind === "removed") return { ok: true };
+  if (state.kind === "skipped") return { ok: true, skipped: true };
+  if (state.kind === "no-connection") {
+    return { ok: false, error: "Reconnect the teacher's Google account before removing this member." };
   }
-  const connection = await prisma.googleChatConnection.findUnique({
-    where: { schoolId_teacherId: { schoolId, teacherId: sync.subject.teacherId } }
-  });
-  if (!connection) return { ok: false, error: "Reconnect the teacher's Google account before removing this member." };
-  if (!hasApprovedGoogleChatScopes(connection.scopes) || !hasGoogleChatScopes(connection.scopes, [GOOGLE_CHAT_SCOPE.memberships])) {
+  if (state.kind === "missing-scope") {
     return { ok: false, error: "Reconnect Google Chat and approve chat.memberships before removing this member." };
   }
+
+  const updateSync = (data: Parameters<Prisma.TransactionClient["googleChatMembershipSync"]["update"]>[0]["data"]) =>
+    withSchoolContextTransaction(schoolId, transaction =>
+      transaction.googleChatMembershipSync.update({
+        where: { id: state.syncId, schoolId },
+        data
+      })
+    );
+
   try {
-    const token = await googleChatAccessToken(connection);
-    let membershipName = sync.googleMembershipName;
+    const token = await googleChatAccessToken(state.connection);
+    let membershipName = state.membershipName;
     if (!membershipName) {
       try {
         const existing = await googleChatRequest<{ name?: string }>(
-          token, `${sync.subject.googleChatSpace.spaceName}/members/${encodeURIComponent(sync.studentEmail)}`
+          token,
+          `${state.spaceName}/members/${encodeURIComponent(state.studentEmail)}`
         );
         membershipName = existing.name ?? null;
       } catch (error) {
         const status = error && typeof error === "object" && "status" in error ? Number(error.status) : 0;
         if (status === 404 || status === 410) {
-          await prisma.googleChatMembershipSync.update({ where: { id: sync.id }, data: { status: "REMOVED", lastError: null } });
+          await updateSync({ status: "REMOVED", lastError: null });
           return { ok: true };
         }
         throw error;
       }
     }
-    if (membershipName) await googleChatRequest<unknown>(token, membershipName, { method: "DELETE" });
-    await prisma.googleChatMembershipSync.update({
-      where: { id: sync.id },
-      data: { status: "REMOVED", lastError: null, lastAttemptAt: new Date() }
-    });
+
+    if (membershipName) {
+      await googleChatRequest<unknown>(token, membershipName, { method: "DELETE" });
+    }
+    await updateSync({ status: "REMOVED", lastError: null, lastAttemptAt: new Date() });
     return { ok: true };
   } catch (error) {
     const status = error && typeof error === "object" && "status" in error ? Number(error.status) : 0;
     if (status === 404 || status === 410) {
-      await prisma.googleChatMembershipSync.update({ where: { id: sync.id }, data: { status: "REMOVED", lastError: null } });
+      await updateSync({ status: "REMOVED", lastError: null });
       return { ok: true };
     }
     const message = error instanceof Error ? error.message.slice(0, 500) : "Google Chat member removal failed.";
-    await prisma.googleChatMembershipSync.update({
-      where: { id: sync.id }, data: { status: "FAILED", attempts: { increment: 1 }, lastAttemptAt: new Date(), lastError: message }
+    await updateSync({
+      status: "FAILED",
+      attempts: { increment: 1 },
+      lastAttemptAt: new Date(),
+      lastError: message
     });
     return { ok: false, error: message };
   }
 }
 
 export async function removeGoogleChatSubjectMembers(subjectId: string, schoolId: string) {
-  const records = await prisma.googleChatMembershipSync.findMany({
-    where: { subjectId, schoolId, status: { not: "REMOVED" } },
-    select: { enrollmentId: true }
-  });
+  const records = await withSchoolContextTransaction(schoolId, transaction =>
+    transaction.googleChatMembershipSync.findMany({
+      where: { subjectId, schoolId, status: { not: "REMOVED" } },
+      select: { enrollmentId: true }
+    })
+  );
   for (const record of records) {
     const result = await removeGoogleChatEnrollment(record.enrollmentId, schoolId);
     if (!result.ok) return result;

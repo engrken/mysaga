@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { decryptGoogleToken, encryptGoogleToken } from "@/lib/google-chat";
 import { googleDriveRequest } from "@/lib/google-drive";
 import { readGoogleOAuthReturnTarget, type GoogleOAuthReturnTarget } from "@/lib/google-oauth-return";
+import { withGoogleOAuthPrincipalTransaction, type GoogleOAuthStatePayload } from "@/lib/google-oauth-principal";
 
 const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 const IDENTITY_SCOPES = ["openid", "https://www.googleapis.com/auth/userinfo.email"];
@@ -32,13 +33,14 @@ export type GoogleDriveStudentConnectionRecord = {
 };
 
 export async function createGoogleDriveStudentOAuthUrl(
-  student: { id: string; schoolId: string },
+  student: { id: string; schoolId: string; sessionVersion: number },
   returnTarget: GoogleOAuthReturnTarget
 ) {
   const state = await new SignJWT({
     uid: student.id,
     sid: student.schoolId,
     purpose: "google-drive-student-oauth",
+    sessionVersion: student.sessionVersion,
     ...returnTarget
   })
     .setProtectedHeader({ alg: "HS256" })
@@ -66,10 +68,13 @@ async function verifyGoogleDriveStudentOAuthState(state: string) {
   if (
     payload.purpose !== "google-drive-student-oauth" ||
     typeof payload.uid !== "string" ||
-    typeof payload.sid !== "string"
+    typeof payload.sid !== "string" ||
+    typeof payload.sessionVersion !== "number" ||
+    !Number.isSafeInteger(payload.sessionVersion) ||
+    payload.sessionVersion < 0
   ) throw new Error("Invalid student Google Drive authorization state.");
   return {
-    payload,
+    payload: payload as GoogleOAuthStatePayload,
     ...readGoogleOAuthReturnTarget(payload, new URL(requiredEnv("GOOGLE_REDIRECT_URI")).origin)
   };
 }
@@ -83,15 +88,25 @@ export async function completeGoogleDriveStudentOAuth(code: string, state: strin
   const stateData = await verifyGoogleDriveStudentOAuthState(state);
   const { payload } = stateData;
 
-  const student = await prisma.user.findFirst({
-    where: {
-      id: payload.uid as string,
-      schoolId: payload.sid as string,
-      role: "STUDENT",
-      emailVerifiedAt: { not: null }
-    },
-    select: { id: true, schoolId: true }
-  });
+  const principal = {
+    id: payload.uid,
+    schoolId: payload.sid,
+    role: "STUDENT" as const,
+    sessionVersion: payload.sessionVersion
+  };
+  const student = await withGoogleOAuthPrincipalTransaction(principal, async transaction =>
+    await transaction.user.findFirst({
+      where: {
+        id: principal.id,
+        schoolId: principal.schoolId,
+        role: principal.role,
+        sessionVersion: principal.sessionVersion,
+        disabledAt: null,
+        emailVerifiedAt: { not: null }
+      },
+      select: { id: true, schoolId: true }
+    })
+  );
   if (!student) throw new Error("The verified student account is no longer available.");
 
   const response = await fetch("https://oauth2.googleapis.com/token", {
@@ -124,36 +139,38 @@ export async function completeGoogleDriveStudentOAuth(code: string, state: strin
     throw new Error("Google did not return a verified email address for this Drive account.");
   }
 
-  const existing = await prisma.googleDriveStudentConnection.findUnique({
-    where: { schoolId_studentId: { schoolId: student.schoolId, studentId: student.id } },
-    select: { encryptedRefreshToken: true, googleSubject: true }
-  });
-  if (existing && existing.googleSubject !== identity.sub) {
-    throw new Error("Disconnect the previously linked student Drive account before connecting another Google account.");
-  }
-  if (!tokens.refresh_token && !existing) {
-    throw new Error("Google did not grant offline Drive access. Reconnect and approve the requested access.");
-  }
-
-  await prisma.googleDriveStudentConnection.upsert({
-    where: { schoolId_studentId: { schoolId: student.schoolId, studentId: student.id } },
-    create: {
-      schoolId: student.schoolId,
-      studentId: student.id,
-      googleSubject: identity.sub,
-      googleEmail: identity.email.toLowerCase(),
-      encryptedAccessToken: encryptGoogleToken(tokens.access_token),
-      encryptedRefreshToken: tokens.refresh_token ? encryptGoogleToken(tokens.refresh_token) : existing!.encryptedRefreshToken,
-      accessTokenExpiresAt: new Date(Date.now() + Math.max(60, tokens.expires_in ?? 3600) * 1000),
-      scopes: tokens.scope ?? [...IDENTITY_SCOPES, DRIVE_SCOPE].join(" ")
-    },
-    update: {
-      googleEmail: identity.email.toLowerCase(),
-      encryptedAccessToken: encryptGoogleToken(tokens.access_token),
-      encryptedRefreshToken: tokens.refresh_token ? encryptGoogleToken(tokens.refresh_token) : existing!.encryptedRefreshToken,
-      accessTokenExpiresAt: new Date(Date.now() + Math.max(60, tokens.expires_in ?? 3600) * 1000),
-      scopes: tokens.scope ?? [...IDENTITY_SCOPES, DRIVE_SCOPE].join(" ")
+  await withGoogleOAuthPrincipalTransaction(principal, async transaction => {
+    const existing = await transaction.googleDriveStudentConnection.findUnique({
+      where: { schoolId_studentId: { schoolId: student.schoolId, studentId: student.id } },
+      select: { encryptedRefreshToken: true, googleSubject: true }
+    });
+    if (existing && existing.googleSubject !== identity.sub) {
+      throw new Error("Disconnect the previously linked student Drive account before connecting another Google account.");
     }
+    if (!tokens.refresh_token && !existing) {
+      throw new Error("Google did not grant offline Drive access. Reconnect and approve the requested access.");
+    }
+
+    await transaction.googleDriveStudentConnection.upsert({
+      where: { schoolId_studentId: { schoolId: student.schoolId, studentId: student.id } },
+      create: {
+        schoolId: student.schoolId,
+        studentId: student.id,
+        googleSubject: identity.sub!,
+        googleEmail: identity.email!.toLowerCase(),
+        encryptedAccessToken: encryptGoogleToken(tokens.access_token!),
+        encryptedRefreshToken: tokens.refresh_token ? encryptGoogleToken(tokens.refresh_token) : existing!.encryptedRefreshToken,
+        accessTokenExpiresAt: new Date(Date.now() + Math.max(60, tokens.expires_in ?? 3600) * 1000),
+        scopes: tokens.scope ?? [...IDENTITY_SCOPES, DRIVE_SCOPE].join(" ")
+      },
+      update: {
+        googleEmail: identity.email!.toLowerCase(),
+        encryptedAccessToken: encryptGoogleToken(tokens.access_token!),
+        encryptedRefreshToken: tokens.refresh_token ? encryptGoogleToken(tokens.refresh_token) : existing!.encryptedRefreshToken,
+        accessTokenExpiresAt: new Date(Date.now() + Math.max(60, tokens.expires_in ?? 3600) * 1000),
+        scopes: tokens.scope ?? [...IDENTITY_SCOPES, DRIVE_SCOPE].join(" ")
+      }
+    });
   });
   return {
     email: identity.email.toLowerCase(),

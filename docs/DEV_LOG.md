@@ -3356,3 +3356,25 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Extended the tenant roster regression suite to assert the shared `StudentDirectory` then `User` lock ordering and the in-transaction removal recheck.
 - This is a targeted race fix only. The wider public registration transaction still needs a purpose-bound capability for invitation claim, school creation, User creation and student-directory/enrollment linking before Production RLS can be considered.
 - No schema/migration, SAGA Neon endpoint/compute/branch/query, Production data, role/grant, RLS policy, R2 object/bucket, Cloudflare setting, Vercel environment, secret, provider dispatch, manual workflow or deployment was changed.
+
+## 2026-12-27 — Reconcile account-wide session revocation with merged identity and roster safeguards
+
+- Reconciled the account-wide session-revocation draft against current `main` after the generic email-challenge fix (#390) and student registration/roster-removal race fix (#392) merged.
+- Preserved the newer generic challenge implementation and exact ID + HMAC binding; public quick-check consumes through the shared transaction-bound helper without a duplicate nested scope.
+- Preserved the roster-removal serialization rule in account registration: after locking and rechecking the exact `StudentDirectory` row, the final transaction also rejects an active `StudentSchoolRemoval` record.
+- Carried forward the latest tenant inventory corrections and retained this PR as Draft. Its manual-only comprehensive account/session/auth/tenant validation remains undispatched; no SAGA Neon, Production DB, R2, Vercel settings, secret, manual workflow, or deployment was touched.
+
+## 2026-12-27 — Avoid lock upgrades in concurrent account security mutations
+
+- Focused review of the account-wide session revocation and password-change path found that the shared school-principal helper acquired `FOR SHARE` on the User row before those routes updated the same row. Two simultaneous security mutations could both acquire compatible shared locks and then deadlock when upgrading to a write lock.
+- Added a dedicated `withSchoolPrincipalForUpdateContextTransaction` path that verifies the same authenticated school principal and persisted session generation while taking `FOR UPDATE` on the User row up front; school lifecycle remains checked under the same transaction.
+- Wired the exclusive path into password change, email change, and sign-out-all-devices final mutation transactions. Read-only/preflight and security-OTP-only operations retain the normal shared principal path.
+- Updated regression assertions to check the exclusive lock contract and current quick-check transaction-bound challenge call. The branch remains Draft pending exact-head automatic CI and the separate manual-only session/auth/tenant validation.
+- No SAGA Neon/Production database, RLS policy/grant, R2 object/bucket, Cloudflare setting, Vercel setting, secret, manual workflow dispatch, or deployment was touched.
+
+## 2026-12-27 — Correct SAGA session PR lint targets after exact-head CI
+
+- The first full automatic CI wave on the reconciled session-revocation PR passed dependency security, secret scanning, and Live Quiz PostgreSQL integration. The Learning Workspace, Class Messenger and Google Chat suites reached their lint stage and failed on the same introduced lint-target issue.
+- Removed CommonJS `.cjs` tests from the ESLint command (they remain executed by the Node test scripts); ESLint's repository rules reject `require()` in these source-test files, so they must not be added to this TypeScript/source lint target.
+- Removed the obsolete shared principal helper import from the email-change route and an unused test fixture binding. These changes remove the remaining lint warnings so `--max-warnings=0` can pass.
+- The migration SQL diagnostic messages emitted in the Google Chat workflow were expected negative-case integration probes, not the failing step. The job's actual failure is the shared lint target; the workflow must be rerun on the corrected head.

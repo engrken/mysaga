@@ -97,7 +97,7 @@ test("an email change challenge is removed when one address cannot receive the c
 
 
 test("challenge create, consume, and failed-delivery cleanup always use the exact opaque ID and HMAC binding", async () => {
-  const { issueEmailChallenge, consumeEmailChallenge, emailChallengeBindingHash, scopeCalls, db, code, records } = setup();
+  const { issueEmailChallenge, consumeEmailChallenge, emailChallengeBindingHash, scopeCalls, db, code } = setup();
   const binding = ["register", "school-1", "teacher@example.test", "faculty-9"];
   const id = await issueEmailChallenge(binding, binding[2]);
   const expected = { id, bindingHash: emailChallengeBindingHash(binding) };
@@ -123,7 +123,8 @@ test("email challenge issuance no longer performs global expired-row deletion", 
 
 test("public quick-check consumes its challenge inside a transaction rather than through the root Prisma client", () => {
   const source = fs.readFileSync(path.join(__dirname, "../src/app/api/quick-check/route.ts"), "utf8");
-  assert.ok(source.includes("prisma.$transaction("));
-  assert.ok(source.includes("consumeEmailChallenge(tx, binding, challengeId!, code!)"));
+  assert.match(source, /prisma\.\$transaction\([\s\S]*?consumeEmailChallenge\(tx,\s*identity\.binding,\s*challengeId,\s*code\)/);
   assert.doesNotMatch(source, /consumeEmailChallenge\(prisma,/);
+  assert.doesNotMatch(source, /withPublicEmailChallengeContextInTransaction\([\s\S]*?consumeEmailChallenge/,
+    "the quick-check route must not wrap the shared challenge capability a second time");
 });
