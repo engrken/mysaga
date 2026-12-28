@@ -124,12 +124,6 @@ function invoiceErrorResponse(error: unknown): NextResponse | null {
       { status: 409, headers: { "Cache-Control": "no-store" } }
     );
   }
-  if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
-    return NextResponse.json(
-      { error: "That payment reference is already recorded for this school." },
-      { status: 409, headers: { "Cache-Control": "no-store" } }
-    );
-  }
   return null;
 }
 
@@ -425,6 +419,12 @@ export async function PATCH(request: Request, { params }: Context) {
   } catch (error) {
     const response = invoiceErrorResponse(error);
     if (response) return response;
+    if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
+      return NextResponse.json(
+        { error: "That payment reference is already recorded for this school." },
+        { status: 409, headers: { "Cache-Control": "no-store" } }
+      );
+    }
     throw error;
   }
 }
