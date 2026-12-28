@@ -116,3 +116,6 @@ The tenant inventory now distinguishes public catalog and platform health from t
 
 
 The profile-media Content-Length test now uses an exact source-string assertion for the decimal-digit validator, avoiding an over-escaped test regular expression.
+
+
+Concurrent media replacement is serialized by locking the exact User profile-image row or same-school School branding row with `FOR UPDATE` before path replacement. This preserves safe post-commit old-object cleanup under concurrent requests; no Blob call is made while the database transaction is open.
