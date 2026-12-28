@@ -773,11 +773,13 @@ export function withTenantManagerContextTransaction<TResult>(
         "tenant-manager-identity-bootstrap-v1",
         TENANT_CONTEXT_SETTING_NAMES.tenantManagerIdentity,
         async contextualTransaction => {
-          const owner = await contextualTransaction.user.findUnique({
-            where: { tenantManagerEmail: normalizedConfiguredEmail },
-            select: { id: true }
-          });
-          return owner !== null;
+          const owners = await contextualTransaction.$queryRaw<Array<{ id: string }>>`
+            SELECT "id"
+            FROM "User"
+            WHERE "tenantManagerEmail" = ${normalizedConfiguredEmail}
+            FOR SHARE
+          `;
+          return owners.length > 0;
         }
       );
       managerIdentityValid = !linkedOwnerExists;
