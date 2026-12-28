@@ -224,6 +224,12 @@ export async function POST(request: Request, { params }: Context) {
       schoolId,
       parsed.data.currentPassword,
       async transaction => {
+        // Share the school-wide directory-write lock with CSV imports and
+        // directory-request approvals before acquiring student row locks.
+        await transaction.$queryRaw`
+          SELECT pg_advisory_xact_lock(hashtext(${`student-directory-import:${schoolId}`}))
+        `;
+
         // Match public registration's serialization order on the directory row.
         // Check archive state only after taking this row lock so concurrent archive
         // requests cannot both pass a stale pre-lock read.
