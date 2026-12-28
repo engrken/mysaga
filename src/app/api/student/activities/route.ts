@@ -22,14 +22,15 @@ const error = (message: string, status = 400) => reply({ error: message }, statu
 
 
 async function withStudentSchoolContext<TResult>(
-  student: { id: string; schoolId: string },
+  student: { id: string; schoolId: string; sessionVersion: number },
   operation: (transaction: import("@/generated/prisma/client").Prisma.TransactionClient) => Promise<TResult>
 ): Promise<{ ok: true; value: TResult } | { ok: false }> {
   try {
     const value = await withSchoolPrincipalContextTransaction({
       id: student.id,
       schoolId: student.schoolId,
-      role: "STUDENT"
+      role: "STUDENT",
+      sessionVersion: student.sessionVersion
     }, operation);
     return { ok: true, value };
   } catch (cause) {
@@ -208,7 +209,7 @@ export async function POST(request: Request) {
   if (input.action === "start-quiz") {
     let started;
     try {
-      started = await prisma.$transaction(async tx => withSchoolPrincipalContextInTransaction(tx, { id: student.id, schoolId: student.schoolId, role: "STUDENT" }, async tx => {
+      started = await prisma.$transaction(async tx => withSchoolPrincipalContextInTransaction(tx, { id: student.id, schoolId: student.schoolId, role: "STUDENT", sessionVersion: student.sessionVersion }, async tx => {
       const lock = await tx.$queryRaw<Array<{ gradeStatus: string }>>`
         SELECT "gradeStatus" FROM "Subject" WHERE id = ${target.subjectId} AND "schoolId" = ${student.schoolId} FOR UPDATE`;
       const activity = await tx.classActivity.findFirst({ where: {
@@ -270,7 +271,7 @@ export async function POST(request: Request) {
     const grade = gradeQuizAnswers(questions, input.answers as Record<string, QuizAnswer>);
     let submitted;
     try {
-      submitted = await prisma.$transaction(async tx => withSchoolPrincipalContextInTransaction(tx, { id: student.id, schoolId: student.schoolId, role: "STUDENT" }, async tx => {
+      submitted = await prisma.$transaction(async tx => withSchoolPrincipalContextInTransaction(tx, { id: student.id, schoolId: student.schoolId, role: "STUDENT", sessionVersion: student.sessionVersion }, async tx => {
       // Match teacher close and official grade submission on the same class lock.
       const locked = await tx.$queryRaw<Array<{ gradeStatus: string }>>`
         SELECT "gradeStatus" FROM "Subject"

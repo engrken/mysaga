@@ -1,3 +1,10 @@
+## 2026-12-28 — Session-generation enforcement for quiz attempts and student submissions (source-only)
+
+- Added row-locked session-generation checks to Live Quiz leave, quiz attempt and Live Quiz session creation endpoints.
+- Updated student activity and submission operations to pass the authenticated account generation into their tenant transaction contexts. Existing tenant ownership checks and content/write contracts are retained.
+- These changes make session revocation serialize with in-flight protected mutations at the exact user-row boundary.
+- No tests, builds or workflows were run. No database, secret, provider grant, R2 object, merge or deployment was changed.
+
 ## 2026-12-28 — Session-generation enforcement across Live Quiz session APIs (source-only)
 
 - Added transaction-local, row-locked principal validation carrying the signed account generation to Live Quiz control, events, feedback, heartbeat and leaderboard handlers.

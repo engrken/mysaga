@@ -49,6 +49,7 @@ async function createSessionWithUniqueCode(input: {
   quizId: string;
   schoolId: string;
   teacherId: string;
+  sessionVersion: number;
   mode: "STANDARD" | "RESILIENT";
   questionSeconds: number;
   gracePeriodSeconds: number;
@@ -64,7 +65,7 @@ async function createSessionWithUniqueCode(input: {
     const joinCodeHash = digestLiveQuizJoinCode(joinCode, input.secret);
 
     try {
-      const session = await withSchoolPrincipalContextTransaction({ id: input.teacherId, schoolId: input.schoolId, role: "TEACHER" }, async tx => {
+      const session = await withSchoolPrincipalContextTransaction({ id: input.teacherId, schoolId: input.schoolId, role: "TEACHER", sessionVersion: input.sessionVersion }, async tx => {
         // Serialize session creation for this teacher so concurrent requests
         // cannot bypass the active-session cap.
         await tx.$queryRawUnsafe<Array<{ id: string }>>(
@@ -171,7 +172,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const joinCodeSecret = configuredSecret;
 
   try {
-    const quiz = await withSchoolPrincipalContextTransaction({ id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER", isDemo: teacher.isDemo }, async tx => tx.lmsQuiz.findUnique({
+    const quiz = await withSchoolPrincipalContextTransaction({ id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER", sessionVersion: teacher.sessionVersion, isDemo: teacher.isDemo }, async tx => tx.lmsQuiz.findUnique({
       where: { id: quizId },
       include: {
         activity: {
@@ -249,6 +250,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       quizId: quiz.id,
       schoolId: subject.schoolId,
       teacherId: teacher.id,
+      sessionVersion: teacher.sessionVersion,
       mode: parsed.data.mode,
       questionSeconds: parsed.data.questionSeconds,
       gracePeriodSeconds: parsed.data.gracePeriodSeconds,
@@ -307,7 +309,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   if (!quizId || quizId.length > 128) return error("Choose a valid LMS quiz.", 400);
 
   try {
-    const result = await withSchoolPrincipalContextTransaction({ id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER", isDemo: teacher.isDemo }, async tx => {
+    const result = await withSchoolPrincipalContextTransaction({ id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER", sessionVersion: teacher.sessionVersion, isDemo: teacher.isDemo }, async tx => {
       const quiz = await tx.lmsQuiz.findFirst({
         where: {
           id: quizId,
