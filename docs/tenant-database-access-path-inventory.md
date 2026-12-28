@@ -311,3 +311,12 @@ The transaction-context foundation is now used by the following protected applic
 - The first run on the prior validation head exposed an invalid over-escaped regex in the added Student Directory request regression. The test was corrected using direct string/ordering assertions; the refreshed combined tree then passed all workflows.
 - PR #403 is a Draft validation-only umbrella and must not be merged. Actual changes remain in PRs #396–#402 and retain their individual review/dependency order. The aggregate result certifies the combined tree at the stated head; it does not itself authorize merging or deployment.
 - No live SAGA database, Neon resource, production data, migration, RLS, provider resource, deployment or manual workflow was used.
+
+
+## 22. Tenant invoice and payment transaction boundary (2026-12-28; source/CI only)
+
+- Invoice GET/POST/PATCH now share a transaction helper that locks and revalidates the platform tenant-manager User row, including configured/linked manager identity. The linked-owner fallback uses the dedicated transaction-local manager-identity read scope; it does not constitute an installed cross-school RLS policy.
+- Each handler locks the target School row before invoice reads/writes. The invoice route has no root-Prisma school, invoice or payment access.
+- POST/PATCH use streamed JSON bodies capped at 2 KiB. Invoice create+audit is one transaction; email is post-commit. PATCH locks the exact invoice row `FOR UPDATE`, serializes school/payment-reference checking, and atomically changes invoice status, creates an optional payment record and records its audit event.
+- The Decimal PHP amount handling and unique `(schoolId, reference)` database constraint remain in place. The source regression was added to `tests/tenant-billing-money.test.cjs`; full CI for the invoice changes is pending.
+- The existing #396–#402 combined stack has passed the main-targeted full validation run recorded in §21. This section's invoice changes are later and must pass a subsequent validation run. Tenant-level activity reads, global school list/plan/payment paths, complete platform-manager database/RLS policy design, and two-school restricted-role tests remain separate.
