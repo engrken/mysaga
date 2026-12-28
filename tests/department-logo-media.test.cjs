@@ -24,6 +24,10 @@ test("profile image and school logo metadata are committed under the authenticat
   assert.match(source, /tx\.user\.updateMany/);
   assert.match(source, /tx\.school\.findUnique/);
   assert.match(source, /tx\.school\.update/);
+  assert.match(source, /FROM "User"[\\s\\S]*FOR UPDATE/);
+  assert.match(source, /FROM "School"[\\s\\S]*FOR UPDATE/);
+  assert.ok(source.indexOf('FROM "User"') < source.indexOf("tx.user.updateMany"), "profile metadata row must be locked before replacement");
+  assert.ok(source.indexOf('FROM "School"') < source.indexOf("tx.school.update"), "school branding row must be locked before replacement");
   assert.match(source, /SchoolPrincipalContextError/);
   assert.match(source, /user\.isDemo[\s\S]*status: 423/);
   assert.doesNotMatch(source, /\bprisma\./, "profile media metadata must not escape through root Prisma");
