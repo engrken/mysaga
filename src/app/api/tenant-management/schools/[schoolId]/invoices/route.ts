@@ -141,7 +141,7 @@ export async function GET(_request: Request, { params }: Context) {
 
   try {
     const invoices = await withTenantManagerContextTransaction(
-      { id: manager.id, email: manager.email },
+      { id: manager.id, email: manager.email, schoolId: manager.schoolId },
       configuredTenantManagerEmail(),
       async transaction => {
         await lockInvoiceSchool(transaction, schoolId);
@@ -210,7 +210,7 @@ export async function POST(request: Request, { params }: Context) {
   const invoiceNumber = `SAGA-${new Date().toISOString().slice(0, 7).replace("-", "")}-${randomBytes(4).toString("hex").toUpperCase()}`;
   try {
     const created = await withTenantManagerContextTransaction(
-      { id: manager.id, email: manager.email },
+      { id: manager.id, email: manager.email, schoolId: manager.schoolId },
       configuredTenantManagerEmail(),
       async transaction => {
         await lockInvoiceSchool(transaction, schoolId);
@@ -325,7 +325,7 @@ export async function PATCH(request: Request, { params }: Context) {
 
   try {
     const updated = await withTenantManagerContextTransaction(
-      { id: manager.id, email: manager.email },
+      { id: manager.id, email: manager.email, schoolId: manager.schoolId },
       configuredTenantManagerEmail(),
       async transaction => {
         await lockInvoiceSchool(transaction, schoolId);
