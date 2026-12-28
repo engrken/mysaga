@@ -3413,3 +3413,12 @@ The all-user rollout remains the release target: all regular authenticated teach
 
 - Moved optional `sessionVersion` extraction below the existing unauthenticated-session guard in both profile handlers. This prevents an unauthenticated `null` session from being used with the JavaScript `in` operator before the intended 401 response.
 - Added regression assertions that the missing-session guard precedes this optional property access.
+
+
+## 2026-12-28 — Public/system endpoint boundary classification (source review)
+
+- Reviewed the remaining public metadata and operational endpoints before expanding tenant-context changes. `GET /api/schools` is an intentionally public school-discovery query: it returns only an explicit display-field projection (`id`, `slug`, `name`, `shortName`, `portalTitle`, `logoText`, `primaryColor`), excludes the demo school, and returns no account, billing, roster or student data. It should remain an explicit public catalog access path rather than being forced through a signed-in school principal.
+- `GET /api/health` performs only a global `SELECT 1` connectivity check and returns generic readiness state; query errors and DB connection details are not exposed. This is a system-liveness capability, not a tenant-row read.
+- `GET /api/calendar/holidays` uses a bounded year parameter and a public Philippine holiday feed; no database data is accessed. `GET /api/media` uses the verified session and exact user/school Blob path prefixes for private images, without DB reads. `POST /api/profile/email-status` authenticates, throttles, and tests SMTP connectivity without sending mail or reading tenant records.
+- The remaining protected data reads in `/api/portal/activity-badges`, `/api/activities/files` and `/api/activities/materials/download` were not duplicated here: the first is already covered by Draft PR #376, the second by Draft PR #374, and the third by Draft PR #377. These stacks require their own dependency-aware integration/CI review.
+- These are source classifications only. No public endpoint, external holiday request, SMTP check, Blob retrieval, health DB query, or live service was invoked during this review.
