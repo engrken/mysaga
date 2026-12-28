@@ -243,3 +243,6 @@ The transaction-context foundation is now used by the following protected applic
 - `src/app/api/profile/media/route.ts` now persists only the verified session principal's own profile image or its same-school logo metadata through `withSchoolPrincipalContextTransaction`. The handler no longer uses root-Prisma model calls and rejects demo persistence.
 - Blob upload is completed before the DB transaction; replacement Blob deletion occurs only after the new path commits. On failure, only the newly uploaded Blob is best-effort deleted. No DB transaction is held open across Vercel Blob network calls.
 - This does not verify live Blob bucket configuration or access behavior, and no Blob object was created/deleted in this work. RLS and restricted-runtime role enforcement remain separate requirements.
+
+
+- Regression-test review clarified that Blob upload ordering must be compared to the transaction invocation (not its top-of-file import). The source remains provider-first, tenant-transaction-second, previous-Blob-delete-after-commit.
