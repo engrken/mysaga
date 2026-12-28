@@ -123,13 +123,32 @@ test("tenant invoice and payment export use a locked platform-manager transactio
   assert.ok(helper.includes("TENANT_MANAGER_TRANSACTION_OPTIONS"));
   assert.ok(helper.includes("TenantManagerAuthorizationError"));
 
-  assert.ok(invoices.includes("withTenantManagerAuthorizationTransaction"));
+  assert.equal(invoices.split("withTenantManagerAuthorizationTransaction(").length - 1, 3);
   assert.ok(!invoices.includes("prisma.tenantInvoice."));
   assert.ok(invoices.includes("readJsonBodyLimited(request, INVOICE_REQUEST_BODY_LIMIT)"));
   assert.ok(invoices.includes("INVOICE_REQUEST_BODY_LIMIT = 2_048"));
   assert.ok(invoices.includes("RequestBodyTooLargeError"));
   assert.ok(invoices.includes("InvalidRequestBodyError"));
   assert.ok(invoices.includes("SCHOOL_NOT_FOUND"));
+
+  const invoicePatch = invoices.slice(invoices.indexOf("export async function PATCH"));
+  const schoolLockCall = invoicePatch.indexOf("lockBillingSchool(transaction, schoolId)");
+  const invoiceRowLock = invoicePatch.indexOf('FROM "TenantInvoice"');
+  const referenceLock = invoicePatch.indexOf("pg_advisory_xact_lock", invoiceRowLock);
+  const duplicatePaymentRead = invoicePatch.indexOf('FROM "TenantPayment"', referenceLock);
+  const paymentWrite = invoicePatch.indexOf("transaction.tenantPayment.create", duplicatePaymentRead);
+  const auditWrite = invoicePatch.indexOf("transaction.auditEvent.create", paymentWrite);
+  assert.ok(schoolLockCall >= 0 && invoiceRowLock > schoolLockCall &&
+    referenceLock > invoiceRowLock && duplicatePaymentRead > referenceLock &&
+    paymentWrite > duplicatePaymentRead && auditWrite > paymentWrite,
+    "Invoice payment status, duplicate reference check, payment and audit must be serialized in one manager transaction.");
+  assert.ok(invoicePatch.includes("FOR UPDATE"));
+  assert.ok(invoicePatch.includes("tenant-payment-reference:"));
+
+  const invoicePost = invoices.slice(invoices.indexOf("export async function POST"));
+  assert.ok(invoicePost.indexOf("transaction.tenantInvoice.create") <
+    invoicePost.indexOf("await sendPortalEmail"),
+    "Invoice email delivery must remain after the committed invoice/audit transaction.");
 
   assert.ok(exportRoute.includes("withTenantManagerAuthorizationTransaction"));
   assert.ok(!exportRoute.includes("prisma.tenantPayment."));
@@ -147,26 +166,21 @@ test("invoice payment marking and school billing payments share reference serial
   const schools = fs.readFileSync(path.join(__dirname, "../src/app/api/tenant-management/schools/route.ts"), "utf8");
 
   const invoicePatch = invoices.slice(invoices.indexOf("export async function PATCH"));
-  const invoiceRowLock = invoicePatch.indexOf('FROM "TenantInvoice"');
-  const invoiceReferenceLock = invoicePatch.indexOf("pg_advisory_xact_lock", invoiceRowLock);
-  const invoiceDuplicateCheck = invoicePatch.indexOf('FROM "TenantPayment"', invoiceReferenceLock);
-  const invoicePaymentCreate = invoicePatch.indexOf("transaction.tenantPayment.create", invoiceDuplicateCheck);
-  const invoiceAudit = invoicePatch.indexOf("transaction.auditEvent.create", invoicePaymentCreate);
-  assert.ok(invoiceRowLock >= 0 && invoiceReferenceLock > invoiceRowLock &&
-    invoiceDuplicateCheck > invoiceReferenceLock && invoicePaymentCreate > invoiceDuplicateCheck &&
-    invoiceAudit > invoicePaymentCreate,
-    "Invoice row lock, shared reference lock, duplicate check, payment and audit must be ordered in one transaction.");
-  assert.ok(invoicePatch.includes("tenant-payment-reference:"));
+  assert.ok(invoicePatch.includes('tenant-payment-reference:${schoolId}'));
+  assert.ok(invoicePatch.includes("pg_advisory_xact_lock"));
 
   const schoolPatch = schools.slice(schools.indexOf("export async function PATCH"));
-  const schoolReferenceLock = schoolPatch.indexOf("pg_advisory_xact_lock");
-  const schoolDuplicateCheck = schoolPatch.indexOf('FROM "TenantPayment"', schoolReferenceLock);
-  const schoolPaymentCreate = schoolPatch.indexOf("transaction.tenantPayment.create", schoolDuplicateCheck);
-  const schoolAudit = schoolPatch.indexOf("transaction.auditEvent.create", schoolPaymentCreate);
-  assert.ok(schoolReferenceLock >= 0 && schoolDuplicateCheck > schoolReferenceLock &&
-    schoolPaymentCreate > schoolDuplicateCheck && schoolAudit > schoolPaymentCreate,
-    "Direct school billing payments must share the invoice reference lock and transaction ordering.");
-  assert.ok(schoolPatch.includes("tenant-payment-reference:"));
-  assert.ok(schoolPatch.includes("readJsonBodyLimited(request, SCHOOL_BILLING_REQUEST_BODY_LIMIT)"));
   assert.ok(schoolPatch.includes("withTenantManagerAuthorizationTransaction"));
+  assert.ok(schoolPatch.includes("readJsonBodyLimited(request, SCHOOL_BILLING_REQUEST_BODY_LIMIT)"));
+  assert.ok(schoolPatch.includes("SCHOOL_BILLING_REQUEST_BODY_LIMIT = 4_096"));
+  const schoolLock = schoolPatch.indexOf('FROM "School"');
+  const referenceLock = schoolPatch.indexOf("pg_advisory_xact_lock");
+  const duplicateRead = schoolPatch.indexOf('FROM "TenantPayment"', referenceLock);
+  const paymentWrite = schoolPatch.indexOf("transaction.tenantPayment.create", duplicateRead);
+  const auditWrite = schoolPatch.indexOf("transaction.auditEvent.create", paymentWrite);
+  assert.ok(schoolLock >= 0 && referenceLock > schoolLock && duplicateRead > referenceLock &&
+    paymentWrite > duplicateRead && auditWrite > paymentWrite,
+    "Direct school billing payments must lock the school and share invoice reference serialization.");
+  assert.ok(schoolPatch.includes('tenant-payment-reference:${schoolId}'));
+  assert.ok(schoolPatch.includes("CANNOT_SUSPEND_MANAGER_SCHOOL"));
 });
