@@ -20,7 +20,7 @@
 - Class chat and LMS quiz access helpers pass the session generation into their row-locked transaction helpers.
 - Live Quiz join/control/events/feedback/heartbeat/leaderboard/leave handlers validate the exact generation inside protected transactions; outbox work is scoped to the same principal.
 - Quiz attempts and Live Quiz session creation are generation-aware.
-- Student activities, submissions, teacher score writes and profile email changes use generation-aware tenant transactions.
+- Student activities, submissions, teacher score writes, profile password/email changes, class enrollment, teacher subject creation/visibility, LMS quiz submissions/grading, lesson progress and student announcement-read markers use generation-aware tenant transactions.
 
 ## Release and validation boundaries
 
@@ -29,3 +29,14 @@ The migration is additive and is **not** applied to Production. Keep this featur
 A source-contract regression file, disposable PostgreSQL migration contract and manual-only GitHub Actions validation workflow are included for the later consolidated test cycle. The workflow is not triggered by pushes or pull requests and has not been dispatched. No test, build or workflow has been run in this development pass, per the owner's instruction to test only after all requested development updates are complete.
 
 No SAGA Neon/Production database, secret, provider grant, R2 object/bucket, Vercel configuration, merge or deployment was changed.
+
+
+## Additional source coverage added 2026-12-28
+
+- Class invitation enrollment: the join-code lookup, verified-student check, enrollment insert/link and audit event share the locked student-principal transaction. Optional Google Chat enrollment synchronization remains after commit.
+- Teacher subjects: subject/class-limit checks, subject plus grade-band creation, visibility updates and audit events share the locked teacher-principal transaction. Optional Google Chat space provisioning remains after commit.
+- Password changes: same-origin mutation and streamed 2 KiB request cap; password update, OTP one-use claim, token/OTP cleanup and audit event share the generation-aware principal transaction. Existing `passwordChangedAt` continues to invalidate earlier JWTs.
+- Quiz submission: publication/enrollment access, answer writes, grading and linked gradebook score updates now run in the same transaction that holds the student generation.
+- Lesson progress and announcement-read marker writes use the generation-aware student transaction and same-origin checks.
+
+The source inventory is still partial at the route/action level. Other authenticated mutators, raw SQL, upload/finalization flows, remaining API handlers, worker/job paths and Server Actions must still be reviewed for in-flight serialization and object ownership. Already-issued short-lived presigned URLs or provider-issued grants are not revoked by the SAGA session generation; they remain subject to their own expiry and provider permission controls.
