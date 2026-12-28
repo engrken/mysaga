@@ -1361,3 +1361,22 @@ test("all data-bearing scorebook export entry points await the shared save gate"
     "populated CSV waits for saves while the blank template remains independent");
   assert.match(csv, /exportDetail\.enrollments/, "CSV uses the latest committed class snapshot after saving");
 });
+
+
+test("self-service profile writes use a revalidated tenant principal and bounded request body", () => {
+  const route = fs.readFileSync("src/app/api/profile/route.ts", "utf8");
+  assert.match(route, /withSchoolPrincipalContextTransaction/);
+  assert.match(route, /id: user\.id[\s\S]*schoolId: user\.schoolId[\s\S]*role: user\.role/);
+  assert.match(route, /isDemo: user\.isDemo/);
+  assert.match(route, /readJsonBodyLimited\(request, MAX_PROFILE_BODY_BYTES\)/);
+  assert.match(route, /MAX_PROFILE_BODY_BYTES = 256 \* 1024/);
+  assert.match(route, /RequestBodyTooLargeError/);
+  assert.match(route, /status: 413/);
+  assert.match(route, /InvalidRequestBodyError/);
+  assert.match(route, /user\.isDemo[\s\S]*status: 423/);
+  assert.match(route, /tx\.user\.updateMany/);
+  assert.match(route, /tx\.auditEvent\.create/);
+  assert.match(route, /tx\.school\.update/);
+  assert.doesNotMatch(route, /\bprisma\./, "the profile handler must not escape through root Prisma");
+  assert.match(route, /SchoolPrincipalContextError/);
+});
