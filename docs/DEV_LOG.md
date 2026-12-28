@@ -1,3 +1,11 @@
+## 2026-12-28 — Account session generation propagated to Google OAuth and Engineering HQ (source-only Draft)
+
+- Added a purpose-bound Google OAuth principal helper that verifies the exact signed account generation under the transaction-scoped school principal lock, including the current school lifecycle.
+- Bound teacher Drive, student Drive and teacher Google Chat OAuth states to the initiating session generation. Both preflight principal checks and final transaction-client credential persistence are generation-scoped.
+- Bound student Google identity-link state and callback to the exact generation and authenticated session that initiated the link; stale states are rejected before credential persistence.
+- Re-integrated Engineering HQ's delegated schedule/score grant with the account generation, password/email identity timestamps, tenant-transaction authorization, and bounded request bodies. Expired or revoked grants fail closed.
+- These are source-only changes. No tests, builds or workflows were run. No Google provider grant, SAGA Neon/Production database, R2 object/bucket, secret, merge or deployment was changed.
+
 - 2026-12-28 source-only: began re-integrating account-wide session revocation on current main in `security/saga-account-session-revocation-20261228`. Added `User.sessionVersion` generation, JWT issue/reload checks, and populated generation across password, registration, demo, class invitation and Google login flows. Pending OAuth / Engineering HQ propagation remains open. No tests, builds, workflows, Neon/Production DB, secret, R2, provider grant, merge or deployment.
 
 ## 2026-12-21 — Confirmed deletion for student private lesson notes
