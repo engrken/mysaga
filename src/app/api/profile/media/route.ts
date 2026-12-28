@@ -13,7 +13,7 @@ class InvalidMediaRequestBodyError extends Error {}
 async function readRequestBodyLimited(request: Request): Promise<Uint8Array> {
   const declaredLength = request.headers.get("content-length");
   if (declaredLength !== null) {
-    if (!/^\\d+$/.test(declaredLength)) throw new InvalidMediaRequestBodyError();
+    if (!/^\d+$/.test(declaredLength)) throw new InvalidMediaRequestBodyError();
     const declaredBytes = Number(declaredLength);
     if (!Number.isSafeInteger(declaredBytes)) throw new InvalidMediaRequestBodyError();
     if (declaredBytes > MAX_REQUEST_BYTES) throw new MediaRequestBodyTooLargeError();
