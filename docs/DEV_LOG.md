@@ -3446,3 +3446,9 @@ The all-user rollout remains the release target: all regular authenticated teach
 - This closes a concurrent replacement race where two uploads could interleave and one request could delete the Blob key just committed by the other. The lock is held only for the short DB metadata transaction; Blob PUT still happens before it and old/new Blob DELETE cleanup remains after transaction completion.
 - School logo and department-logo updates serialize on the same School row, preventing cross-field replacement operations from observing/delete-racing a stale prior path. User profile images serialize independently on the exact User row.
 - Extended `tests/department-logo-media.test.cjs` to assert both row locks occur before metadata writes. The lock tests are source assertions only; executable database concurrency validation still requires disposable PostgreSQL, not SAGA Neon.
+
+
+### Profile-media regression assertions reconciled with row-lock queries
+
+- Replaced assertions for the superseded Prisma `findFirst`/`findUnique` reads with assertions for the transaction's parameterized `$queryRaw` row-lock reads. The tests now require the matching `FOR UPDATE` clause to occur after the correct table selector and before the corresponding Prisma metadata write.
+- This is a test-only reconciliation; the handler remains unchanged. Runtime database concurrency behavior still needs executable validation against disposable PostgreSQL.
