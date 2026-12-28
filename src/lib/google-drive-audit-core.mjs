@@ -285,7 +285,7 @@ function addAttachmentReference(fileMap, folderMap, unresolvedReferences, row, r
   });
 }
 
-async function readInventoryFromTransaction(tx, schoolId, maxFiles) {
+export async function readInventoryFromTransaction(tx, schoolId, maxFiles) {
     const take = Math.max(maxFiles, MAX_FOLDERS) + 1;
     const unresolvedReferences = [];
     const [
