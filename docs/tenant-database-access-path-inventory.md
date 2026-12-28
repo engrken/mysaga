@@ -331,3 +331,12 @@ The transaction-context foundation is now used by the following protected applic
 - Existing payment and invoice references remain protected by the database unique constraint. Regression assertions were added to `tests/tenant-billing-money.test.cjs`.
 - Source review passed. The combined #396–#402 stack had a full main-targeted passing validation run, but the later invoice (#408) and global-school (#409) changes still need a new full test/type-check/lint/build validation on their final combined head. This remains source/CI work only; no SAGA Production RLS or restricted runtime database role is enabled.
 - Global school activity/billing export paths, other cross-school platform-manager operations, raw SQL/Server Action completeness, dedicated platform-manager capability policy and two-school restricted-role acceptance tests remain separate.
+
+
+## 24. Tenant activity history and platform payment export read transaction (2026-12-28; source/CI only)
+
+- School activity history GET now uses either a revalidated local school-principal transaction or the locked cross-school platform-manager transaction. It preserves the previous audit filter, score exclusion, school-entity event inclusion, ordering, 20-row pagination and response.
+- Platform payment CSV export now uses the platform-manager transaction helper, binding current manager ID/email/school and configured identity. If a school filter is provided, its School row is locked/read before payment retrieval inside the same transaction.
+- The export preserves the 10,000-row cap, 413 refusal, CSV-safe cell escaping/formula neutralization, UTF-8 BOM and existing response headers. Neither handler now reads through root Prisma.
+- Regression assertions were added to `tests/tenant-billing-money.test.cjs`. Full validation of the later #408/#409/#410 stack is still required; the earlier #407 integrated run only certified #396–#402.
+- Other cross-school platform routes, remaining raw SQL/Server Action coverage, a dedicated least-privilege platform-manager RLS capability, Production RLS/grants and restricted-role two-school acceptance tests remain open.
