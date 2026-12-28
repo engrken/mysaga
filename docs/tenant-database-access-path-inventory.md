@@ -261,3 +261,6 @@ The transaction-context foundation is now used by the following protected applic
 - Public registration now obtains the same school/email advisory key before claiming an invitation, serializing invitation acceptance against admin-side pending-invitation replacement.
 - Regression coverage was added in `tests/tenant-invitations.test.cjs`. This route's source changes do not complete the separate dedicated platform-manager RLS capability. Student-directory request decisions, school settings, the remaining handler/Server Action/raw-SQL inventory, restricted-role two-school tests and Production RLS/grants remain open.
 - Branch `security/saga-school-invitations-transaction-auth-20261228` is stacked on the student-directory import Draft PR (#397), itself stacked on student removal (#396). Review and merge only in dependency order, after the base PRs are validated and landed or after appropriate retarget/rebase.
+
+
+- PR #398's exact source/test commit `066a3d5c87ecfa0edc866885c08d9e2943d3e8ce` passed automatic Dependency Security and Secret Scan. The Learning Workspace regression workflow did not run because its PR-base filter excludes the stacked target; tenant tests, type-check, lint and production build still require validation after retarget/rebase to `main`.
