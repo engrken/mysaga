@@ -22,19 +22,25 @@ test("the production audit endpoint is FCU-only, administrator-only, password-co
   assert.match(route, /export const maxDuration = 60/);
   assert.match(route, /const SCHOOL_ID = "school_fcu"/);
   assert.match(route, /const MAX_FILES = 6/);
-  assert.match(route, /getSession\(\)/);
-  assert.match(route, /user\.role === "TEACHER"/);
+  assert.match(route, /requireSchoolAdmin\(SCHOOL_ID\)/);
   assert.match(route, /user\.isTenantManager/);
-  assert.match(route, /user\.isSchoolAdmin && user\.schoolId === SCHOOL_ID/);
+  assert.match(route, /withTenantManagerContextTransaction/);
+  assert.match(route, /withSchoolPrincipalContextTransaction/);
+  assert.match(route, /isSchoolAdmin: true/);
+  assert.match(route, /disabledAt: null/);
+  assert.match(route, /emailVerifiedAt: \{ not: null \}/);
   assert.match(route, /request\.headers\.get\("origin"\)/);
   assert.match(route, /currentPassword: z\.string\(\)\.min\(1\)\.max\(100\)/);
   assert.match(route, /confirmed: z\.literal\(true\)/);
+  assert.match(route, /readJsonBodyLimited\(request, AUDIT_REQUEST_BODY_LIMIT\)/);
   assert.match(route, /bcrypt\.compare/);
   assert.match(route, /checkAuthThrottle/);
-  assert.match(route, /runGoogleDrivePermissionAudit\(prisma, SCHOOL_ID, MAX_FILES\)/);
+  assert.match(route, /readInventoryFromTransaction\(transaction, SCHOOL_ID, MAX_FILES\)/);
+  assert.match(route, /runGoogleDrivePermissionAuditFromInventory\(inventory, SCHOOL_ID, MAX_FILES\)/);
   assert.match(route, /summarizeGoogleDriveAudit\(report\)/);
   assert.match(route, /Cache-Control": "private, no-store/);
-  assert.doesNotMatch(route, /request\.json\(\).*schoolId|request\.json\(\).*maxFiles/);
+  assert.doesNotMatch(route, /getSession\(\)|runGoogleDrivePermissionAudit\(prisma/);
+  assert.doesNotMatch(route, /request\.json\(\).*schoolId|request\.json\(\).*maxFiles|\bprisma\./);
 });
 
 test("the shared audit core performs read-only inventory and GET-only Drive permission inspection", () => {
