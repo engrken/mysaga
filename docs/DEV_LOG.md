@@ -3463,3 +3463,12 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Hardened the direct school billing PATCH path too: 4 KiB streamed request-body limit, locked target School row, revalidated manager transaction, same payment-reference advisory key as invoice marking, and atomic school plan/status update, direct payment and audit event. The existing protection against suspending the manager's own school remains, now rechecked inside the transaction.
 - Extended `tests/tenant-billing-money.test.cjs` for the manager identity transaction, invoice row/reference/payment lock sequence, post-commit email, transaction-bound export, and shared reference serialization across invoice and school billing entry points.
 - Changes are on branch `security/saga-invoice-payment-transactions-20261228`, stacked after PR #404. Automatic validation is pending; no live SAGA Neon endpoint/compute/branch/query, Production billing data, migration, RLS policy, database role/grant, payment gateway/provider dispatch, R2 object/bucket, Cloudflare setting, Vercel environment, secret, manual workflow, merge or deployment was used.
+
+
+## 2026-12-28 — Invoice/payment regression review and integrated validation request
+
+- Completed the billing regression additions in `tests/tenant-billing-money.test.cjs`: manager actor transaction checks, invoice row-lock/reference-lock/duplicate-check/payment/audit ordering, invoice email after commit, payment export transaction reads, and same-reference serialization across invoice and direct school billing paths.
+- Corrected a body-limit test assertion to check the module-level school billing cap outside the PATCH-handler slice; no application source change was made for that test correction.
+- Opened PR #405 as a Draft stacked on PR #404. Opened a second Draft, main-targeted validation-only PR #406 from the same source branch so the regular Learning Workspace regression workflow can run against the full #396–#405 tree; PR #406 must not be merged.
+- Automatic CI outcomes for this new invoice/payment tranche are pending. The preceding #396–#402 combined stack passed all three workflows on the previously recorded validation head, but that does not certify this new financial code.
+- No SAGA Neon endpoint/compute/branch/query, Production invoice/payment data, payment gateway/provider dispatch, migration, RLS policy, database role/grant, R2 object/bucket, Cloudflare setting, Vercel environment, secret, manual workflow dispatch/rerun, merge or deployment was used.
