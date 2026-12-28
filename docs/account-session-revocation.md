@@ -40,3 +40,18 @@ The automatic migration rehearsal does **not** replace the broader manual auth/t
 The Google OAuth class-invitation path now has a separate pre-session transaction capability. Its first context is derived only from the signed OAuth state invitation hash, the selected school, Google's verified email, and the Student Number in the signed state. The callback resolves at most the matching account for that exact selector set; an existing User is bound and locked with `FOR UPDATE`, while a new User ID is generated server-side and bound before insertion. The School lifecycle row and exact invited Subject are locked through enrollment and GoogleIdentity persistence, and the approved StudentDirectory row is locked before account creation. External Google Chat/Drive synchronization and session issuance remain after commit.
 
 This is not an ordinary authenticated-user context and does not grant school listing or arbitrary cross-tenant reads. The separate student-number GUC plus exact User ID capability must be included in future table-by-table RLS policies. No real database policy or grant is changed by this source helper.
+
+
+## Automated PostgreSQL migration validation — passed 2026-12-28
+
+The existing Live Quiz PostgreSQL integration workflow now runs the account-session migration rehearsal when the session migration, schema, route/auth source or the two session-revocation test files change. Exact-head workflow run 52268245911 passed:
+- Prisma schema validation;
+- the account session migration rehearsal on a disposable PostgreSQL 16 service (exact migration applied in an isolated temporary schema and rollback-only transaction);
+- legacy and new user defaults at session generation zero;
+- persisted generation increment behavior;
+- tenant composite foreign-key PostgreSQL checks;
+- transaction-local tenant context and synthetic RLS checks;
+- the existing Live Quiz contract, migration and persistence tests.
+
+The separate comprehensive \`account-session-auth-validation.yml\` workflow remains manual-only and was not dispatched. This automatic migration test does not claim a full historical migration-chain replay or verify Production data.
+
