@@ -423,3 +423,12 @@ Draft-only main-targeted validation PR #414 ran the full dependency-ordered SAGA
 - Secret Scan.
 
 The corrected activity-history and FCU Drive source contracts passed on the validated head. The declaration file now exposes the actual transaction-owned inventory reader and in-memory audit runner exported by the shared ESM core. Validation was performed through GitHub's normal PR checks; no manual workflow dispatch/rerun or production/database/provider write was used. PR #414 remains a non-mergeable Draft validation surface, and the reviewable source PRs remain open Drafts in dependency order.
+
+
+## 26. Legacy FCU Drive pilot candidate read transaction (2026-12-28; source/CI only)
+
+- The candidate-list GET for the legacy FCU Drive pilot now uses validated local school-admin or platform-manager transaction context. Local admins are revalidated against their exact active/verified FCU teacher membership and school-admin flag; platform managers are identity-locked and the FCU School row is locked.
+- Attachment and enrollment candidate reads are transaction-client-only. File cap, per-class entitlement expansion, student eligibility, token issuance, masked Google account details and candidate output are unchanged.
+- GET calls no Google Drive API and performs no permission changes. The POST grant-only pilot action is intentionally untouched by this PR and remains a separately scoped write path.
+- Regression coverage was added in `tests/google-drive-audit-runner.test.mjs`. The branch is stacked on #411; automatic and full combined validation are pending. No Drive grant/revoke/provider side effect was executed.
+- The grant-only pilot POST still has a separate transaction-bound authorization/provider-operation hardening requirement; this section is not a claim that the POST write path is fully audited. Owner-managed permissions and no-public/anyone permission safeguards remain unchanged.

@@ -3546,3 +3546,15 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Google Chat integration passed ISO workbook tests, Prisma/schema and isolated migration checks, Google Chat OAuth and Drive/Learning upload contracts, TypeScript, and the full application build/test suite.
 - The earlier test-only defects were corrected without changing the endpoint authorization behavior. The FCU Drive route's type declaration contract is now aligned with the actual exported transaction inventory functions.
 - PR #414 remains Draft and validation-only. The actual security PRs remain unmerged and in their existing dependency order. No SAGA Neon/Production database, R2/Cloudflare settings, Vercel environment/secrets, Drive permissions, or production deployment were touched.
+
+
+## 2026-12-28 — Legacy FCU Drive pilot candidate GET transaction context (source/CI only)
+
+- Hardened only GET for `/api/tenant-management/google-drive-audit/legacy-pilot`. It now uses `requireSchoolAdmin("school_fcu")`, then a transaction helper that branches between the exact local school-principal capability and the configured platform-manager capability.
+- Local school admins are revalidated inside `withSchoolPrincipalContextTransaction` as the same active/verified FCU teacher with `isSchoolAdmin: true`. Platform managers use `withTenantManagerContextTransaction` with ID/email/session-school binding and the configured/linked identity check; the FCU target School row is locked `FOR SHARE`.
+- Candidate attachment and enrollment reads now use the transaction client. Candidate file cap, one-row-per-entitlement selection behavior, owner connection metadata, eligibility statuses, masked email fields, signed selection tokens and response fields are preserved.
+- GET still makes zero Google Drive API requests and makes no permission changes; its transaction metadata now accurately identifies the validated transaction with read-only data queries.
+- The POST grant-only action in the same route was not modified. It remains a separately reviewed, tightly bounded grant path; this PR does not execute it, grant any reader permission, revoke permissions, create public/anyone permissions or persist refreshed tokens.
+- Updated `tests/google-drive-audit-runner.test.mjs` to assert the candidate GET transaction boundary and its separation from the grant-only POST.
+- Source review passed 10 targeted checks. Automatic CI is pending. PR #411's Dependency Security and Secret Scan both passed on head `89831cd3d117e40a6031492d65197b27416dd7bc`.
+- This branch `security/saga-drive-legacy-pilot-read-context-20261228` is stacked on PR #411 and prior tenant hardening PRs. No SAGA Neon/Production DB, migration, RLS/grant, Google Drive permission, R2 object/bucket, Cloudflare/Vercel configuration, secret, manual workflow, merge or deployment was used.

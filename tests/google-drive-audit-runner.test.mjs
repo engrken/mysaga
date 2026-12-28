@@ -394,3 +394,34 @@ test("the browser UI separates identity coverage from the Drive audit and classi
   assert.match(component, /teacher-supplied external folder link in an activity instruction, not a SAGA upload/);
   assert.match(component, /Teacher-shared folder references · owner review/);
 });
+
+
+test("legacy FCU Drive pilot candidate GET uses validated read-only tenant context without changing the grant POST", () => {
+  const route = read("src/app/api/tenant-management/google-drive-audit/legacy-pilot/route.ts");
+  const getStart = route.indexOf("export async function GET");
+  const postStart = route.indexOf("export async function POST");
+  assert.ok(getStart >= 0 && postStart > getStart, "The candidate GET must remain separate from the grant POST.");
+  const getRoute = route.slice(getStart, postStart);
+  const postRoute = route.slice(postStart);
+
+  assert.match(getRoute, /requireSchoolAdmin\\(SCHOOL_ID\\)/);
+  assert.match(getRoute, /withLegacyPilotReadTransaction/);
+  assert.match(getRoute, /MAX_PILOT_FILES/);
+  assert.match(getRoute, /createSelectionToken/);
+  assert.match(getRoute, /VALIDATED TENANT TRANSACTION — READ-ONLY DATA QUERIES/);
+  assert.match(getRoute, /driveApiRequests: 0/);
+  assert.match(getRoute, /noPermissionChanges: true/);
+  assert.doesNotMatch(getRoute, /getSession\\(\\)|prisma\\.|googleDriveAccessToken|googleDriveRequest|grantGoogleDriveFileReaderAccess/);
+
+  assert.match(route, /withSchoolPrincipalContextTransaction/);
+  assert.match(route, /withTenantManagerContextTransaction/);
+  assert.match(route, /isSchoolAdmin: true/);
+  assert.match(route, /configuredTenantManagerEmail\\(\\)/);
+  assert.match(route, /transaction\\.classActivityAttachment\\.findMany/);
+  assert.match(route, /transaction\\.enrollment\\.findMany/);
+  assert.match(route, /lockLegacyPilotSchool/);
+
+  assert.match(postRoute, /googleDriveAccessToken/);
+  assert.match(postRoute, /grantGoogleDriveFileReaderAccess/);
+  assert.match(postRoute, /permissionRevocations: 0/);
+});;

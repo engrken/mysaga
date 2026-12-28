@@ -2,9 +2,16 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
-import { getSession } from "@/lib/auth";
+import type { Prisma } from "@/generated/prisma/client";
+import { configuredTenantManagerEmail, getSession, requireSchoolAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle } from "@/lib/rate-limit";
+import {
+  SchoolPrincipalContextError,
+  TenantManagerContextError,
+  withSchoolPrincipalContextTransaction,
+  withTenantManagerContextTransaction
+} from "@/lib/tenant-context";
 import { googleDriveAccessToken, googleDriveRequest } from "@/lib/google-drive";
 import { grantGoogleDriveFileReaderAccess } from "@/lib/google-drive-permissions";
 
@@ -159,16 +166,158 @@ function activityIsAvailable(now: Date) {
   };
 }
 
+type SchoolAdminSession = NonNullable<Awaited<ReturnType<typeof requireSchoolAdmin>>>;
+
+async function lockLegacyPilotSchool(transaction: Prisma.TransactionClient): Promise<void> {
+  const schools = await transaction.$queryRaw<Array<{ id: string }>>`
+    SELECT "id"
+    FROM "School"
+    WHERE "id" = ${SCHOOL_ID}
+    FOR SHARE
+  `;
+  if (schools.length !== 1) throw new Error("SCHOOL_NOT_FOUND");
+}
+
+async function readLegacyPilotSnapshot(transaction: Prisma.TransactionClient) {
+  const now = new Date();
+  const attachments = await transaction.classActivityAttachment.findMany({
+    where: {
+      storageProvider: "GOOGLE_DRIVE",
+      driveFileId: { not: null },
+      mimeType: "application/pdf",
+      activity: activityIsAvailable(now)
+    },
+    select: {
+      id: true,
+      driveFileId: true,
+      fileName: true,
+      fileSize: true,
+      mimeType: true,
+      activity: {
+        select: {
+          id: true,
+          title: true,
+          subjectId: true,
+          subject: {
+            select: {
+              id: true,
+              code: true,
+              title: true,
+              teacher: {
+                select: {
+                  googleDriveConnections: {
+                    where: { schoolId: SCHOOL_ID },
+                    select: { googleEmail: true },
+                    take: 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    orderBy: { createdAt: "asc" },
+    take: 100
+  });
+
+  const seenFileIds = new Set<string>();
+  const selected = [];
+  for (const row of attachments) {
+    const fileId = row.driveFileId;
+    if (!fileId) continue;
+    if (!seenFileIds.has(fileId)) {
+      if (seenFileIds.size >= MAX_PILOT_FILES) continue;
+      seenFileIds.add(fileId);
+    }
+    // Keep every class/activity entitlement for each of the six audited files.
+    selected.push(row);
+  }
+
+  const subjectIds = [...new Set(selected.map(row => row.activity.subjectId))];
+  const enrollments = subjectIds.length
+    ? await transaction.enrollment.findMany({
+        where: {
+          subjectId: { in: subjectIds },
+          subject: {
+            schoolId: SCHOOL_ID,
+            teacher: { is: { schoolId: SCHOOL_ID, role: "TEACHER", disabledAt: null } }
+          }
+        },
+        select: {
+          id: true,
+          subjectId: true,
+          studentName: true,
+          studentNumber: true,
+          studentUserId: true,
+          student: {
+            select: {
+              schoolId: true,
+              role: true,
+              disabledAt: true,
+              googleIdentity: {
+                select: {
+                  schoolId: true,
+                  googleSubject: true,
+                  googleEmail: true,
+                  emailVerifiedAt: true
+                }
+              }
+            }
+          }
+        },
+        orderBy: [{ subjectId: "asc" }, { studentName: "asc" }],
+        take: 1000
+      })
+    : [];
+
+  return { attachments: selected, enrollments };
+}
+
+async function withLegacyPilotReadTransaction<TResult>(
+  user: SchoolAdminSession,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  if (user.isTenantManager) {
+    return withTenantManagerContextTransaction(
+      { id: user.id, email: user.email, schoolId: user.schoolId },
+      configuredTenantManagerEmail(),
+      async transaction => {
+        await lockLegacyPilotSchool(transaction);
+        return operation(transaction);
+      }
+    );
+  }
+
+  return withSchoolPrincipalContextTransaction(
+    { id: user.id, schoolId: SCHOOL_ID, role: "TEACHER", isDemo: user.isDemo },
+    async transaction => {
+      const actor = await transaction.user.findFirst({
+        where: {
+          id: user.id,
+          schoolId: SCHOOL_ID,
+          email: user.email,
+          role: "TEACHER",
+          isSchoolAdmin: true,
+          disabledAt: null,
+          emailVerifiedAt: { not: null }
+        },
+        select: { id: true }
+      });
+      if (!actor) throw new Error("SCHOOL_ADMIN_ACCESS_REVOKED");
+      return operation(transaction);
+    }
+  );
+}
+
 export async function GET(request: Request) {
   const origin = request.headers.get("origin");
   if (origin && origin !== new URL(request.url).origin) {
     return jsonError("This request must come from the SAGA Portal origin.", 403);
   }
 
-  const user = await getSession();
-  if (!user || !isAllowedAdministrator(user)) {
-    return jsonError("FCU school administrator access is required.", 403);
-  }
+  const user = await requireSchoolAdmin(SCHOOL_ID);
+  if (!user) return jsonError("FCU school administrator access is required.", 403);
 
   const throttle = await checkAuthThrottle(
     request,
@@ -182,103 +331,10 @@ export async function GET(request: Request) {
   }
 
   try {
-    const snapshot = await prisma.$transaction(async (tx) => {
-      await tx.$executeRawUnsafe("SET TRANSACTION READ ONLY");
-      const now = new Date();
-      const attachments = await tx.classActivityAttachment.findMany({
-        where: {
-          storageProvider: "GOOGLE_DRIVE",
-          driveFileId: { not: null },
-          mimeType: "application/pdf",
-          activity: activityIsAvailable(now)
-        },
-        select: {
-          id: true,
-          driveFileId: true,
-          fileName: true,
-          fileSize: true,
-          mimeType: true,
-          activity: {
-            select: {
-              id: true,
-              title: true,
-              subjectId: true,
-              subject: {
-                select: {
-                  id: true,
-                  code: true,
-                  title: true,
-                  teacher: {
-                    select: {
-                      googleDriveConnections: {
-                        where: { schoolId: SCHOOL_ID },
-                        select: { googleEmail: true },
-                        take: 1
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        },
-        orderBy: { createdAt: "asc" },
-        take: 100
-      });
-
-      const seenFileIds = new Set<string>();
-      const selected = [];
-      for (const row of attachments) {
-        const fileId = row.driveFileId;
-        if (!fileId) continue;
-        if (!seenFileIds.has(fileId)) {
-          if (seenFileIds.size >= MAX_PILOT_FILES) continue;
-          seenFileIds.add(fileId);
-        }
-        // Keep every class/activity entitlement for each of the six audited files.
-        selected.push(row);
-      }
-
-      const subjectIds = [...new Set(selected.map((row) => row.activity.subjectId))];
-      const enrollments = subjectIds.length
-        ? await tx.enrollment.findMany({
-            where: {
-              subjectId: { in: subjectIds },
-              subject: {
-                schoolId: SCHOOL_ID,
-                teacher: { is: { schoolId: SCHOOL_ID, role: "TEACHER", disabledAt: null } }
-              }
-            },
-            select: {
-              id: true,
-              subjectId: true,
-              studentName: true,
-              studentNumber: true,
-              studentUserId: true,
-              student: {
-                select: {
-                  schoolId: true,
-                  role: true,
-                  disabledAt: true,
-                  googleIdentity: {
-                    select: {
-                      schoolId: true,
-                      googleSubject: true,
-                      googleEmail: true,
-                      emailVerifiedAt: true
-                    }
-                  }
-                }
-              }
-            },
-            orderBy: [{ subjectId: "asc" }, { studentName: "asc" }],
-            take: 1000
-          })
-        : [];
-
-      return { attachments: selected, enrollments };
-    }, { maxWait: 5_000, timeout: 15_000 });
-
+    const snapshot = await withLegacyPilotReadTransaction(
+      user,
+      transaction => readLegacyPilotSnapshot(transaction)
+    );
     const rowsBySubject = new Map<string, typeof snapshot.enrollments>();
     for (const row of snapshot.enrollments) {
       const list = rowsBySubject.get(row.subjectId) ?? [];
@@ -286,9 +342,9 @@ export async function GET(request: Request) {
       rowsBySubject.set(row.subjectId, list);
     }
 
-    const candidates = snapshot.attachments.map((row) => {
+    const candidates = snapshot.attachments.map(row => {
       const ownerEmail = row.activity.subject.teacher.googleDriveConnections[0]?.googleEmail ?? null;
-      const students = (rowsBySubject.get(row.activity.subjectId) ?? []).map((enrollment) => {
+      const students = (rowsBySubject.get(row.activity.subjectId) ?? []).map(enrollment => {
         const eligible = Boolean(enrollment.studentUserId && isVerifiedFcuIdentity(enrollment.student));
         const status = !enrollment.studentUserId
           ? "NO_SAGA_ACCOUNT"
@@ -319,20 +375,28 @@ export async function GET(request: Request) {
         classLabel: subjectLabel || "FCU class",
         ownerDriveConnected: Boolean(ownerEmail),
         maskedOwnerGoogleEmail: maskEmail(ownerEmail),
-        eligibleStudentCount: students.filter((student) => student.eligible).length,
+        eligibleStudentCount: students.filter(student => student.eligible).length,
         students
       };
     });
 
     return response({
       generatedAt: new Date().toISOString(),
-      databaseTransaction: "READ ONLY",
+      databaseTransaction: "VALIDATED TENANT TRANSACTION — READ-ONLY DATA QUERIES",
       driveApiRequests: 0,
       noPermissionChanges: true,
       maximumDistinctFiles: MAX_PILOT_FILES,
       candidates
     });
   } catch (error) {
+    if (error instanceof TenantManagerContextError ||
+        error instanceof SchoolPrincipalContextError ||
+        (error instanceof Error && error.message === "SCHOOL_ADMIN_ACCESS_REVOKED")) {
+      return jsonError("FCU school administrator access is no longer valid. Refresh the page and sign in again.", 403);
+    }
+    if (error instanceof Error && error.message === "SCHOOL_NOT_FOUND") {
+      return jsonError("FCU school workspace not found.", 404);
+    }
     console.error("FCU Google Drive legacy pilot candidate lookup failed", {
       errorName: error instanceof Error ? error.name : "UnknownError"
     });
