@@ -28,7 +28,7 @@ test("profile image and school logo metadata are committed under the authenticat
   assert.match(source, /user\.isDemo[\s\S]*status: 423/);
   assert.doesNotMatch(source, /\bprisma\./, "profile media metadata must not escape through root Prisma");
   assert.ok(source.indexOf("const blob = await put(") < source.indexOf("const previousPath = await withSchoolPrincipalContextTransaction("), "Blob upload must complete before the database transaction");
-  assert.ok(source.indexOf("withSchoolPrincipalContextTransaction") < source.indexOf("await del(previousPath)"), "old Blob deletion must occur after the metadata transaction commits");
+  assert.ok(source.indexOf("const previousPath = await withSchoolPrincipalContextTransaction(") < source.indexOf("await del(previousPath)"), "old Blob deletion must occur after the metadata transaction commits");
 });
 
 
@@ -36,6 +36,7 @@ test("profile media multipart payload is streamed under a hard request-size ceil
   const source = fs.readFileSync("src/app/api/profile/media/route.ts", "utf8");
   assert.match(source, /MAX_REQUEST_BYTES = MAX_BYTES \+ 64 \* 1024/);
   assert.match(source, /content-length/);
+  assert.match(source, /if \(!\/\^\\\\d\+\$\/\.test\(declaredLength\)\)/, "Content-Length must be parsed as decimal digits");
   assert.match(source, /request\.body\?\.getReader\(\)/);
   assert.match(source, /totalBytes \+= value\.byteLength/);
   assert.match(source, /totalBytes > MAX_REQUEST_BYTES/);
