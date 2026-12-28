@@ -27,6 +27,6 @@ test("profile image and school logo metadata are committed under the authenticat
   assert.match(source, /SchoolPrincipalContextError/);
   assert.match(source, /user\.isDemo[\s\S]*status: 423/);
   assert.doesNotMatch(source, /\bprisma\./, "profile media metadata must not escape through root Prisma");
-  assert.ok(source.indexOf("await put(") < source.indexOf("withSchoolPrincipalContextTransaction"), "Blob upload must complete before the database transaction");
+  assert.ok(source.indexOf("const blob = await put(") < source.indexOf("const previousPath = await withSchoolPrincipalContextTransaction("), "Blob upload must complete before the database transaction");
   assert.ok(source.indexOf("withSchoolPrincipalContextTransaction") < source.indexOf("await del(previousPath)"), "old Blob deletion must occur after the metadata transaction commits");
 });
