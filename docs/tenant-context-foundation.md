@@ -105,3 +105,11 @@ The profile routes reject a missing session before checking whether the session 
 ## 2026-12-28 — Explicit public/system access exceptions
 
 The tenant inventory now distinguishes public catalog and platform health from tenant-owned data. The public school discovery API exposes only selected school branding/display metadata and excludes the demo school; the health probe performs only global `SELECT 1` and returns generic readiness status. The holiday feed is a bounded public provider read; private media is path-bound to the current user's profile or school logos; the SMTP diagnostic checks connection only and sends nothing. These explicit capabilities should not be forced through an ordinary school principal context, and each must retain its narrow data projection/side-effect boundary.
+
+
+## 2026-12-28 — Runtime baseline and storage-provider boundary
+
+- SAGA's lockfile and package metadata already pin Next.js `16.5.3`, the current stable release checked on 2026-12-28; stay off the `16.6.0-canary` prerelease line for production work.
+- Package and connected Vercel runtime both use Node `24.x`. Vercel supports Node 24 and 26 (26 is the new-project default); retain 24 until compatibility checks justify a controlled switch.
+- Flat ESLint Next presets, baseline response security headers, and global Git deployment disablement are already present.
+- R2 application-side limits and dry-run-first cleanup safeguards are source-documented. The real Cloudflare bucket/access configuration remains a separate, unverified control-plane boundary and must not be inferred from environment-variable listings. No live storage call or provider setting change was made.
