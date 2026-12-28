@@ -19,6 +19,8 @@ test("teacher Google Drive OAuth and refresh use the signed teacher principal", 
   assert.match(service, /tx\.googleDriveConnection\.updateMany/);
   assert.match(service, /id: connection\.id,\s*schoolId: connection\.schoolId,\s*teacherId: connection\.teacherId/);
   assert.match(service, /updated\.count !== 1/);
+  assert.match(service, /expectedSessionVersion\?: number/);
+  assert.match(service, /sessionVersion: expectedSessionVersion/);
   assert.match(service, /schoolId: string;\s*teacherId: string;/);
 
   const exchange = service.indexOf('fetch("https://oauth2.googleapis.com/token"');
