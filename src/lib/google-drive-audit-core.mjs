@@ -285,11 +285,7 @@ function addAttachmentReference(fileMap, folderMap, unresolvedReferences, row, r
   });
 }
 
-async function readInventory(prisma, schoolId, maxFiles) {
-  return prisma.$transaction(async (tx) => {
-    // This must be the first statement in the transaction. PostgreSQL rejects writes afterwards.
-    await tx.$executeRawUnsafe("SET TRANSACTION READ ONLY");
-
+async function readInventoryFromTransaction(tx, schoolId, maxFiles) {
     const take = Math.max(maxFiles, MAX_FOLDERS) + 1;
     const unresolvedReferences = [];
     const [
@@ -640,8 +636,16 @@ async function readInventory(prisma, schoolId, maxFiles) {
         legacySubmissionLinks.length > maxFiles ||
         ledgerRows.length > maxFiles * 20
     };
+
+}
+
+async function readInventory(prisma, schoolId, maxFiles) {
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+    return readInventoryFromTransaction(tx, schoolId, maxFiles);
   }, { maxWait: 5_000, timeout: 15_000 });
 }
+
 
 async function listAllPermissions(accessToken, fileId) {
   const permissions = [];
@@ -875,7 +879,7 @@ async function mapWithConcurrency(items, concurrency, callback) {
 
 
 
-export async function runGoogleDrivePermissionAudit(prisma, schoolId, rawMaxFiles = 6) {
+export async function runGoogleDrivePermissionAuditFromInventory(inventory, schoolId, rawMaxFiles = 6) {
   if (typeof schoolId !== "string" || !schoolId.trim() || schoolId.length > 100) {
     throw new Error("A valid school ID is required.");
   }
@@ -883,137 +887,16 @@ export async function runGoogleDrivePermissionAudit(prisma, schoolId, rawMaxFile
     throw new Error("The requested audit limit is invalid.");
   }
 
+
+}
+
+export async function runGoogleDrivePermissionAudit(prisma, schoolId, rawMaxFiles = 6) {
+  if (typeof schoolId !== "string" || !schoolId.trim() || schoolId.length > 100) {
+    throw new Error("A valid school ID is required.");
+  }
+  if (!Number.isInteger(rawMaxFiles) || rawMaxFiles < 1 || rawMaxFiles > MAX_FILES) {
+    throw new Error("The requested audit limit is invalid.");
+  }
   const inventory = await readInventory(prisma, schoolId, rawMaxFiles);
-  const connectionMaps = {
-    teachers: new Map(inventory.teacherConnections.map((connection) => [connection.teacherId, connection])),
-    students: new Map(inventory.studentConnections.map((connection) => [connection.studentId, connection])),
-    tokenPromises: new Map()
-  };
-  const allItems = inventory.fileMap.sort((a, b) => a.fileId.localeCompare(b.fileId));
-  const allFolders = inventory.folderMap.sort((a, b) => a.fileId.localeCompare(b.fileId));
-  const itemsToScan = allItems.slice(0, rawMaxFiles);
-  const foldersToScan = allFolders.slice(0, MAX_FOLDERS);
-  // Scan files and folders in one queue so their combined Drive concurrency never exceeds two.
-  const auditedResources = await mapWithConcurrency(
-    [...itemsToScan, ...foldersToScan],
-    API_CONCURRENCY,
-    (item) => auditOneFile(item, connectionMaps)
-  );
-  const audited = auditedResources.slice(0, itemsToScan.length);
-  const auditedFolders = auditedResources.slice(itemsToScan.length);
-
-  const countIssue = (code) => audited.filter((item) => item.issues.includes(code)).length;
-  const countFolderIssue = (code) => auditedFolders.filter((item) => item.issues.includes(code)).length;
-  const countStatus = (items, status) => items.filter((item) => getGoogleDriveAuditScanStatus(item) === status).length;
-  const countAttempted = (items) => items.filter((item) => item.scanAttempted === true).length;
-  const makeSafeReportItems = (items) => items.map((item) => ({
-    ...item,
-    permissionLedger: item.permissionLedger.map((row) => {
-      const safeRow = { ...row };
-      delete safeRow.ownerGoogleSubject;
-      return safeRow;
-    })
-  }));
-  const reportItems = makeSafeReportItems(audited);
-  const reportFolders = makeSafeReportItems(auditedFolders);
-    const report = {
-      auditVersion: 2,
-      generatedAt: new Date().toISOString(),
-      schoolId,
-      readOnly: true,
-      guarantees: {
-        databaseTransaction: "READ ONLY",
-        drivePermissionRequests: "GET only",
-        oauthRefresh: "in-memory only; access token refresh is not persisted",
-        noPermissionCreateUpdateOrDelete: true
-      },
-      limits: {
-        maxFiles: rawMaxFiles,
-        maxFolders: MAX_FOLDERS,
-        apiConcurrency: API_CONCURRENCY,
-        permissionPageSize: PERMISSION_PAGE_SIZE,
-        maxPermissionPagesPerFile: MAX_PERMISSION_PAGES
-      },
-      inventory: {
-        sourceRecords:
-          inventory.fileMap.reduce((sum, item) => sum + item.references.length, 0) +
-          inventory.folderMap.reduce((sum, item) => sum + item.references.length, 0) +
-          inventory.unresolvedReferences.length,
-        unresolvedDriveReferences: inventory.unresolvedReferences.length,
-        distinctDriveFileIds: allItems.length,
-        attemptedDriveFileIds: countAttempted(audited),
-        scannedSuccessfullyDriveFileIds: countStatus(audited, "SCANNED"),
-        partiallyScannedDriveFileIds: countStatus(audited, "PARTIAL"),
-        failedToScanDriveFileIds: countStatus(audited, "FAILED"),
-        notAttemptedDriveFileIds: Math.max(0, allItems.length - countAttempted(audited)),
-        distinctDriveFolderIds: allFolders.length,
-        attemptedDriveFolderIds: countAttempted(auditedFolders),
-        scannedSuccessfullyDriveFolderIds: countStatus(auditedFolders, "SCANNED"),
-        partiallyScannedDriveFolderIds: countStatus(auditedFolders, "PARTIAL"),
-        failedToScanDriveFolderIds: countStatus(auditedFolders, "FAILED"),
-        notAttemptedDriveFolderIds: Math.max(0, allFolders.length - countAttempted(auditedFolders)),
-        folderInventoryTruncated: inventory.folderInventoryTruncated,
-        truncated: inventory.inventoryTruncated || inventory.folderInventoryTruncated ||
-          allItems.length > rawMaxFiles || allFolders.length > MAX_FOLDERS,
-        permissionLedgerAvailable: inventory.ledgerAvailable,
-        permissionLedgerTablePresent: inventory.ledgerTableAvailable,
-        permissionLedgerSchemaIncomplete: inventory.ledgerTableAvailable && !inventory.ledgerAvailable
-      },
-      findings: {
-        directPublicPermissions: countIssue("DIRECT_PUBLIC_PERMISSION"),
-        inheritedPublicPermissions: countIssue("INHERITED_PUBLIC_PERMISSION"),
-        domainWidePermissions: countIssue("DOMAIN_WIDE_PERMISSION"),
-        inheritedPermissions: countIssue("INHERITED_PERMISSION_PRESENT"),
-        driveReferencesMissingFileId: inventory.unresolvedReferences.length,
-        ownerConnectionMissing: countIssue("OWNER_DRIVE_CONNECTION_MISSING"),
-        sharedDriveFiles: countIssue("SHARED_DRIVE_FILE_REQUIRES_REVIEW"),
-        ownerTokenUnavailable: countIssue("OWNER_GOOGLE_TOKEN_UNAVAILABLE"),
-        ownerMetadataMismatch: countIssue("DRIVE_FILE_OWNER_EMAIL_MISMATCH"),
-        ownerMetadataMissing: countIssue("DRIVE_FILE_OWNER_METADATA_MISSING"),
-        ambiguousOwnerContext: countIssue("AMBIGUOUS_OWNER_CONTEXT"),
-        ledgerMetadataMismatch: countIssue("LEDGER_PERMISSION_METADATA_MISMATCH"),
-        ledgerRevokedPermissionStillPresent: countIssue("LEDGER_REVOKED_PERMISSION_STILL_PRESENT"),
-        ledgerRelationshipProblems:
-          countIssue("LEDGER_MISSING_CLASS_ACTIVITY_RELATIONSHIP") +
-          countIssue("LEDGER_MISSING_SUBMISSION_RELATIONSHIP") +
-          countIssue("LEDGER_CLASS_ACTIVITY_RELATIONSHIP_MISSING") +
-          countIssue("LEDGER_LMS_ACTIVITY_RELATIONSHIP_MISSING") +
-          countIssue("LEDGER_SUBMISSION_RELATIONSHIP_MISSING") +
-          countIssue("LEDGER_CLASS_RELATIONSHIP_MISMATCH"),
-        fileReadFailures:
-          countIssue("DRIVE_RESOURCE_METADATA_READ_FAILED") +
-          countIssue("DRIVE_RESOURCE_PERMISSION_LIST_READ_FAILED"),
-        folderDirectPublicPermissions: countFolderIssue("DIRECT_PUBLIC_PERMISSION"),
-        folderInheritedPublicPermissions: countFolderIssue("INHERITED_PUBLIC_PERMISSION"),
-        folderDomainWidePermissions: countFolderIssue("DOMAIN_WIDE_PERMISSION"),
-        folderInheritedPermissions: countFolderIssue("INHERITED_PERMISSION_PRESENT"),
-        folderReadFailures:
-          countFolderIssue("DRIVE_RESOURCE_METADATA_READ_FAILED") +
-          countFolderIssue("DRIVE_RESOURCE_PERMISSION_LIST_READ_FAILED")
-      },
-      items: reportItems,
-      folders: reportFolders,
-      unresolvedReferences: inventory.unresolvedReferences,
-      coverage: {
-        currentOAuthScope: "Existing drive.file connection only; no new or broader Google OAuth scope is requested by this audit.",
-        scopeLimitation: "Google may deny metadata/permission reads for legacy files that were not created or opened through the SAGA Drive integration. Such files remain unreadable findings and require owner-side review or a separately approved consent design.",
-        included: [
-          "ClassActivityAttachment Drive IDs and Drive URLs",
-          "LmsLessonAttachment Drive IDs and Drive URLs",
-          "ActivitySubmissionFile Drive IDs and Drive URLs",
-          "ClassActivity.materialUrl legacy Drive URLs",
-          "ActivitySubmission.driveUrl legacy Drive URLs",
-          "Up to two explicitly referenced Google Drive folders, inspected separately from the six-file scan cap",
-          "SAGA GoogleDriveFilePermission ledger when the table and ownerGoogleSubject column are present"
-        ],
-        notIncluded: [
-          "Drive URLs embedded inside ActivitySubmission.files JSON",
-          "Drive URLs embedded in lesson HTML/body content",
-          "Drive files and folders not referenced by the selected school records",
-          "Recursive enumeration of folder contents or unrelated folders"
-        ]
-      }
-    };
-
-  return report;
+  return runGoogleDrivePermissionAuditFromInventory(inventory, schoolId, rawMaxFiles);
 }
