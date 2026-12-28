@@ -374,3 +374,18 @@ The test now inspects the extracted helper for:
 - the absence of root-Prisma reads in the route.
 
 This correction changes the regression test only, not the endpoint implementation. The integrated run must be repeated on the corrected commit before calling TypeScript, lint and build complete.
+
+
+## 28. FCU Drive audit guard test refreshed for canonical authorization (2026-12-28)
+
+The integrated SAGA regression run passed the LMS/workspace tests and the activity-query transaction assertions, then failed the FCU Drive audit endpoint source contract because it still expected a direct `getSession()` call and inline role checks. The endpoint now uses `requireSchoolAdmin(SCHOOL_ID)`; that shared guard supplies the current administrator identity, after which the endpoint branches into tenant-manager or school-principal transaction validation and reads the FCU inventory through the transaction client.
+
+The source contract now checks:
+- canonical FCU school-admin guard, fixed school ID and bounded six-file scope;
+- both validated transaction paths and the exact active, verified school-principal predicate;
+- origin, current-password and explicit-confirmation controls;
+- bounded 2 KiB JSON body parser and identity rate-limit;
+- transaction-derived inventory passed to the read-only Drive audit core;
+- no direct `getSession()`, root-Prisma read or unbounded request JSON.
+
+This corrects a stale test assumption and does not loosen authorization. The current main-targeted validation must run again at the updated head.
