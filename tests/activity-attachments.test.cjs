@@ -349,3 +349,24 @@ test("supported PDF and Word attachments retain their in-SAGA preview paths", ()
   assert.match(viewer, /expanded && isDocx && internalPreviewUrl && <>/);
   assert.match(viewer, /renderDocxPreview\(await response\.arrayBuffer\(\)\)/);
 });
+
+
+test("teacher Google Drive upload session uses the tenant principal for class and connection reads", () => {
+  const route = read("src/app/api/teacher/activities/drive-upload-session/route.ts");
+  assert.match(route, /withSchoolPrincipalContextTransaction/);
+  assert.match(route, /role: "TEACHER"/);
+  assert.match(route, /id: teacher\.id[\s\S]*schoolId: teacher\.schoolId/);
+  assert.match(route, /sessionVersion/);
+  assert.match(route, /tx\.subject\.findFirst/);
+  assert.match(route, /tx\.googleDriveConnection\.findUnique/);
+  assert.match(route, /readJsonBodyLimited\(request, MAX_REQUEST_BODY_BYTES\)/);
+  assert.match(route, /MAX_REQUEST_BODY_BYTES = 16 \* 1024/);
+  assert.match(route, /RequestBodyTooLargeError[\s\S]*Upload request is too large\., 413/);
+  assert.match(route, /InvalidRequestBodyError[\s\S]*Enter valid upload details\., 400/);
+  assert.match(route, /SchoolPrincipalContextError/);
+  assert.doesNotMatch(route, /\bprisma\./, "the Drive upload route must not use root Prisma");
+  assert.ok(route.indexOf("await withSchoolPrincipalContextTransaction(") < route.indexOf("await googleDriveAccessToken("),
+    "Google token access must follow the scoped connection lookup");
+  assert.ok(route.indexOf("await googleDriveAccessToken(") < route.indexOf('fetch(\n      "https://www.googleapis.com/upload/drive/v3/files'),
+    "the Google resumable session request must happen after token resolution");
+});
