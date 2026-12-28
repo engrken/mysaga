@@ -214,7 +214,7 @@ test("tenant roster PATCH bounds requests and revalidates the administrator in t
     staleResult > throttleClear,
     "Student mutations and authentication-throttle clearing must occur after transactional authorization and commit."
   );
-  assert.ok(route.includes("student-directory-import:" + "$" + "{schoolId}"));
+  assert.match(route, /"student-directory-import:" \\+ schoolId/);
   assert.match(route, /STUDENT_ARCHIVED/);
   assert.match(route, /transaction\.auditEvent\.create/);
 });
