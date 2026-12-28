@@ -506,7 +506,7 @@ export async function PATCH(request: Request, { params }: Context) {
         if (account.emailVerifiedAt) return { changed: false, verifiedEmail: undefined, previousEmail: undefined };
         const now = new Date();
         const updated = await tx.user.updateMany({
-          where: { id: account.id, schoolId, role: "STUDENT", updatedAt: new Date(input.updatedAt), emailVerifiedAt: null },
+          where: { id: account.id, schoolId, role: "STUDENT", updatedAt: new Date(input.updatedAt), emailVerifiedAt: null, disabledAt: null },
           data: { emailVerifiedAt: now, emailIdentityChangedAt: now }
         });
         if (updated.count !== 1) return null;
