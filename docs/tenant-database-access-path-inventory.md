@@ -340,3 +340,14 @@ The transaction-context foundation is now used by the following protected applic
 - The export preserves the 10,000-row cap, 413 refusal, CSV-safe cell escaping/formula neutralization, UTF-8 BOM and existing response headers. Neither handler now reads through root Prisma.
 - Regression assertions were added to `tests/tenant-billing-money.test.cjs`. Full validation of the later #408/#409/#410 stack is still required; the earlier #407 integrated run only certified #396–#402.
 - Other cross-school platform routes, remaining raw SQL/Server Action coverage, a dedicated least-privilege platform-manager RLS capability, Production RLS/grants and restricted-role two-school acceptance tests remain open.
+
+
+## 25. FCU Google Drive audit and readiness read transaction (2026-12-28; source/CI only)
+
+- The FCU audit POST endpoint now authenticates using transaction-bound local school-admin or platform-manager identity, including an in-transaction current-password comparison and a 2 KiB streamed request limit.
+- Database inventory is collected via exported `readInventoryFromTransaction` while the authenticated school/manager transaction is open. The remote Google Drive GET scan is split into `runGoogleDrivePermissionAuditFromInventory` and only runs after that transaction commits. The existing standalone audit runner still wraps its database inventory in PostgreSQL `SET TRANSACTION READ ONLY`.
+- The FCU student identity readiness endpoint now reads attachments/enrollments via local-principal or platform-manager transaction context. It sends no Drive API requests and changes no permissions.
+- The legacy grant-only pilot endpoint was not modified. No reader grants, permission revocations, public/anyone permissions, token persistence or remote provider changes were performed. The owner-managed Drive permission safeguards remain unchanged.
+- Regression tests cover the authenticated read-only API boundaries and distinguish them from the standalone CLI database-level read-only transaction.
+- This source/test branch is stacked behind PR #410. The latest full main-targeted green validation still applies only to #396–#402; invoice, global school, activity/export and Drive-audit changes (#408–#411) need a subsequent combined validation.
+- The wider Drive grant-only pilot write path, other cross-school operations and Production RLS/two-school restricted-role design remain separate. This work does not enable RLS or a restricted runtime DB role.
