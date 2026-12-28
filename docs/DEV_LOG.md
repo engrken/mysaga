@@ -3557,3 +3557,12 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Existing R2 source protections are present and CI-tested: six private presigned PUT handlers sign the exact validated content length; finalization checks provider object metadata; upload caps are 3 MiB ordinary and 5 MiB Content Canvas/Class Chat; orphan cleanup is a manual dry-run-first script with 7-day minimum age, allowlisted prefixes and repeated database reference checks.
 - Cloudflare bucket lifecycle/retention/versioning/public access and actual token bucket scope cannot be read through the connected GitHub/Vercel tools. No Cloudflare access token was retrieved, no bucket policy or lifecycle was changed, and no R2 objects were listed/deleted.
 - PR #365 session-revocation code and additive migration are up to date with main, and its six automatic workflows passed. Its separate comprehensive auth/tenant workflow is still manual-only; it was not dispatched.
+
+
+### GitHub Actions security controls — reviewed 2026-12-28
+
+- Pinned SAGA's remaining Google Chat integration workflow actions to immutable SHA references and disabled persisted checkout credentials.
+- Added a release-contract test over all nine workflows for explicit least-privilege permissions, immutable action refs, no `pull_request_target`, and exactly one branch-scoped `contents: write` workflow.
+- The one write-capable workflow is the dedicated lockfile-remediation workflow, limited to `security/dec-2026-hardening`; it is not a general CI or production deployment token.
+- The new Actions contract passed as part of the Learning Workspace validation workflow on the SAGA integrated head.
+- Repository/organization ruleset, secret inventory, runner and GitHub environment-level controls remain separate settings review; the source scan does not certify them.
