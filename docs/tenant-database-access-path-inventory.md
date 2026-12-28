@@ -436,3 +436,10 @@ SAGA's application-side R2 upload enforcement is implemented and regression-test
 No monthly tenant quota or finite bucket-wide cap is proven by these controls. Cloudflare token bucket scope, lifecycle, retention, versioning, public access and finite bucket ceiling still require provider-side read-only verification. Do not add active-prefix expiration rules; complete and abandoned attachment objects share those prefixes.
 
 PR #365 adds account-wide session-generation revocation and the User.sessionVersion migration. Six automatic CI workflows pass, but .github/workflows/account-session-auth-validation.yml is intentionally manual-only and was not dispatched. The PR remains Draft pending owner-reviewed comprehensive validation; no session was revoked in Production.
+
+
+## 33. GitHub Actions controls in the SAGA security cycle (2026-12-28)
+
+The nine checked-in SAGA workflows now declare explicit permissions, use immutable action SHAs and do not use `pull_request_target`. The Google Chat integration actions were pinned and the checkout step disables persisted Git credentials. One dedicated lockfile-remediation workflow retains `contents: write`, restricted to `security/dec-2026-hardening`; this exception is required for that narrowly scoped workflow and is not used by ordinary PR validation. A source-contract test verifies these conditions in CI.
+
+This is workflow-source evidence only. Repository/organization rulesets, branch protections, GitHub environments, organization/repository secrets, runner isolation and external token scopes still need an authorized settings review.
