@@ -1,3 +1,11 @@
+## 2026-12-28 — Lesson progress and student announcement-read mutations serialized with session revocation (source-only)
+
+- Wrapped the lesson-progress lookup, prerequisite check, existing-progress read and upsert in one `withSchoolPrincipalContextTransaction` carrying the signed student generation.
+- Added a streamed 2 KiB request body cap to the lesson-progress endpoint.
+- Wrapped the student announcement ownership/publish-window check and read-marker upsert in the same generation-aware tenant transaction.
+- A concurrent all-device revocation now serializes against these operations at the User row; the transaction that holds the principal lock completes before a later session-generation increment can commit.
+- No tests, builds or workflows were run; validation remains deferred.
+
 ## 2026-12-28 — LMS quiz submission holds the account session generation through grading and score writes (source-only)
 
 - Added `withPublishedStudentQuizTransaction` so quiz access resolution and a caller's protected operation share the same generation-aware school-principal transaction.
