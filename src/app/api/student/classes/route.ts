@@ -20,7 +20,7 @@ export async function GET(request: Request) {
   const academicYear = params.get("academicYear")?.trim();
   const term = params.get("term")?.trim();
   const records = await prisma.enrollment.findMany({
-    where: { subject: { schoolId: student.schoolId, ...(academicYear && /^\\d{4}-\\d{4}$/.test(academicYear) ? { academicYear } : {}), ...(term ? { term: term === "3rd Trimester" ? { in: ["3rd Trimester", "3rd Semester"] } : term } : {}) }, OR: [
+    where: { subject: { schoolId: student.schoolId, ...(academicYear && /^\d{4}-\d{4}$/.test(academicYear) ? { academicYear } : {}), ...(term ? { term: term === "3rd Trimester" ? { in: ["3rd Trimester", "3rd Semester"] } : term } : {}) }, OR: [
       { studentUserId: student.id },
       ...(student.studentNumber ? [{ studentUserId: null, studentNumber: { equals: student.studentNumber.trim(), mode: "insensitive" as const } }] : [])
     ] },

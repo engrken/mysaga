@@ -1,7 +1,4 @@
-import {
-  withSchoolPrincipalContextTransaction,
-  type SchoolTransactionPrincipal
-} from "@/lib/tenant-context";
+import { withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import type { Prisma } from "@/generated/prisma/client";
 import { activityEnrollmentIdentity } from "@/lib/class-activities";
 
@@ -37,15 +34,6 @@ export type PublishedStudentQuizAccess = {
   enrollment: { id: string; studentUserId: string | null };
 };
 
-function principalForStudent(student: LmsStudentIdentity): SchoolTransactionPrincipal {
-  return {
-    id: student.id,
-    schoolId: student.schoolId,
-    role: "STUDENT",
-    sessionVersion: student.sessionVersion
-  };
-}
-
 /**
  * Resolve published quiz access and perform the caller's operation while the
  * exact student generation remains row-locked in the same tenant transaction.
@@ -57,7 +45,12 @@ export async function withPublishedStudentQuizTransaction<TResult>(
   operation: (transaction: Prisma.TransactionClient, access: PublishedStudentQuizAccess) => Promise<TResult>,
   options: { allowPastDue?: boolean } = {}
 ): Promise<TResult | null> {
-  return withSchoolPrincipalContextTransaction(principalForStudent(student), async tx => {
+  return withSchoolPrincipalContextTransaction({
+    id: student.id,
+    schoolId: student.schoolId,
+    role: "STUDENT",
+    sessionVersion: student.sessionVersion
+  }, async tx => {
     const quiz = await tx.lmsQuiz.findUnique({
       where: { id: quizId },
       include: {

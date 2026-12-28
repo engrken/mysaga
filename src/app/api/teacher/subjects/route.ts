@@ -35,7 +35,7 @@ export async function GET(request: Request) {
   const term = params.get("term")?.trim();
   const subjects = await prisma.subject.findMany({
     where: { teacherId: teacher.id, schoolId: teacher.schoolId,
-      ...(academicYear && /^\\d{4}-\\d{4}$/.test(academicYear) ? { academicYear } : {}),
+      ...(academicYear && /^\d{4}-\d{4}$/.test(academicYear) ? { academicYear } : {}),
       ...(term ? { term: term === "3rd Trimester" ? { in: ["3rd Trimester", "3rd Semester"] } : term } : {}) },
     orderBy: [{ academicYear: "desc" }, { code: "asc" }],
     include: { _count: { select: { enrollments: true } } }
