@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
+import type { Prisma } from "@/generated/prisma/client";
 import { configuredTenantManagerEmail, requireSchoolAdmin } from "@/lib/auth";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import {
@@ -78,7 +79,7 @@ function jsonError(message: string, status: number) {
 }
 
 async function lockFcuAuditSchool(
-  transaction: Parameters<Parameters<typeof withTenantManagerContextTransaction>[2]>[0]
+  transaction: Prisma.TransactionClient
 ): Promise<void> {
   const schools = await transaction.$queryRaw<Array<{ id: string }>>`
     SELECT "id"
