@@ -320,3 +320,14 @@ The transaction-context foundation is now used by the following protected applic
 - POST/PATCH use streamed JSON bodies capped at 2 KiB. Invoice create+audit is one transaction; email is post-commit. PATCH locks the exact invoice row `FOR UPDATE`, serializes school/payment-reference checking, and atomically changes invoice status, creates an optional payment record and records its audit event.
 - The Decimal PHP amount handling and unique `(schoolId, reference)` database constraint remain in place. The source regression was added to `tests/tenant-billing-money.test.cjs`; full CI for the invoice changes is pending.
 - The existing #396–#402 combined stack has passed the main-targeted full validation run recorded in §21. This section's invoice changes are later and must pass a subsequent validation run. Tenant-level activity reads, global school list/plan/payment paths, complete platform-manager database/RLS policy design, and two-school restricted-role tests remain separate.
+
+
+## 23. Global tenant school operations transaction (2026-12-28; source/CI only)
+
+- GET, POST and PATCH for `/api/tenant-management/schools` now use the shared transaction-bound platform-manager helper, including exact actor ID/email/school binding, role/enabled/verified state and configured/linked manager identity validation.
+- School dashboard lists and aggregates now use the single transaction client; output metrics, teacher and recent-payment selections, Decimal formatting and response shape remain unchanged.
+- Workspace creation has a streamed 2 KiB body cap and uses the normalized school-name advisory lock before duplicate lookup, School creation, initial admin invitation and audit. Email dispatch occurs after commit.
+- Plan/subscription PATCH has a streamed 2 KiB body cap, locks the target School row `FOR UPDATE`, keeps the self-suspension guard inside the lock, and commits status/plan/expiry change, optional payment record and audit together. Payment-reference locking uses the same key namespace as invoice transitions.
+- Existing payment and invoice references remain protected by the database unique constraint. Regression assertions were added to `tests/tenant-billing-money.test.cjs`.
+- Source review passed. The combined #396–#402 stack had a full main-targeted passing validation run, but the later invoice (#408) and global-school (#409) changes still need a new full test/type-check/lint/build validation on their final combined head. This remains source/CI work only; no SAGA Production RLS or restricted runtime database role is enabled.
+- Global school activity/billing export paths, other cross-school platform-manager operations, raw SQL/Server Action completeness, dedicated platform-manager capability policy and two-school restricted-role acceptance tests remain separate.
