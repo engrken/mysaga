@@ -1,15 +1,17 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
+import { InvalidRequestBodyError, RequestBodyTooLargeError, readJsonBodyLimited } from "@/lib/request-body";
 import { assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { activityHeaders } from "@/lib/class-activities";
-import { googleDriveAccessToken } from "@/lib/google-drive";
+import { googleDriveAccessToken, type DriveTokenConnection } from "@/lib/google-drive";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MAX_DRIVE_UPLOAD = 5_120_000_000_000;
+const MAX_REQUEST_BODY_BYTES = 16 * 1024;
 const inputSchema = z.object({
   subjectId: z.string().trim().min(1).max(128),
   fileName: z.string().trim().min(1).max(180),
@@ -24,21 +26,56 @@ export async function POST(request: Request) {
   if (!teacher) return error("Unauthorized.", 401);
   if (teacher.isDemo) return error("Demo teacher accounts cannot upload class materials.", 423);
   if (!assertActivitiesWritable("teacher")) return error("Class Activities is in read-only mode.", 423);
-  const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+  let requestBody: unknown;
+  try {
+    requestBody = await readJsonBodyLimited(request, MAX_REQUEST_BODY_BYTES);
+  } catch (cause) {
+    if (cause instanceof RequestBodyTooLargeError) return error("Upload request is too large.", 413);
+    if (cause instanceof InvalidRequestBodyError) return error("Enter valid upload details.", 400);
+    return error("Enter valid upload details.", 400);
+  }
+  const parsed = inputSchema.safeParse(requestBody);
   if (!parsed.success) return error("Google Drive uploads must be larger than 3 MB and no larger than 5 TB per file.");
-  const subject = await prisma.subject.findFirst({
-    where: { id: parsed.data.subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
-    select: { id: true, gradeStatus: true }
-  });
-  if (!subject) return error("Class not found.", 404);
-  if (subject.gradeStatus !== "DRAFT") return error("Recall the class record to Draft before uploading class materials.", 409);
-  const connection = await prisma.googleDriveConnection.findUnique({
-    where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
-  });
-  if (!connection) return error("Connect Google Drive before uploading files larger than 3 MB.", 409);
+  const sessionVersion = "sessionVersion" in teacher && typeof teacher.sessionVersion === "number"
+    ? teacher.sessionVersion : undefined;
+  let prepared: {
+    kind: "ok";
+    subject: { id: string; gradeStatus: string };
+    connection: DriveTokenConnection;
+  } | { kind: "missing-class" | "locked-class" | "not-connected" };
+  try {
+    prepared = await withSchoolPrincipalContextTransaction({
+      id: teacher.id,
+      schoolId: teacher.schoolId,
+      role: "TEACHER",
+      ...(sessionVersion !== undefined ? { sessionVersion } : {}),
+      isDemo: teacher.isDemo
+    }, async tx => {
+      const subject = await tx.subject.findFirst({
+        where: { id: parsed.data.subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
+        select: { id: true, gradeStatus: true }
+      });
+      if (!subject) return { kind: "missing-class" as const };
+      if (subject.gradeStatus !== "DRAFT") return { kind: "locked-class" as const };
+      const connection = await tx.googleDriveConnection.findUnique({
+        where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
+      });
+      if (!connection) return { kind: "not-connected" as const };
+      return { kind: "ok" as const, subject, connection };
+    });
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) {
+      return error("Your teacher session or school membership is no longer active.", 401);
+    }
+    throw cause;
+  }
+  if (prepared.kind === "missing-class") return error("Class not found.", 404);
+  if (prepared.kind === "locked-class") return error("Recall the class record to Draft before uploading class materials.", 409);
+  if (prepared.kind === "not-connected") return error("Connect Google Drive before uploading files larger than 3 MB.", 409);
+  const { subject, connection } = prepared;
 
   try {
-    const token = await googleDriveAccessToken(connection);
+    const token = await googleDriveAccessToken(connection, sessionVersion);
     const fileName = parsed.data.fileName.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
     const metadata = {
       name: fileName,
