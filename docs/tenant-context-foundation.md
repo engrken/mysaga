@@ -72,3 +72,8 @@ The disposable PostgreSQL 16 integration suite adds a synthetic challenge table 
 The shared generic email-verification service has now been aligned with the exact opaque challenge capability described above. Challenge creation, consumption/attempt updates, and failed-mail cleanup use the pair `app.current_public_email_challenge_id` + `app.current_public_email_challenge_binding_hash` inside the same interactive transaction. Public quick-check no longer calls the consumer through the root Prisma client. Request-time global expired-row deletion was removed; retention cleanup remains a separate bounded worker requirement.
 
 This closes the generic challenge-table access-path mismatch only. It does not finish the overall registration transaction, whose School/TenantInvitation/User/StudentDirectory/Enrollment writes still require a separately designed public-registration capability and two-school restricted-role tests. See [PR #390](https://github.com/engrken/mysaga/pull/390).
+
+
+## 2026-12-28 — Profile endpoint adopts principal context (source/CI only)
+
+The self-service `PATCH /api/profile` handler now uses `withSchoolPrincipalContextTransaction` with the exact session user/school/role. User updates, Faculty ID audit, grade-sheet defaults and same-school letterhead persistence use only the callback transaction client. Demo accounts are denied persistent profile writes. The endpoint parses streamed JSON under a 256 KiB byte ceiling. This is a route-level adoption only; it does not enable RLS or replace the separate profile-image Blob/provider review.
