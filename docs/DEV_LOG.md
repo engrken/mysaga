@@ -3381,3 +3381,12 @@ The all-user rollout remains the release target: all regular authenticated teach
 ### Profile media regression assertion review
 
 - Corrected the provider/transaction ordering test to compare the Blob upload statement with the actual transaction invocation, not the helper's import declaration. The source path was already ordered correctly; this removes a false-negative static assertion. The underlying profile-media handler is unchanged by this correction.
+
+
+## 2026-12-28 — Bound profile-media multipart request parsing (source/CI only)
+
+- Added a streamed multipart byte reader to `POST /api/profile/media`. It rejects an oversized declared Content-Length early and independently counts streamed bytes, cancelling the request when the hard ceiling is exceeded.
+- The total multipart cap is 3 MiB for the image plus 64 KiB for multipart framing/fields. The existing strict per-file 3 MiB limit and JPEG/PNG/WebP allowlist remain in place. Oversized requests return 413; malformed or non-multipart requests return 400.
+- Only after the bounded byte read does the route construct a bounded Request and parse FormData; the tenant transaction/Blob ordering from the previous tranche is unchanged.
+- Added source assertions to `tests/department-logo-media.test.cjs`; no new dependency or runtime service was introduced.
+- Source review only. No local test/type-check/lint/build, Blob operation, Vercel setting, Neon access, Production write, workflow dispatch, merge or deployment was performed.
