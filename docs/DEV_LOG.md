@@ -3334,3 +3334,12 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Explicitly reject demo accounts for student upload and shared file-download paths; the Google Drive submission routes already retain their verified-student/demo guards.
 - Added source regression tests for all five endpoints and wired them into Learning Workspace regression CI. These static contracts verify the absence of root Prisma access and the provider-after-commit boundary; exact-head CI is still required.
 - No Production database, RLS policy, grant, migration, Neon resource, Drive permission, provider grant, secret/environment, merge or deployment change was performed.
+
+
+## 2026-12-28 — Bound student assignment upload preflight bodies (child of PR #374)
+
+- Added a hard 16 KiB streamed JSON body limit to the student R2 upload-URL and Google Drive resumable-upload-session endpoints. The cap applies to actual streamed bytes; Content-Length is only an early rejection hint through the shared reader.
+- Oversized bodies now return HTTP 413. Empty, malformed, invalid UTF-8 or otherwise invalid JSON returns HTTP 400. Existing Zod field validation, per-file size limits, student/assignment ownership checks, demo/read-only gates, tenant-context authorization and post-commit R2/Google provider operations remain in place.
+- Expanded `tests/student-submission-files-tenant-context.test.mjs` to guard both endpoints against regression to unbounded `request.json()` parsing and to assert the exact limit/error handling.
+- This branch is intentionally based on PR #374 head `0d33e6765525a5509c39c991cf84c9d940468526`; it is a dependent follow-up, not an independent mainline change. Reconcile with the account-session generation work in PR #365 before treating it as complete.
+- Source edits and test assertions are committed; tests, TypeScript, lint and production build were not executed in this session. No SAGA Neon access, R2 object/bucket operation, provider API call, merge or deployment was performed.
