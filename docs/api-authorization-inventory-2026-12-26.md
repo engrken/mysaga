@@ -188,7 +188,7 @@ The route path is not itself authority. Each handler must derive the principal f
 - File-finalization/download handlers verify ownership/class enrollment and use HeadObject or a short-lived signed read path where applicable.
 - **PR #356 — read-only database posture audit: merged.** The catalog audit and 58-model ownership matrix are in `main`. The audit has not been run against SAGA Neon or Production; its existence is not evidence of live role, grant or RLS posture.
 - **PR #357 — transaction-local school-context foundation: merged.** Selected session/bootstrap, public identity, teacher score, student submission, legacy quiz, LMS quiz, Class Chat, Live Quiz and worker paths now use context-bearing transaction helpers. The GUC is transaction plumbing, not an isolation boundary; no Production RLS policy, FORCE RLS or runtime grant reduction was installed.
-- **PR #365 — account-wide session revocation: still Draft.** Six automatic Actions passed on its recorded head; the separate manual-only comprehensive session/auth/tenant validation has not been dispatched. Do not treat all-device revocation as a released Production capability. Google provider grants must still be separately revoked at Google.
+- **PR #416 — account-wide session revocation: source implementation in Draft on current `main`.** The additive `User.sessionVersion` migration and generation-aware session/auth changes are not merged or deployed. No tests or workflows have been run in this development pass. The manual-only validation workflow is source-only and has not been dispatched. Do not treat all-device revocation as a released Production capability. Google provider grants must still be separately revoked at Google.
 - **PR #360 — guarded R2 orphan cleanup: merged.** The script is manual and dry-run-first, but it has not been executed. It requires the dedicated restricted maintenance role, exact owner-confirmed bucket name, candidate review and a maintenance window with affected writes paused.
 
 ## Completion gates for a route-by-route security pass
@@ -201,3 +201,14 @@ Do not enable broad RLS policies, reduce Production grants, run a Production agg
 ## 2026-12-27 status clarification
 
 This inventory remains a path list and implementation checkpoint, not a completed authorization audit. PRs #356, #357 and #360 have merged, but their source/docs/CI changes do not establish live Production database posture or Cloudflare configuration. The 128 handlers still require individual method/principal/tenant/object/parent/raw-SQL/provider/transaction/test review. Re-run a recursive Server Action search and reconcile page-local actions and nested mutations before claiming the inventory complete.
+
+
+## 2026-12-28 follow-up — account-session generation and revocation (Draft PR #416)
+
+The current-main source branch `security/saga-account-session-revocation-20261228` adds the persisted per-account session generation and the password-confirmed all-device revocation operation.
+
+The generation is included in the signed SAGA session and compared with the current User row on normal session reload. Issuance now carries the database generation for password login (via the public login candidate), registration, demo, class-invitation and Google login. Session-generation binding also covers teacher/student Drive and teacher Chat OAuth state, student Google identity-link state/callback, Engineering HQ delegated schedule/score tokens, class chat and LMS quiz access helpers, Live Quiz session operations, quiz attempts, student activities/submissions, teacher score writes, and profile email changes.
+
+The all-device endpoint requires the current password, same-origin mutation, a streamed 2 KiB body cap and per-account throttling; generation increment and the audit event share the row-locked school-principal transaction. It clears the current browser cookie after commit.
+
+This does **not** establish completion of the 128-handler authorization inventory. It covers named high-risk authenticated operations that were integrated in PR #416. Remaining unclassified handlers, raw SQL and nested writes, workers, cron, public/auth exception surfaces, and inline Server Actions/page-local mutations still require the wider individual route/action review. The migration is not applied to Production; no account-wide session revocation capability is active in Production.

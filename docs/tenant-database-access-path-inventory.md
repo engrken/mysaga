@@ -226,5 +226,14 @@ The transaction-context foundation is now used by the following protected applic
 - PR #357 migrates selected access paths, including session bootstrap, public password/invitation operations, teacher score writes, submissions, legacy quiz, LMS quiz, Class Chat, Live Quiz and both scheduled worker paths. The full 128-route/API, inline Server Action/page-local mutation, nested-write, callback, Drive/object-storage and raw SQL review is still incomplete.
 - PR #356's catalog audit is guarded read-only tooling; it has not been run against SAGA Neon. Do not access SAGA Neon for ordinary development while its CU limit is exhausted.
 - PR #360's R2 cleanup utility has not been run. Exact bucket configuration, Cloudflare token scope, lifecycle/public-access/retention settings and the dedicated maintenance role remain unverified.
-- PR #365 remains Draft. Its automatic checks passed on the recorded head; its manual-only comprehensive account/session/auth/tenant workflow is still outstanding.
+- PR #416 is the current-main source re-integration for account-wide session revocation. Its additive generation migration and generation-aware auth/tenant transaction changes remain Draft and have not been validated or deployed. All tests are deferred until the requested development updates are complete.
 - Production RLS, FORCE RLS, runtime privilege reduction and a two-school restricted-runtime-role acceptance suite are not enabled or certified.
+
+
+## 2026-12-28 account-session generation update (source-only)
+
+PR #416 extends the transaction-context foundation with an account-scoped `User.sessionVersion` generation. Session reload compares the signed claim to the current User row; high-risk tenant-bound operations and provider callbacks pass that generation into row-locked school-principal transactions. This is a source implementation only. The additive migration is not applied to Production, and no session revocation action is active in Production.
+
+Covered in the current Draft source pass: standard login/session reload and issuance paths; Google Drive/Chat/identity-link OAuth initiation and final persistence; Engineering HQ delegated token issue/use; Class Chat/LMS Quiz access helpers; Live Quiz join/session/control/events/feedback/heartbeat/leaderboard/leave; quiz attempts/session creation; student activities/submissions; teacher score mutations; profile email change; and the all-device revocation mutation itself.
+
+Still open: complete method-by-method review of all 128 route handlers, raw SQL, nested writes, scheduled jobs, all callbacks, Server Actions/page-local mutations and less frequently used account/security endpoints. Confirm each operation's session-generation ordering and object/tenant ownership; do not infer coverage from this feature list.
