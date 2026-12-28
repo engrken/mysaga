@@ -52,3 +52,8 @@ test("profile media transaction binds the current session generation when availa
   assert.match(source, /sessionVersion = "sessionVersion" in user/);
   assert.match(source, /\{ sessionVersion \}/);
 });
+
+test("profile media route validates the session before reading an optional session generation", () => {
+  const source = fs.readFileSync("src/app/api/profile/media/route.ts", "utf8");
+  assert.ok(source.indexOf("if (!user)") < source.indexOf("const sessionVersion ="), "a missing session must be rejected before optional property access");
+});
