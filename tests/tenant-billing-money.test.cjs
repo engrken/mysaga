@@ -116,19 +116,22 @@ test("tenant invoice routes revalidate the platform manager and transact invoice
     "utf8"
   );
 
-  assert.equal((route.match(/withTenantManagerContextTransaction\\(/g) || []).length, 3);
-  assert.match(route, /configuredTenantManagerEmail\\(\\)/);
+  assert.equal(route.split("withTenantManagerContextTransaction(").length - 1, 3);
+  assert.ok(route.includes("configuredTenantManagerEmail()"));
   assert.match(route, /TenantManagerContextError/);
   assert.match(route, /function lockInvoiceSchool/);
-  assert.match(route, /FROM "School"[\\s\\S]*?FOR SHARE/);
+  const lockInvoiceSchool = route.slice(route.indexOf("function lockInvoiceSchool"), route.indexOf("export async function GET"));
+  assert.ok(lockInvoiceSchool.includes('FROM "School"') && lockInvoiceSchool.includes("FOR SHARE"));
 
   assert.match(route, /INVOICE_REQUEST_BODY_LIMIT = 2_048/);
-  assert.match(route, /readJsonBodyLimited\\(request, INVOICE_REQUEST_BODY_LIMIT\\)/);
+  assert.ok(route.includes("readJsonBodyLimited(request, INVOICE_REQUEST_BODY_LIMIT)"));
   assert.match(route, /RequestBodyTooLargeError/);
   assert.match(route, /InvalidRequestBodyError/);
   assert.match(route, /status: 413/);
-  assert.doesNotMatch(route, /request\\.json\\(\\)/);
-  assert.doesNotMatch(route, /prisma\\.(?:school|tenantInvoice|tenantPayment)\\./);
+  assert.equal(route.includes("request.json()"), false);
+  for (const model of ["school", "tenantInvoice", "tenantPayment"]) {
+    assert.equal(route.includes(`prisma.${model}.`), false, `Unexpected root Prisma ${model} access`);
+  }
 
   const patchStart = route.indexOf("export async function PATCH");
   const invoiceLock = route.indexOf('FROM "TenantInvoice"', patchStart);
@@ -162,7 +165,7 @@ test("tenant invoice routes revalidate the platform manager and transact invoice
   assert.match(context, /"emailVerifiedAt" IS NOT NULL/);
   assert.match(context, /configuredManagerEmail/);
   assert.match(context, /withTransactionLocalTenantContext/);
-  assert.match(context, /TENANT_CONTEXT_SETTING_NAMES\\.tenantManagerIdentity/);
+  assert.ok(context.includes("TENANT_CONTEXT_SETTING_NAMES.tenantManagerIdentity"));
   assert.match(context, /"tenant-manager-identity-bootstrap-v1"/);
   assert.match(context, /managerIdentityValid/);
   assert.ok(context.includes('WHERE "tenantManagerEmail" = ${normalizedConfiguredEmail}'));
