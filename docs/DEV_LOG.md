@@ -3376,3 +3376,8 @@ The all-user rollout remains the release target: all regular authenticated teach
 - External Blob upload remains before the database transaction, and deletion of the prior Blob remains after the transaction commits. If authorization or persistence fails, the newly uploaded Blob is best-effort deleted. This avoids holding DB locks during provider I/O and avoids removing the previous image before metadata changes commit.
 - Extended `tests/department-logo-media.test.cjs`, already included by `test:department-logo`, to assert transaction-client-only metadata operations and provider/transaction ordering.
 - Source inspection only; no local test/type-check/lint/build was run. No Vercel Blob object, token, environment, Neon resource, Production data, database policy/grant, deployment, or workflow dispatch was touched.
+
+
+### Profile media regression assertion review
+
+- Corrected the provider/transaction ordering test to compare the Blob upload statement with the actual transaction invocation, not the helper's import declaration. The source path was already ordered correctly; this removes a false-negative static assertion. The underlying profile-media handler is unchanged by this correction.
