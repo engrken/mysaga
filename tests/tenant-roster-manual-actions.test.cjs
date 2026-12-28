@@ -216,5 +216,5 @@ test("tenant roster PATCH bounds requests and revalidates the administrator in t
   );
   assert.match(route, /"student-directory-import:" \\+ schoolId/);
   assert.match(route, /STUDENT_ARCHIVED/);
-  assert.match(route, /transaction\.auditEvent\.create/);
+  assert.match(route, /tx\.auditEvent\.create/);
 });
