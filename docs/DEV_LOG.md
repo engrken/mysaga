@@ -3520,3 +3520,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - The route now uses the canonical `requireSchoolAdmin(SCHOOL_ID)` guard, revalidates the school principal or tenant manager in the corresponding transaction, verifies the password from the transaction client, and runs Drive inspection from the transaction-derived inventory after commit.
 - Updated the regression test to verify those current authorization/transaction boundaries, bounded request parsing, fixed FCU school/file scope, rate limiting and the read-only audit-core call. It also rejects root-Prisma access and the old direct-session pattern.
 - This changes only the stale test contract; application behavior is unchanged. A fresh integrated CI run is needed before typecheck/lint/build can be considered certified.
+
+
+### Follow-up — Drive audit test updated to the canonical school-admin guard
+
+- The next aggregate run moved past the tenant activity assertion and exposed a stale assertion expecting `getSession()`, inline teacher role checks, and the old `runGoogleDrivePermissionAudit(prisma, ...)` call.
+- The current endpoint correctly uses `requireSchoolAdmin(SCHOOL_ID)`, then revalidates school-principal or tenant-manager authority within a transaction and reads inventory through the transaction client before the read-only Drive API work.
+- Replaced the obsolete assertions with checks for the canonical school-admin guard, both transaction paths, verified school-principal attributes, bounded JSON, origin/password/confirmation/rate-limit controls, transaction-derived inventory, and no root-Prisma/direct-session access.
+- This is test-only; endpoint behavior is unchanged. The corrected SAGA aggregate needs a new automatic run before full certification.
