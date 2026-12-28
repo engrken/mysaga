@@ -212,3 +212,14 @@ The generation is included in the signed SAGA session and compared with the curr
 The all-device endpoint requires the current password, same-origin mutation, a streamed 2 KiB body cap and per-account throttling; generation increment and the audit event share the row-locked school-principal transaction. It clears the current browser cookie after commit.
 
 This does **not** establish completion of the 128-handler authorization inventory. It covers named high-risk authenticated operations that were integrated in PR #416. Remaining unclassified handlers, raw SQL and nested writes, workers, cron, public/auth exception surfaces, and inline Server Actions/page-local mutations still require the wider individual route/action review. The migration is not applied to Production; no account-wide session revocation capability is active in Production.
+
+## 2026-12-28 second follow-up — session-generation coverage expanded to additional authenticated writes
+
+PR #416 now also serializes the following mutations with account-wide session generation:
+- `POST /api/student/classes`: invitation-code validation, current verified-student lookup, enrollment insert/link and audit event share the locked student-principal transaction; provider enrollment sync happens after commit.
+- `POST /api/teacher/subjects` and `PATCH /api/teacher/subjects`: ownership/class-limit checks, subject create/visibility updates and audit events share the locked teacher-principal transaction; optional Google Chat provisioning happens after commit.
+- `POST /api/profile/password`: bounded same-origin request, exact current generation, password update, OTP one-use claim, token/OTP cleanup and audit event execute in one row-locked transaction. Password-change timestamp continues to invalidate prior JWTs.
+- `POST /api/lms/quizzes/[id]/submit`: quiz publication/enrollment access and attempt/response/gradebook mutations now share one transaction through `withPublishedStudentQuizTransaction`, preventing a session revocation between the access preflight and grading write.
+- `POST /api/lms/lessons/[id]/progress` and `POST /api/student/announcements/[announcementId]/read`: ownership/read-window checks and progress/read-marker writes use the same generation-aware transaction; same-origin checks and a 2 KiB progress-body cap are enforced.
+
+These are named source changes only, not proof that every authenticated mutator in the 128-handler inventory is covered. The remaining handlers, raw SQL, workers, external provider actions and Server Actions still need their separate route-by-route assessment. No tests were run.

@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
+import { isCrossOriginMutation } from "@/lib/request-origin";
 
 type Context = { params: Promise<{ announcementId: string }> };
 
-export async function POST(_request: Request, context: Context) {
+export async function POST(request: Request, context: Context) {
+  if (isCrossOriginMutation(request)) return NextResponse.json({ error: "Cross-origin announcement updates are not allowed." }, { status: 403 });
   const student = await requireRole("STUDENT");
   if (!student) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   if (student.isDemo) return NextResponse.json({ error: "The public demo is read-only." }, { status: 403 });

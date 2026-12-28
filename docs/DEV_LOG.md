@@ -1,3 +1,10 @@
+## 2026-12-28 — Additional session-generation protected operations (source-only, tests deferred)
+
+- Extended account-generation locks to class invitation enrollment, teacher subject creation and visibility changes, profile password change, LMS quiz submission and grading, LMS lesson progress and student announcement-read markers.
+- Added streamed request size and same-origin safeguards to the student class-join, password-change, lesson-progress, teacher-subject and announcement-read mutation entry points where appropriate.
+- Updated the authorization inventory and incident runbook to identify these as source-covered operations while keeping the wider handler/action/raw-SQL/job review open.
+- No tests, lint, type-check, build, workflow, Neon/Production database, secret, provider grant, R2 change, merge or deployment was performed.
+
 ## 2026-12-28 — Session-generation transaction coverage for class enrollment, teacher subjects and password changes (source-only)
 
 - Moved student class-join code validation, verified-student recheck, Enrollment linking/creation and audit event into one generation-aware school-principal transaction. Google Chat enrollment sync remains after commit as an optional provider side effect.

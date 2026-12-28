@@ -4,6 +4,7 @@ import { requireRole } from "@/lib/auth";
 import { activityHeaders, activityEnrollmentIdentity } from "@/lib/class-activities";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
+import { isCrossOriginMutation } from "@/lib/request-origin";
 import {
   SchoolPrincipalContextError,
   withSchoolPrincipalContextTransaction
@@ -21,6 +22,7 @@ const inputSchema = z.object({
 });
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
+  if (isCrossOriginMutation(request)) return error("Cross-origin progress updates are not allowed.", 403);
   const student = await requireRole("STUDENT");
   if (!student) return error("Unauthorized.", 401);
   if (student.isDemo || activitiesExplorationOnly || !assertActivitiesWritable("student")) {
@@ -74,7 +76,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       if (!lesson) return { kind: "not-found" as const };
 
       if (lesson.isLocked && !lesson.isPreview) {
-        if (!lesson.prerequisiteId) return { kind: "locked" as const };
+        if (!lesson.prerequisiteId) return { kind: "locked-no-prerequisite" as const };
         const prerequisite = await tx.lmsLessonProgress.findUnique({
           where: { studentId_lessonId: { studentId: student.id, lessonId: lesson.prerequisiteId } },
           select: { isCompleted: true }
@@ -114,6 +116,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     });
 
     if (result.kind === "not-found") return error("Lesson not found or not available to this student.", 404);
+    if (result.kind === "locked-no-prerequisite") return error("This lesson is locked.", 403);
     if (result.kind === "locked") return error("Complete the prerequisite lesson first.", 403);
     return reply({ progress: result.progress });
   } catch (cause) {

@@ -164,3 +164,20 @@ test("tenant-scoped protected operations carry the authenticated account session
   assert.ok(context.includes('"sessionVersion" = ${principal.sessionVersion}'));
   assert.match(context, /FOR SHARE/);
 });
+
+
+test("student and teacher mutations hold the account generation through their database writes", () => {
+  const cases = [
+    ["src/app/api/student/classes/route.ts", /withSchoolPrincipalContextTransaction/, /enrollVerifiedStudentInTransaction/],
+    ["src/app/api/teacher/subjects/route.ts", /withSchoolPrincipalContextTransaction/, /tx\\.subject\\.(create|updateMany)/],
+    ["src/app/api/profile/password/route.ts", /withSchoolPrincipalContextTransaction/, /sessionVersion: user\\.sessionVersion/],
+    ["src/app/api/lms/quizzes/[id]/submit/route.ts", /withPublishedStudentQuizTransaction/, /tx\\.lmsQuizAttempt/],
+    ["src/app/api/lms/lessons/[id]/progress/route.ts", /withSchoolPrincipalContextTransaction/, /tx\\.lmsLessonProgress\\.upsert/],
+    ["src/app/api/student/announcements/[announcementId]/read/route.ts", /withSchoolPrincipalContextTransaction/, /tx\\.announcementRead\\.upsert/]
+  ];
+  for (const [file, context, write] of cases) {
+    const route = read(file);
+    assert.match(route, context, file + " must bind its write to the session generation");
+    assert.match(route, write, file + " must write through the guarded transaction");
+  }
+});
