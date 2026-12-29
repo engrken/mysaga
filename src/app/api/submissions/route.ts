@@ -9,6 +9,7 @@ import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activ
 import { activityEnrollmentIdentity, activityHeaders, isPublicationDue, isAssignmentAcceptingSubmissions, sanitizeLessonHtml } from "@/lib/class-activities";
 import { validDriveLink, validExternalStorageLink } from "@/lib/drive-link";
 import { getGoogleDriveStudentFile, googleDriveStudentAccessToken } from "@/lib/google-drive-student";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import { grantStudentSubmissionFilesToTeacher } from "@/lib/google-drive-permissions";
 import { reconcileGoogleDrivePermissionEntitlements } from "@/lib/google-drive-permission-lifecycle";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
@@ -16,6 +17,7 @@ import { getR2BucketName, getR2Client } from "@/lib/r2";
 export const runtime = "nodejs";
 
 const MAX_R2_FILE_SIZE = 3 * 1024 * 1024;
+const MAX_SUBMISSION_REQUEST_BYTES = 1024 * 1024;
 const DRIVE_FILE_SIZE_MIN = MAX_R2_FILE_SIZE + 1;
 const mimeTypePattern = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/i;
 const fileBaseSchema = {
@@ -89,7 +91,14 @@ export async function POST(request: Request) {
     return error("Student assignment submissions are disabled during Activities exploration mode.", 423);
   }
 
-  const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+  let rawBody: unknown;
+  try {
+    rawBody = await readJsonBodyLimited(request, MAX_SUBMISSION_REQUEST_BYTES);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    return error(tooLarge ? "The assignment submission request is too large." : "Check your submission details. R2 files must be 3 MB or smaller; larger files must be uploaded through your linked Google Drive.", tooLarge ? 413 : 400);
+  }
+  const parsed = inputSchema.safeParse(rawBody);
   if (!parsed.success) return error("Check your submission details. R2 files must be 3 MB or smaller; larger files must be uploaded through your linked Google Drive.");
   const input = parsed.data;
   const attachments = input.attachments ?? [];
