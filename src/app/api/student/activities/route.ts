@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import { prisma } from "@/lib/prisma";
 import { SchoolPrincipalContextError, withSchoolPrincipalContextInTransaction, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
@@ -10,6 +11,7 @@ import {
 } from "@/lib/class-activities";
 
 
+const MAX_STUDENT_ACTIVITY_REQUEST_BYTES = 2 * 1024 * 1024;
 const submissionSchema = z.object({
   action: z.enum(["start-quiz", "submit-quiz"]).optional(),
   activityId: z.string().min(1).max(128),
@@ -182,7 +184,14 @@ export async function POST(request: Request) {
   if (!student) return error("Unauthorized.", 401);
   if (student.isDemo) return error("Demo student accounts cannot create or submit quiz attempts.", 423);
   if (activitiesExplorationOnly || !assertActivitiesWritable("student")) return error("Student activity submissions are disabled during Activities exploration mode.", 423);
-  const parsed = submissionSchema.safeParse(await request.json().catch(() => null));
+  let rawBody: unknown;
+  try {
+    rawBody = await readJsonBodyLimited(request, MAX_STUDENT_ACTIVITY_REQUEST_BYTES);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    return error(tooLarge ? "The activity submission request is too large." : "Check your submission and try again.", tooLarge ? 413 : 400);
+  }
+  const parsed = submissionSchema.safeParse(rawBody);
   if (!parsed.success) return error("Check your submission and try again.");
   const input = parsed.data;
   if (!input.action) return error("Assignment submissions now use the R2 submission endpoint.", 410);
