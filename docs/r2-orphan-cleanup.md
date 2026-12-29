@@ -57,3 +57,14 @@ Official references (checked 2026-12-26):
 - The R2 credentials were configured as secrets. Do not retrieve or print their values. Confirm the Cloudflare API token is limited to the intended bucket and has only the required ListBucket access for the allowlisted prefixes and DeleteObject access for the manually approved cleanup task.
 - Cloudflare bucket-level size limits, lifecycle configuration, retention policy, public-access state, and token scope cannot be verified through the connected Vercel/GitHub integrations. They require a Cloudflare-side read-only review.
 - No automatic cron, scheduled workflow, or background cleanup is added. No object was listed or deleted during this source change.
+
+
+## Lifecycle API replacement hazard (checked 2026-12-29)
+
+Cloudflare's bucket lifecycle `PUT` endpoint replaces the complete lifecycle ruleset. Rules omitted from the request are removed, including the default rule that aborts incomplete multipart uploads after seven days. Do not submit a partial lifecycle payload or add an expiration rule without first retrieving and preserving the full current ruleset, including the incomplete-multipart abort action. An accidental replacement can silently remove that cleanup safeguard or change object retention.
+
+The actual SAGA bucket lifecycle configuration remains unverified. No Cloudflare lifecycle API call or bucket mutation was made during this review. The current policy remains: do not expire completed objects in active attachment prefixes; use a dedicated temporary prefix only after a separately reviewed upload/finalize/promote design exists.
+
+Provider references:
+- https://developers.cloudflare.com/api/r2/buckets/lifecycle/methods/replace/
+- https://developers.cloudflare.com/r2/buckets/object-lifecycles/
