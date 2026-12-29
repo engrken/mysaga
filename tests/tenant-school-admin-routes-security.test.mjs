@@ -46,15 +46,15 @@ test("high-impact administration mutations enforce same-origin and streamed requ
 });
 
 test("password re-verification and protected mutations share the locked principal transaction", () => {
-  for (const [name, source, passwordExpression] of [
-    ["student archive and restore", archive, /bcrypt\.compare\(parsed\.data\.currentPassword, credentials\.passwordHash\)/],
-    ["student directory import", directoryImport, /bcrypt\.compare\(parsed\.data\.currentPassword, credentials\.passwordHash\)/],
-    ["student portal provisioning", portalAccount, /bcrypt\.compare\(parsed\.data\.currentPassword, credentials\.passwordHash\)/],
-    ["roster edit", roster, /bcrypt\.compare\(input\.currentPassword, credentials\.passwordHash\)/],
+  for (const [name, source, callbackMarker, passwordExpression] of [
+    ["student archive and restore", archive, "const result = await withSchoolAdminAuthorityTransaction", /bcrypt\\.compare\\(parsed\\.data\\.currentPassword, credentials\\.passwordHash\\)/],
+    ["student directory import", directoryImport, "const outcome = await withSchoolAdminAuthorityTransaction", /bcrypt\\.compare\\(parsed\\.data\\.currentPassword, credentials\\.passwordHash\\)/],
+    ["student portal provisioning", portalAccount, "const outcome = await withSchoolAdminAuthorityTransaction", /bcrypt\\.compare\\(parsed\\.data\\.currentPassword, credentials\\.passwordHash\\)/],
+    ["roster edit", roster, "const outcome = await withSchoolAdminAuthorityTransaction", /bcrypt\\.compare\\(input\\.currentPassword, credentials\\.passwordHash\\)/],
   ]) {
-    const helperStart = source.indexOf("withSchoolAdminAuthorityTransaction");
+    const callbackStart = source.indexOf(callbackMarker);
     const passwordCheck = source.search(passwordExpression);
-    assert.ok(helperStart >= 0 && passwordCheck > helperStart, name + " verifies the password inside the authority transaction callback");
+    assert.ok(callbackStart >= 0 && passwordCheck > callbackStart, name + " verifies the password inside the authority transaction callback");
   }
   assert.match(directoryImport, /tx\.studentDirectory\.createMany/);
   assert.match(directoryRequests, /tx\.studentDirectoryRequest\.updateMany/);
