@@ -3532,3 +3532,13 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Retained the public 4 KiB JSON cap, rate limiting and existing registration fallback for students without a directory/account record.
 - Added source-contract assertions; no tests or builds were run.
 - Updated the authorization inventory. No SAGA Neon, database migration, workflow or deployment action occurred.
+
+
+## 2026-12-29 — Nested tenant administration and invoice lifecycle
+
+- Added a tenant-manager-only platform principal transaction boundary to school-admin flag changes, including target lookup, roster advisory lock, last-admin protection, update and audit.
+- Hardened tenant invoices: read-only manager-scoped listing, transactional invoice issue + audit, and locked invoice payment/void + tenant-payment + audit. Email delivery remains after commit.
+- Added `withSchoolAdminAuthorityTransaction` to dispatch global-manager actions to the configured manager context and normal school-admin actions to an own-school teacher principal whose `isSchoolAdmin` flag is revalidated under lock.
+- Refactored tenant invitations so list, duplicate-account check, create/rotate and revoke use the authority transaction; invite creation/audit and revocation/audit are atomic.
+- Added same-origin checks and bounded request sizes to mutation handlers. Source-contract assertions were extended; not run.
+- No SAGA Neon, schema migration, DB role/grant, CI run, build or deployment action was performed.
