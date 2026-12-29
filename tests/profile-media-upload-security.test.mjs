@@ -22,3 +22,20 @@ test("profile media upload is same-origin and session-generation scoped", () => 
   assert.doesNotMatch(route, /from ["']@\/lib\/prisma["']/);
   assert.match(route, /await del\(previousPath\)/);
 });
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+const route = readFileSync("src/app/api/media/route.ts", "utf8");
+
+test("private media delivery requires the exact currently assigned tenant media path", () => {
+  assert.match(route, /withSchoolSessionReadContextTransaction/);
+  assert.match(route, /sessionVersion: user\.sessionVersion/);
+  assert.match(route, /current\?\.profileImagePath === pathname/);
+  assert.match(route, /current\?\.logoPath === pathname \|\| current\?\.departmentLogoPath === pathname/);
+  assert.match(route, /pathname\.length > 512/);
+  assert.match(route, /pathname\.includes\("\.\."\)/);
+  assert.match(route, /Content-Security-Policy/);
+  assert.match(route, /private, no-store/);
+});
