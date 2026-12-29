@@ -45,7 +45,12 @@ function setup({ failingAddress } = {}) {
   const exports = {};
   const scopedRequire = name => mocks[name] || require(name);
   new Function("require", "exports", "process", compiled)(scopedRequire, exports, { env: { AUTH_SECRET: "synthetic-signing-secret-for-unit-tests" } });
-  return { db, records, scopeCalls, code: (email = [...deliveries.keys()][0]) => deliveries.get(email), ...exports };
+  const consumeScoped = (binding, id, value) => mocks["@/lib/tenant-context"].withPublicEmailChallengeContextInTransaction(
+    db,
+    { id, bindingHash: exports.emailChallengeBindingHash(binding) },
+    scopedTx => exports.consumeEmailChallenge(scopedTx, binding, id, value)
+  );
+  return { db, records, scopeCalls, consumeScoped, code: (email = [...deliveries.keys()][0]) => deliveries.get(email), ...exports };
 }
 
 test("verification is bound to its school, account and purpose and can be consumed once", async () => {
@@ -97,13 +102,13 @@ test("an email change challenge is removed when one address cannot receive the c
 
 
 test("challenge create, consume, and failed-delivery cleanup always use the exact opaque ID and HMAC binding", async () => {
-  const { issueEmailChallenge, consumeEmailChallenge, emailChallengeBindingHash, scopeCalls, db, code, records } = setup();
+  const { issueEmailChallenge, consumeScoped, emailChallengeBindingHash, scopeCalls, code, records } = setup();
   const binding = ["register", "school-1", "teacher@example.test", "faculty-9"];
   const id = await issueEmailChallenge(binding, binding[2]);
   const expected = { id, bindingHash: emailChallengeBindingHash(binding) };
   assert.deepEqual(scopeCalls[0], expected, "Challenge creation must use the exact ID and binding hash.");
 
-  assert.equal(await consumeEmailChallenge(db, binding, id, code()), true);
+  assert.equal(await consumeScoped(binding, id, code()), true);
   assert.deepEqual(scopeCalls[1], expected, "Challenge consumption must use the same exact capability.");
 
   const failing = setup({ failingAddress: "fail@example.test" });
