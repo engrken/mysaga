@@ -55,6 +55,9 @@ test("sensitive JSON routes use explicit streamed byte caps", () => {
     ["../src/app/api/auth/class-invitation/join/route.ts", /readJsonBodyLimited\(request, 4096\)/],
     ["../src/app/api/auth/student-registration-name/route.ts", /readJsonBodyLimited\(request, 2048\)/],
     ["../src/app/api/auth/student-directory-request/route.ts", /readJsonBodyLimited\(request, 4096\)/],
+    ["../src/app/api/auth/class-invitation/route.ts", /readJsonBodyLimited\(request, 2048\)/],
+    ["../src/app/api/auth/class-invitation/join/route.ts", /readJsonBodyLimited\(request, 4096\)/],
+    ["../src/app/api/auth/student-registration-name/route.ts", /readJsonBodyLimited\(request, 2048\)/],
     ["../src/app/api/profile/email-change/route.ts", /readJsonBodyLimited\(request, MAX_REQUEST_BYTES\)/],
     ["../src/app/api/profile/security-otp/route.ts", /readJsonBodyLimited\(request, MAX_REQUEST_BYTES\)/],
     ["../src/app/api/lms/live-quiz/sessions/[sessionId]/answers/route.ts", /readJsonBodyLimited\(request, 16 \* 1024\)/],
@@ -77,4 +80,26 @@ test("public quick-check keeps OTP consumption and grade reads in one school ide
   assert.match(route, /challengeTx => consumeEmailChallenge/);
   assert.match(route, /tx\.enrollment\.findMany/);
   assert.doesNotMatch(route, /prisma\.(studentSchoolRemoval|studentDirectory|user|enrollment)\./);
+});
+
+
+test("public student-directory requests bind preflight, OTP consumption and creation to one school identity", () => {
+  const route = readFileSync(new URL("../src/app/api/auth/student-directory-request/route.ts", import.meta.url), "utf8");
+  const context = readFileSync(new URL("../src/lib/tenant-context.ts", import.meta.url), "utf8");
+  assert.match(route, /withPublicStudentDirectoryRequestContextTransaction/);
+  assert.match(route, /withPublicEmailChallengeContextInTransaction/);
+  assert.match(route, /emailChallengeBindingHash\(binding\)/);
+  assert.match(route, /challengeTx => consumeEmailChallenge/);
+  assert.match(route, /tx\.studentDirectoryRequest\.create/);
+  assert.match(route, /\{ readOnly: true \}/);
+  assert.doesNotMatch(route, /prisma\./);
+  assert.match(context, /publicStudentDirectoryRequestSchoolId/);
+  assert.match(context, /publicStudentDirectoryRequestNumber/);
+  assert.match(context, /publicStudentDirectoryRequestEmail/);
+});
+
+test("public class invitation preview uses the exact token-hash read capability", () => {
+  const route = readFileSync(new URL("../src/app/api/auth/class-invitation/route.ts", import.meta.url), "utf8");
+  assert.match(route, /findPublicClassInvitation\(digest\)/);
+  assert.doesNotMatch(route, /prisma\./);
 });
