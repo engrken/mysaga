@@ -242,3 +242,15 @@ Still open: complete method-by-method review of all 128 route handlers, raw SQL,
 ## Server Action census follow-up (2026-12-29)
 
 The current-main code-search census found no `"use server"` directive in source and no dedicated `actions.ts` / `action.ts` Server Action modules. The apparent `*Action.tsx` matches are UI components only. No inline Server Action was identified in this repository snapshot. This narrows the remaining server-side mutation census, but does not close the 128-route method-level scan, raw SQL/nested-write/callback/worker inventory or the restricted-runtime-role negative-test requirement.
+
+
+## 14. 2026-12-29 account-wide session revocation integration status
+
+- The current `main` baseline for this review is `3b716912775d56ea42337b41dd620ca928196cc5`.
+- Draft PR #416 adds the persisted `User.sessionVersion` generation to signed browser sessions and revalidates it on normal session reload. Password login, registration, demo, class-invitation and Google sign-in issuance paths populate the generation.
+- The account-wide sign-out action requires password confirmation, same-origin validation, a streamed 2 KiB request cap, identity-scoped throttling and a row-locked tenant transaction. The generation increment and audit event commit together; the current cookie is cleared after commit. Demo accounts are excluded.
+- Pending Drive/Chat OAuth and student identity-link flows, Engineering HQ delegated grants, and selected class-chat/LMS/Live Quiz/student activity/submission/teacher score/profile transactions now carry or revalidate the initiating generation. Final consolidated review must still inspect every callback and protected transaction caller before treating this as complete.
+- PR #416 supersedes the stale, unmerged PR #363 and is independent of that old branch. It remains Draft; its additive migration has not been applied to Production. No account has been revoked in Production.
+- This does not close the broader authorization inventory. The 128 Route Handler files still require individual route/query/object-level review, and the inventory of inline Server Actions/page-local mutations, raw SQL, nested writes, provider callbacks, Drive/object storage, workers and backup/restore paths remains open.
+- SAGA Neon remains out of scope while its CU allowance is exhausted. No Production catalog audit, RLS activation, role/grant change or database query was performed for this update.
+- The consolidated validation is intentionally deferred until all development updates are complete. Do not dispatch workflows or use CircleCI during this development pass.
