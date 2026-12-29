@@ -311,3 +311,10 @@ Added source-contract assertions for the four migrated routes, including the sig
 
 
 The quiz-response upload follow-through was tightened further: the handler now uses the existing `withPublishedStudentQuizTransaction` helper so quiz publication/availability, enrollment identity, the active attempt, response attachment aggregate and class grade status are checked within one student session-generation-bound transaction. This removes the prior split access/attempt transaction window. Provider URL signing remains after commit.
+
+
+## 2026-12-30 — Bounded R2 inline document delivery
+
+A second-pass review of the private R2 read routes found that the activity-material and LMS lesson-attachment inline preview handlers buffered provider response bodies with `transformToByteArray()` without first checking the provider-reported response length. Both handlers now reject missing/invalid or greater-than-3-MiB response lengths before buffering and verify the consumed byte count against the provider length. The 3-MiB ceiling matches the current upload policy for these class-material / lesson-attachment paths. Normal downloads continue to use short-lived private presigned redirects; the inline cap does not change the download path. The content-image route already applies its separate 5-MiB object limit.
+
+The source-contract regression test now asserts the pre-buffer size check and post-buffer byte-count verification in both handlers. Provider-side bucket quotas, account-level limits, lifecycle, and token scope remain unverified and unchanged.
