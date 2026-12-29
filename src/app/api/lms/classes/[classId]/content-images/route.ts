@@ -5,7 +5,7 @@ import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-bod
 import { isCrossOriginMutation } from "@/lib/request-origin";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { activityHeaders } from "@/lib/class-activities";
 import {
@@ -40,9 +40,18 @@ async function authorizedClass(classId: string, requireDraft = true) {
   if (requireDraft && !assertActivitiesWritable("teacher")) {
     return { ok: false as const, error: error("LMS uploads are disabled while Activities are in read-only mode.", 423) } as const;
   }
-  const subject = await prisma.subject.findFirst({
+  const subject = await withSchoolPrincipalContextTransaction({
+    id: teacher.id,
+    schoolId: teacher.schoolId,
+    role: "TEACHER",
+    sessionVersion: teacher.sessionVersion,
+    isDemo: teacher.isDemo
+  }, tx => tx.subject.findFirst({
     where: { id: classId, teacherId: teacher.id, schoolId: teacher.schoolId },
     select: { id: true, gradeStatus: true }
+  })).catch(cause => {
+    if (cause instanceof SchoolPrincipalContextError) return null;
+    throw cause;
   });
   if (!subject) return { ok: false as const, error: error("Class not found.", 404) } as const;
   if (requireDraft && subject.gradeStatus !== "DRAFT") {
@@ -152,11 +161,20 @@ export async function DELETE(request: Request, context: { params: Promise<{ clas
 
   const key = contentImageObjectKey(parsed.data.purpose, classId, access.teacher.id, parsed.data.id);
   try {
-    const [lessonImage, activityImage] = await Promise.all([
-      prisma.lmsLessonAttachment.findFirst({ where: { fileKey: key }, select: { id: true } }),
-      prisma.classActivityAttachment.findFirst({ where: { fileKey: key }, select: { id: true } })
-    ]);
-    if (lessonImage || activityImage) return error("This image is already attached to saved learning content.", 409);
+    const attached = await withSchoolPrincipalContextTransaction({
+      id: access.teacher.id,
+      schoolId: access.teacher.schoolId,
+      role: "TEACHER",
+      sessionVersion: access.teacher.sessionVersion,
+      isDemo: access.teacher.isDemo
+    }, async tx => {
+      const [lessonImage, activityImage] = await Promise.all([
+        tx.lmsLessonAttachment.findFirst({ where: { fileKey: key }, select: { id: true } }),
+        tx.classActivityAttachment.findFirst({ where: { fileKey: key }, select: { id: true } })
+      ]);
+      return Boolean(lessonImage || activityImage);
+    });
+    if (attached) return error("This image is already attached to saved learning content.", 409);
     await getR2Client().send(new DeleteObjectCommand({ Bucket: getR2BucketName(), Key: key }));
     return reply({ deleted: true });
   } catch (cause) {
