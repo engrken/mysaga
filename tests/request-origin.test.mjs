@@ -198,6 +198,7 @@ test("platform tenant-manager dashboard and mutations revalidate the unique mana
   assert.match(context, /TENANT_CONTEXT_SETTING_NAMES\.tenantManagerIdentity/);
   assert.match(context, /"tenantManagerEmail" = \$\{configuredEmail\}/);
   assert.match(context, /"sessionVersion" = \$\{sessionVersion\}/);
+  assert.match(context, /"email" = \$\{email\}/);
   assert.match(context, /FOR SHARE/);
   assert.match(context, /SET TRANSACTION READ ONLY/);
 });
