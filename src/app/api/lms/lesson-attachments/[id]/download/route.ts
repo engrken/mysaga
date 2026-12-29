@@ -5,7 +5,6 @@ import { getSession } from "@/lib/auth";
 import { activityHeaders, activityEnrollmentIdentity } from "@/lib/class-activities";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
 import { withPortalFileDeliveryTelemetry } from "@/lib/portal-performance";
-import type { Prisma } from "@/generated/prisma/client";
 import {
   SchoolPrincipalContextError,
   withSchoolSessionReadContextTransaction
@@ -47,7 +46,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       role: user.role,
       sessionVersion: user.sessionVersion,
       isDemo: user.isDemo
-    }, async (tx: Prisma.TransactionClient) => {
+    }, async tx => {
       const attachment = await tx.lmsLessonAttachment.findFirst({
         where: {
           id,
