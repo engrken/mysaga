@@ -843,3 +843,56 @@ export function withSchoolPrincipalContextTransaction<TResult>(
     transaction => runWithValidatedSchoolPrincipal(transaction, principal, operation)
   );
 }
+
+
+export type PublicStudentQuickCheckScope = {
+  schoolId: string;
+  studentNumber: string;
+  email: string;
+};
+
+/**
+ * Purpose-bound pre-session scope for the public student grade quick-check.
+ * The submitted school/student/email values select one exact roster identity;
+ * they do not grant a normal authenticated school principal. Keep every lookup,
+ * OTP consumption and grade read on the supplied transaction client.
+ */
+export function withPublicStudentQuickCheckContextTransaction<TResult>(
+  scope: PublicStudentQuickCheckScope,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>,
+  options: { readOnly?: boolean } = {}
+): Promise<TResult> {
+  const schoolId = typeof scope?.schoolId === "string" ? scope.schoolId.trim() : "";
+  const studentNumber = typeof scope?.studentNumber === "string" ? scope.studentNumber.trim().toUpperCase() : "";
+  const email = typeof scope?.email === "string" ? scope.email.trim().toLowerCase() : "";
+  if (!schoolId || schoolId.length > 255 || !/^[A-Z0-9][A-Z0-9._/-]{2,39}$/.test(studentNumber) ||
+      !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 200) {
+    throw new Error("A valid public student quick-check identity scope is required.");
+  }
+
+  const runTransaction = <T>(
+    callback: (transaction: Prisma.TransactionClient) => Promise<T>
+  ) => prisma.$transaction(async transaction => {
+    // Read-only lookup is explicit for the send-code phase. The verification
+    // phase stays writable only so it can consume the exact single-use OTP.
+    if (options.readOnly) await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+    return callback(transaction);
+  }, TENANT_TRANSACTION_OPTIONS);
+
+  return withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+    runTransaction,
+    schoolId,
+    TENANT_CONTEXT_SETTING_NAMES.publicStudentQuickCheckSchoolId,
+    async schoolTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+      async callback => callback(schoolTx),
+      studentNumber,
+      TENANT_CONTEXT_SETTING_NAMES.publicStudentQuickCheckNumber,
+      async studentTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+        async callback => callback(studentTx),
+        email,
+        TENANT_CONTEXT_SETTING_NAMES.publicStudentQuickCheckEmail,
+        operation
+      )
+    )
+  );
+}
