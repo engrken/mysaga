@@ -947,3 +947,48 @@ export function withPublicStudentDirectoryRequestContextTransaction<TResult>(
     )
   );
 }
+
+
+export type PublicStudentRegistrationNameScope = {
+  schoolId: string;
+  studentNumber: string;
+  email: string;
+};
+
+/** Read-only public name lookup bound to one exact school/roster/email tuple. */
+export function withPublicStudentRegistrationNameContextTransaction<TResult>(
+  scope: PublicStudentRegistrationNameScope,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  const schoolId = typeof scope?.schoolId === "string" ? scope.schoolId.trim() : "";
+  const studentNumber = typeof scope?.studentNumber === "string" ? scope.studentNumber.trim().toUpperCase() : "";
+  const email = typeof scope?.email === "string" ? scope.email.trim().toLowerCase() : "";
+  if (!schoolId || schoolId.length > 255 || !studentNumber || studentNumber.length > 40 ||
+      !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 200) {
+    throw new Error("A valid public student registration-name scope is required.");
+  }
+
+  const runTransaction = <T>(
+    callback: (transaction: Prisma.TransactionClient) => Promise<T>
+  ) => prisma.$transaction(async transaction => {
+    await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+    return callback(transaction);
+  }, TENANT_TRANSACTION_OPTIONS);
+
+  return withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+    runTransaction,
+    schoolId,
+    TENANT_CONTEXT_SETTING_NAMES.publicStudentRegistrationNameSchoolId,
+    async schoolTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+      async callback => callback(schoolTx),
+      studentNumber,
+      TENANT_CONTEXT_SETTING_NAMES.publicStudentRegistrationNameNumber,
+      async numberTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+        async callback => callback(numberTx),
+        email,
+        TENANT_CONTEXT_SETTING_NAMES.publicStudentRegistrationNameEmail,
+        operation
+      )
+    )
+  );
+}
