@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import { createSession } from "@/lib/auth";
 import { checkAuthThrottle, clearAuthThrottle } from "@/lib/rate-limit";
 import { consumeEmailChallenge, emailChallengeBindingHash, emailVerificationFields } from "@/lib/email-verification";
@@ -47,7 +48,15 @@ function challengeBinding(user: {
 }
 
 export async function POST(request: Request) {
-  const parsed = joinSchema.safeParse(await request.json().catch(() => null));
+  let rawBody: unknown;
+  try {
+    rawBody = await readJsonBodyLimited(request, 4096);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    const message = tooLarge ? "The class-joining request is too large." : "Enter a valid class invitation code and email address.";
+    return responseError(message, tooLarge ? 413 : 400);
+  }
+  const parsed = joinSchema.safeParse(rawBody);
   if (!parsed.success) {
     return responseError("Enter a valid class invitation code and email address.", 400);
   }
