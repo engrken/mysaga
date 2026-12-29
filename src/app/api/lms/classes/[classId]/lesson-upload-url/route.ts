@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { NextResponse } from "next/server";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
+import { isCrossOriginMutation } from "@/lib/request-origin";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -10,6 +12,7 @@ import { activityHeaders } from "@/lib/class-activities";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
 import { withPortalFileUploadUrlTelemetry } from "@/lib/portal-performance";
 
+const MAX_UPLOAD_URL_REQUEST_BYTES = 4096;
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -26,6 +29,7 @@ const error = (message: string, status = 400) => reply({ error: message }, statu
 
 export async function POST(request: Request, context: { params: Promise<{ classId: string }> }) {
   return withPortalFileUploadUrlTelemetry("lms-lesson-upload-url", async telemetry => {
+    if (isCrossOriginMutation(request)) return error("Cross-origin file uploads are not allowed.", 403);
     const teacher = await telemetry.measureStage("session", () => requireRole("TEACHER"));
     if (!teacher) return error("Unauthorized.", 401);
     telemetry.setRole("TEACHER");
@@ -36,7 +40,14 @@ export async function POST(request: Request, context: { params: Promise<{ classI
       if (!assertActivitiesWritable("teacher")) {
         return { kind: "response" as const, response: error("LMS lesson uploads are disabled while Activities are in read-only mode.", 423) };
       }
-      const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+      let rawBody: unknown;
+      try {
+        rawBody = await readJsonBodyLimited(request, MAX_UPLOAD_URL_REQUEST_BYTES);
+      } catch (cause) {
+        const tooLarge = cause instanceof RequestBodyTooLargeError;
+        return { kind: "response" as const, response: error(tooLarge ? "The lesson upload request is too large." : "Choose a valid file up to 3 MB.", tooLarge ? 413 : 400) };
+      }
+      const parsed = inputSchema.safeParse(rawBody);
       if (!parsed.success) {
         return { kind: "response" as const, response: error("Cloudflare R2 is limited to files up to 3 MB. Connect Google Drive to upload larger files.") };
       }
