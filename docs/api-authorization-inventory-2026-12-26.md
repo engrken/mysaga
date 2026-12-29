@@ -282,3 +282,17 @@ The session-bound query-only authorization projection was extended from the four
 ## 2026-12-29 — Student archive/restore authorization tranche
 
 The two methods in `/api/tenant-management/schools/[schoolId]/student-removals` now use the session-generation-bound school-admin/tenant-manager authority helper. Administrator password verification and the target-school archive/restore queries, account/token invalidation and audit event use the same transaction client. Both POST/PATCH enforce same-origin metadata and a streamed 8 KiB request-body cap. Google Drive permission-entitlement reconciliation remains post-commit. A source-contract test was added and wired to `test:tenant`; validation remains deferred. This is one additional reviewed mutation pair, not completion of the 129-handler authorization inventory.
+
+ 
+## 2026-12-29 — Additional school administration route tranche
+
+The following school-admin operations now use `withSchoolAdminAuthorityTransaction` instead of root-Prisma operations outside the signed generation boundary:
+
+- Student directory bulk import: the administrator password check, per-school import advisory lock, duplicate scans, inserts and audit event share one transaction. POST now has same-origin protection and a 1 MiB streamed body cap (the schema remains capped at 250 rows).
+- Student directory request list/decision: GET runs under the current admin authority; PATCH keeps request status transitions, duplicate checks, directory creation and audit atomic, with same-origin and 2 KiB body cap.
+- Student portal-account provisioning: the account/activation-token/enrollment/audit transaction revalidates the acting administrator and verifies the current password inside that transaction. Activation email is delivered post-commit; failure cleanup is re-authorized and scoped to the exact account/token.
+- School settings: GET/PATCH use the administrator authority helper; duplicate-name lock/check, settings update and audit are atomic. PATCH uses same-origin and a 4 KiB streamed body cap.
+- Student and teacher rosters: GET reads and PATCH manual verification, directory edit, account identity/verification changes and token invalidation use the transaction client under the admin lock. Tenant-manager protection is checked in that same transaction. PATCH uses same-origin and an 8 KiB streamed body cap; notices are post-commit.
+- The prior student archive/restore tranche is retained and now sits alongside these school-admin routes.
+
+Added `tests/tenant-school-admin-routes-security.test.mjs` and kept it in `test:tenant`. Source read-back confirmed the edited routes no longer import/call root Prisma and that provider email/Drive work is outside the database transaction. These contract checks have not been executed. This is a meaningful increase in reviewed route coverage, not completion of the full 129 Route Handler inventory or Server Action/page-local mutation census.
