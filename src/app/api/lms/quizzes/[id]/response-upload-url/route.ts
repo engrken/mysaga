@@ -6,9 +6,9 @@ import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-bod
 import { isCrossOriginMutation } from "@/lib/request-origin";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
+import { withPublishedStudentQuizTransaction } from "@/lib/lms-quiz-access";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
-import { findPublishedStudentQuiz } from "@/lib/lms-quiz-access";
+
 import { isQuizTimeLimitExpired, resolveLmsQuizRuntimeSettings, type LmsQuestionRecord } from "@/lib/lms-quiz-engine";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
 import { withPortalFileUploadUrlTelemetry } from "@/lib/portal-performance";
@@ -57,16 +57,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       const parsed = inputSchema.safeParse(rawBody);
       if (!parsed.success) return { kind: "response" as const, response: error("Choose a valid file up to 3 MB.") };
       const input = parsed.data;
-      const access = await findPublishedStudentQuiz(quizId, student);
-      if (!access) return { kind: "response" as const, response: error("Quiz not found or not available to this student.", 404) };
-
-      const scoped = await withSchoolPrincipalContextTransaction({
-        id: student.id,
-        schoolId: student.schoolId,
-        role: "STUDENT",
-        sessionVersion: student.sessionVersion,
-        isDemo: student.isDemo
-      }, async tx => {
+      const scoped = await withPublishedStudentQuizTransaction(quizId, student, async (tx, access) => {
         const attempt = await tx.lmsQuizAttempt.findFirst({
           where: {
             id: input.attemptId,
@@ -82,78 +73,69 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
             }
           }
         });
-        if (!attempt) return { kind: "missing" as const };
-        let gradeStatus: string | null = null;
-        if (!access.activity.practice) {
-          const subject = await tx.subject.findFirst({
-            where: { id: access.subject.id, schoolId: student.schoolId },
-            select: { gradeStatus: true }
-          });
-          gradeStatus = subject?.gradeStatus ?? null;
+        if (!attempt) {
+          return { kind: "response" as const, response: error("This quiz attempt is no longer active.", 409) };
         }
-        return { kind: "data" as const, attempt, gradeStatus };
-      }).catch(cause => {
-        if (cause instanceof SchoolPrincipalContextError) return { kind: "missing" as const };
-        throw cause;
+
+        const questions = snapshotQuestions(attempt.questionSnapshot);
+        const question = questions.find(item => item.id === input.questionId);
+        if (!question || question.questionType !== "ESSAY") {
+          return { kind: "response" as const, response: error("File attachments are available only for essay questions.", 422) };
+        }
+        const settings = resolveLmsQuizRuntimeSettings(attempt.settingsSnapshot, {
+          timeLimitMinutes: access.quiz.timeLimitMinutes,
+          hideTimer: access.quiz.hideTimer,
+          displayMode: access.quiz.displayMode,
+          preventBacktracking: access.quiz.preventBacktracking,
+          randomizeQuestions: access.quiz.randomizeQuestions,
+          shuffleChoices: access.quiz.shuffleChoices,
+          questionPoolSize: access.quiz.questionPoolSize,
+          feedbackMode: access.quiz.feedbackMode,
+          passThresholdPercent: access.quiz.passThresholdPercent,
+          partialCredit: access.quiz.partialCredit,
+          maxAttempts: access.quiz.maxAttempts,
+          negativeMarkingFactor: access.quiz.negativeMarkingFactor
+        });
+        if (isQuizTimeLimitExpired(attempt.startedAt, settings.timeLimitMinutes)) {
+          return { kind: "response" as const, response: error("The quiz time limit has expired. Previously saved answers can still be submitted.", 409) };
+        }
+        if (!access.activity.practice && access.subject.gradeStatus !== "DRAFT") {
+          return { kind: "response" as const, response: error("The class grade record is closed. Ask the teacher to recall grades before uploading.", 409) };
+        }
+
+        const currentResponse = attempt.responses[0]?.studentAnswerJson;
+        const currentAttachments = currentResponse && typeof currentResponse === "object" && !Array.isArray(currentResponse)
+          ? (currentResponse as { attachments?: unknown }).attachments
+          : [];
+        if (Array.isArray(currentAttachments)) {
+          if (currentAttachments.length >= 5) {
+            return { kind: "response" as const, response: error("An essay response can include up to five files.", 409) };
+          }
+          const storedBytes = currentAttachments.reduce((total, item) => {
+            if (!item || typeof item !== "object" || Array.isArray(item)) return total;
+            const size = (item as { fileSize?: unknown }).fileSize;
+            return total + (typeof size === "number" && Number.isSafeInteger(size) && size > 0 ? size : 0);
+          }, 0);
+          if (storedBytes + input.fileSize > 10 * 1024 * 1024) {
+            return { kind: "response" as const, response: error("The combined size of essay attachments cannot exceed 10 MB.", 409) };
+          }
+        }
+
+        return {
+          kind: "data" as const,
+          data: {
+            quizId: access.quiz.id,
+            attemptId: attempt.id,
+            studentId: student.id,
+            fileName: input.fileName,
+            fileSize: input.fileSize,
+            mimeType: input.fileType
+          }
+        };
       });
-      if (scoped.kind === "missing") return { kind: "response" as const, response: error("This quiz attempt is no longer active.", 409) };
-      const { attempt } = scoped;
-      if (!attempt) return { kind: "response" as const, response: error("This quiz attempt is no longer active.", 409) };
-
-      const questions = snapshotQuestions(attempt.questionSnapshot);
-      const question = questions.find(item => item.id === input.questionId);
-      if (!question || question.questionType !== "ESSAY") {
-        return { kind: "response" as const, response: error("File attachments are available only for essay questions.", 422) };
-      }
-      const settings = resolveLmsQuizRuntimeSettings(attempt.settingsSnapshot, {
-        timeLimitMinutes: access.quiz.timeLimitMinutes,
-        hideTimer: access.quiz.hideTimer,
-        displayMode: access.quiz.displayMode,
-        preventBacktracking: access.quiz.preventBacktracking,
-        randomizeQuestions: access.quiz.randomizeQuestions,
-        shuffleChoices: access.quiz.shuffleChoices,
-        questionPoolSize: access.quiz.questionPoolSize,
-        feedbackMode: access.quiz.feedbackMode,
-        passThresholdPercent: access.quiz.passThresholdPercent,
-        partialCredit: access.quiz.partialCredit,
-        maxAttempts: access.quiz.maxAttempts,
-        negativeMarkingFactor: access.quiz.negativeMarkingFactor
-      });
-      if (isQuizTimeLimitExpired(attempt.startedAt, settings.timeLimitMinutes)) {
-        return { kind: "response" as const, response: error("The quiz time limit has expired. Previously saved answers can still be submitted.", 409) };
-      }
-      if (!access.activity.practice && scoped.gradeStatus !== "DRAFT") {
-        return { kind: "response" as const, response: error("The class grade record is closed. Ask the teacher to recall grades before uploading.", 409) };
-      }
-
-      const currentResponse = attempt.responses[0]?.studentAnswerJson;
-      const currentAttachments = currentResponse && typeof currentResponse === "object" && !Array.isArray(currentResponse)
-        ? (currentResponse as { attachments?: unknown }).attachments
-        : [];
-      if (Array.isArray(currentAttachments)) {
-        if (currentAttachments.length >= 5) {
-          return { kind: "response" as const, response: error("An essay response can include up to five files.", 409) };
-        }
-        const storedBytes = currentAttachments.reduce((total, item) => {
-          if (!item || typeof item !== "object" || Array.isArray(item)) return total;
-          const size = (item as { fileSize?: unknown }).fileSize;
-          return total + (typeof size === "number" && Number.isSafeInteger(size) && size > 0 ? size : 0);
-        }, 0);
-        if (storedBytes + input.fileSize > 10 * 1024 * 1024) {
-          return { kind: "response" as const, response: error("The combined size of essay attachments cannot exceed 10 MB.", 409) };
-        }
-      }
-
-      return {
-        data: {
-          quizId: access.quiz.id,
-          attemptId: attempt.id,
-          studentId: student.id,
-          fileName: input.fileName,
-          fileSize: input.fileSize,
-          mimeType: input.fileType
-        }
-      };
+      if (!scoped) return { kind: "response" as const, response: error("Quiz not found or not available to this student.", 404) };
+      if (scoped.kind === "response") return scoped;
+      return scoped;
     });
     if (prepared.kind === "response") return prepared.response;
 
