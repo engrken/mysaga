@@ -54,9 +54,7 @@ export async function POST(request: Request) {
       const safeName = sanitizeR2FileName(input.fileName);
 
       const now = new Date();
-      let scoped: Awaited<ReturnType<typeof withSchoolPrincipalContextTransaction>>;
-      try {
-        scoped = await withSchoolPrincipalContextTransaction({
+      const scoped = await withSchoolPrincipalContextTransaction({
           id: student.id,
           schoolId: student.schoolId,
           role: "STUDENT",
@@ -102,16 +100,14 @@ export async function POST(request: Request) {
             return { kind: "response" as const, response: error("This assignment is recorded as offline work by the teacher.", 409) };
           }
           return { activityId: activity.id, studentId: student.id, input, mimeType, safeName };
-        });
-      } catch (cause) {
+      }).catch(cause => {
         if (cause instanceof SchoolPrincipalContextError) {
           return { kind: "response" as const, response: error("Unauthorized.", 401) };
         }
         throw cause;
-      }
-      if ("kind" in scoped && scoped.kind === "response") return scoped;
-
-      return { kind: "data" as const, data: "kind" in scoped ? scoped : scoped };
+      });
+      if ("kind" in scoped) return scoped;
+      return { kind: "data" as const, data: scoped };
     });
     if (prepared.kind === "response") return prepared.response;
 
