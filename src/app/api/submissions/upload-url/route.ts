@@ -4,8 +4,9 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
-import { prisma } from "@/lib/prisma";
+
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { activityEnrollmentIdentity, activityHeaders, isPublicationDue } from "@/lib/class-activities";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
@@ -53,46 +54,64 @@ export async function POST(request: Request) {
       const safeName = sanitizeR2FileName(input.fileName);
 
       const now = new Date();
-      const activity = await prisma.classActivity.findFirst({
-        where: {
-          id: input.assignmentId,
-          kind: "ASSIGNMENT",
-          status: "OPEN",
-          AND: [{ OR: [{ publishAt: null }, { publishAt: { lte: now } }] }],
-          subject: {
-            schoolId: student.schoolId,
-            enrollments: { some: { OR: activityEnrollmentIdentity(student) } }
+      let scoped: Awaited<ReturnType<typeof withSchoolPrincipalContextTransaction>>;
+      try {
+        scoped = await withSchoolPrincipalContextTransaction({
+          id: student.id,
+          schoolId: student.schoolId,
+          role: "STUDENT",
+          sessionVersion: student.sessionVersion,
+          isDemo: student.isDemo
+        }, async tx => {
+          const activity = await tx.classActivity.findFirst({
+            where: {
+              id: input.assignmentId,
+              kind: "ASSIGNMENT",
+              status: "OPEN",
+              AND: [{ OR: [{ publishAt: null }, { publishAt: { lte: now } }] }],
+              subject: {
+                schoolId: student.schoolId,
+                enrollments: { some: { OR: activityEnrollmentIdentity(student) } }
+              }
+            },
+            select: {
+              id: true, subjectId: true, publishAt: true, dueAt: true, availableAt: true, practice: true,
+              subject: { select: { gradeStatus: true } }
+            }
+          });
+          if (!activity || !isPublicationDue(activity.publishAt, now)) {
+            return { kind: "response" as const, response: error("Assignment not found or not yet published.", 404) };
           }
-        },
-        select: {
-          id: true, subjectId: true, publishAt: true, dueAt: true, availableAt: true, practice: true,
-          subject: { select: { gradeStatus: true } }
+          if (activity.availableAt && activity.availableAt > now) {
+            return { kind: "response" as const, response: error("This assignment is not open for submissions yet.", 409) };
+          }
+          if (!activity.practice && activity.subject.gradeStatus !== "DRAFT") {
+            return { kind: "response" as const, response: error("The class record is locked for grading.", 409) };
+          }
+
+          const enrollment = await tx.enrollment.findFirst({
+            where: { subjectId: activity.subjectId, OR: activityEnrollmentIdentity(student) },
+            select: { id: true }
+          });
+          if (!enrollment) return { kind: "response" as const, response: error("Class enrollment not found.", 404) };
+          const existingSubmission = await tx.activitySubmission.findUnique({
+            where: { activityId_enrollmentId: { activityId: activity.id, enrollmentId: enrollment.id } },
+            select: { offline: true }
+          });
+          if (existingSubmission?.offline) {
+            return { kind: "response" as const, response: error("This assignment is recorded as offline work by the teacher.", 409) };
+          }
+          return { activityId: activity.id, studentId: student.id, input, mimeType, safeName };
+        });
+      } catch (cause) {
+        if (cause instanceof SchoolPrincipalContextError) {
+          return { kind: "response" as const, response: error("Unauthorized.", 401) };
         }
-      });
-      if (!activity || !isPublicationDue(activity.publishAt, now)) {
-        return { kind: "response" as const, response: error("Assignment not found or not yet published.", 404) };
+        throw cause;
       }
-      if (activity.availableAt && activity.availableAt > now) {
-        return { kind: "response" as const, response: error("This assignment is not open for submissions yet.", 409) };
-      }
-      if (!activity.practice && activity.subject.gradeStatus !== "DRAFT") {
-        return { kind: "response" as const, response: error("The class record is locked for grading.", 409) };
-      }
+      if ("kind" in scoped && scoped.kind === "response") return scoped;
 
-      const enrollment = await prisma.enrollment.findFirst({
-        where: { subjectId: activity.subjectId, OR: activityEnrollmentIdentity(student) },
-        select: { id: true }
-      });
-      if (!enrollment) return { kind: "response" as const, response: error("Class enrollment not found.", 404) };
-      const existingSubmission = await prisma.activitySubmission.findUnique({
-        where: { activityId_enrollmentId: { activityId: activity.id, enrollmentId: enrollment.id } },
-        select: { offline: true }
-      });
-      if (existingSubmission?.offline) {
-        return { kind: "response" as const, response: error("This assignment is recorded as offline work by the teacher.", 409) };
-      }
-
-      return { kind: "data" as const, data: { activityId: activity.id, studentId: student.id, input, mimeType, safeName } };
+      return { kind: "data" as const, data: "kind" in scoped ? scoped : scoped };
     });
     if (prepared.kind === "response") return prepared.response;
 
