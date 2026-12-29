@@ -3,7 +3,7 @@ import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { findClassChatAccess } from "@/lib/class-chat-access";
+import { withClassChatAccessTransaction } from "@/lib/class-chat-access";
 import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import { isCrossOriginMutation } from "@/lib/request-origin";
 import { checkAuthThrottle } from "@/lib/rate-limit";
@@ -26,7 +26,9 @@ export async function POST(request: Request, context: { params: Promise<{ subjec
   return withPortalFileUploadUrlTelemetry("class-chat-attachment-upload-url", async telemetry => {
     if (isCrossOriginMutation(request)) return reply({ error: "Cross-origin attachment uploads are not allowed." }, 403);
     const { subjectId } = await context.params;
-    const access = await telemetry.measureStage("session", () => findClassChatAccess(subjectId));
+    const access = await telemetry.measureStage("session", () =>
+      withClassChatAccessTransaction(subjectId, async (_tx, user) => ({ user }))
+    );
     if (!access) return reply({ error: "This class conversation is not available to your account." }, 404);
     if (access.user.role === "TEACHER" || access.user.role === "STUDENT") telemetry.setRole(access.user.role);
 
