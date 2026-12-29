@@ -63,7 +63,7 @@ test("cleanup implementation defaults to dry-run and requires explicit bounded a
   assert.match(script, /const apply = hasFlag\("--apply"\)/);
   assert.match(script, /R2_ORPHAN_CLEANUP_MIN_AGE_HOURS/);
   assert.match(script, /confirmedBucket !== bucket/);
-  assert.match(script, /NO_ACTIVE_UPLOAD_WRITES/);
+  assert.match(script, /NO_ACTIVE_UPLOAD_WRITES_AND_DRAFTS/);
   assert.match(script, /--max-delete must be an integer from 1 to 1000/);
   assert.match(script, /SET TRANSACTION READ ONLY/);
   assert.match(script, /R2_CLEANUP_DATABASE_ROLE/);
