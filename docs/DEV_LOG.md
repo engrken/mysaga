@@ -3658,3 +3658,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added source-contract assertions for both routes.
 - The content-image route retains its separate 5-MiB provider-object check.
 - No tests/build/typecheck/lint or external R2 settings were run/changed; validation remains deferred.
+
+
+## 2026-12-30 — Profile media upload request and session-bound write hardening
+
+- The profile/school/department image upload route now checks same-origin mutation metadata before consuming the request and rejects demo-account writes.
+- Added a bounded multipart reader that checks declared length and enforces the byte ceiling while streaming the multipart body before FormData parsing. The endpoint caps the complete multipart request at 3 MiB plus 64 KiB overhead, then retains the existing 3 MiB file/type checks.
+- Blob upload remains outside the database transaction. The profile or school path lookup and update now run through the signed session-generation-bound school-principal transaction. A stale/revoked principal fails closed and the newly uploaded blob is cleaned up best-effort; prior blob deletion happens only after the database commit.
+- No tests, type-check, lint, build, GitHub Actions, R2/Neon/Production access, provider configuration, merge or deployment was performed. Validation remains deferred until the development changes are complete.
