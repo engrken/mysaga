@@ -3668,3 +3668,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - No tests, type-check, lint, build, GitHub Actions, R2/Neon/Production access, provider configuration, merge or deployment was performed. Validation remains deferred until the development changes are complete.
 
 - Follow-up: the bounded multipart reader removes the original transport length headers before parsing its reconstructed in-memory request, avoiding stale Content-Length/transfer-encoding metadata after the streamed body has been reassembled. A source assertion covers this normalization; still unexecuted.
+
+
+## 2026-12-30 — Private profile media delivery authorization
+
+- Replaced prefix-only Blob authorization in GET /api/media with a session-generation-bound school read transaction.
+- A requested path must now exactly match the current User.profileImagePath or the current School.logoPath/departmentLogoPath for the authenticated school; old/stale objects under an otherwise valid prefix are no longer retrievable through this route.
+- Rejects traversal, backslash, control characters and overlong paths before provider access; allows only JPEG/PNG/WebP response content types and sends private no-store, nosniff and sandbox CSP headers.
+- Added source-contract coverage to the profile media security test file. The regression is wired to the tenant test script but was not run. No Blob settings, objects, database resources or deployments were changed.
