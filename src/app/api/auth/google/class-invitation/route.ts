@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { hashClassJoinCode, normalizeClassJoinCode } from "@/lib/class-invite-code";
 import { createGoogleSignInOAuthUrl, CURRENT_TERMS_VERSION, GoogleSignInError } from "@/lib/google-auth";
@@ -22,7 +23,14 @@ function responseError(message: string, code: string, status: number) {
 }
 
 export async function POST(request: Request) {
-  const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+  let rawBody: unknown;
+  try {
+    rawBody = await readJsonBodyLimited(request, 4096);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    return responseError(tooLarge ? "The invitation request is too large." : "Enter your invitation code and Student ID, then acknowledge the Privacy Notice and Terms.", tooLarge ? "request-too-large" : "class-invitation-invalid", tooLarge ? 413 : 400);
+  }
+  const parsed = inputSchema.safeParse(rawBody);
   if (!parsed.success) {
     return responseError("Enter your invitation code and Student ID, then acknowledge the Privacy Notice and Terms.", "class-invitation-invalid", 400);
   }
