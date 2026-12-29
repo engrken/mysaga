@@ -26,3 +26,25 @@ test("every private R2 presigned PUT signs the exact declared content length", (
     );
   }
 });
+
+
+test("all private R2 upload URL mutations enforce same-origin and bounded JSON bodies", () => {
+  for (const relativePath of [
+    "src/app/api/submissions/upload-url/route.ts",
+    "src/app/api/teacher/activities/attachment-upload-url/route.ts",
+    "src/app/api/lms/classes/[classId]/lesson-upload-url/route.ts",
+    "src/app/api/lms/quizzes/[id]/response-upload-url/route.ts",
+    "src/app/api/lms/classes/[classId]/content-images/route.ts",
+    "src/app/api/class-chats/[subjectId]/attachments/upload-url/route.ts",
+  ]) {
+    const source = fs.readFileSync(path.join(root, relativePath), "utf8");
+    assert.match(source, /isCrossOriginMutation\(request\)/, relativePath + " must reject cross-origin upload URL creation");
+    assert.match(source, /readJsonBodyLimited\(request, (?:MAX_UPLOAD_URL_REQUEST_BYTES|MAX_REQUEST_BYTES)\)/, relativePath + " must bound the streamed request body");
+    assert.doesNotMatch(source, /request\.json\(/, relativePath + " must not use unbounded request.json()");
+  }
+});
+
+test("content image deletion rejects cross-origin mutation requests", () => {
+  const source = fs.readFileSync(path.join(root, "src/app/api/lms/classes/[classId]/content-images/route.ts"), "utf8");
+  assert.match(source, /DELETE\(request: Request[\s\S]*?isCrossOriginMutation\(request\)/);
+});
