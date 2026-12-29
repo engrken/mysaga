@@ -1,9 +1,12 @@
 import { get } from "@vercel/blob";
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
 import { activityEnrollmentIdentity, activityHeaders } from "@/lib/class-activities";
 import { createPortalFileDeliveryTelemetry } from "@/lib/portal-performance";
+import {
+  SchoolPrincipalContextError,
+  withSchoolSessionReadContextTransaction
+} from "@/lib/tenant-context";
 
 const json = (message: string, status: number) =>
   NextResponse.json({ error: message }, { status, headers: activityHeaders });
@@ -32,40 +35,80 @@ export async function GET(request: Request) {
     }
 
     const lookupStartedAt = telemetry.startStage();
-    let file: { pathname: string; filename: string; contentType: string } | undefined;
-    if (user.role === "TEACHER") {
-      const activity = await prisma.classActivity.findFirst({ where: {
-        id: activityId, subject: { teacherId: user.id, schoolId: user.schoolId }
-      }, select: { id: true } });
-      if (!activity) {
-        telemetry.recordStage("lookup", lookupStartedAt);
-        return respond("File not found.", 404);
-      }
-      const submissions = await prisma.activitySubmission.findMany({
-        where: { activityId }, select: { files: true }
+    const fileLookup = await telemetry.measureStage("lookup", () =>
+      withSchoolSessionReadContextTransaction({
+        id: user.id,
+        schoolId: user.schoolId,
+        role: user.role,
+        sessionVersion: user.sessionVersion,
+        isDemo: user.isDemo
+      }, async tx => {
+        let file: { pathname: string; filename: string; contentType: string } | undefined;
+        if (user.role === "TEACHER") {
+          const activity = await tx.classActivity.findFirst({
+            where: {
+              id: activityId,
+              subject: { teacherId: user.id, schoolId: user.schoolId }
+            },
+            select: { id: true }
+          });
+          if (!activity) return undefined;
+
+          const submissions = await tx.activitySubmission.findMany({
+            where: { activityId },
+            select: { files: true }
+          });
+          for (const submission of submissions) {
+            if (!Array.isArray(submission.files)) continue;
+            const match = submission.files.find((value): value is {
+              pathname: string; filename: string; contentType: string
+            } =>
+              !!value && typeof value === "object" && !Array.isArray(value) &&
+              "pathname" in value && value.pathname === pathname &&
+              "filename" in value && "contentType" in value
+            );
+            if (match) {
+              file = match;
+              break;
+            }
+          }
+        } else {
+          const submission = await tx.activitySubmission.findFirst({
+            where: {
+              activityId,
+              enrollment: { OR: activityEnrollmentIdentity(user) },
+              activity: {
+                subject: { schoolId: user.schoolId },
+                AND: [{ OR: [{ publishAt: null }, { publishAt: { lte: new Date() } }] }]
+              }
+            },
+            select: { files: true }
+          });
+          if (submission && Array.isArray(submission.files)) {
+            const match = submission.files.find((value): value is {
+              pathname: string; filename: string; contentType: string
+            } =>
+              !!value && typeof value === "object" && !Array.isArray(value) &&
+              "pathname" in value && value.pathname === pathname &&
+              "filename" in value && "contentType" in value
+            );
+            if (match) file = match;
+          }
+        }
+        return file;
+      })
+    ).then(file => ({ kind: "result" as const, file }))
+      .catch(cause => {
+        if (cause instanceof SchoolPrincipalContextError) {
+          return { kind: "session-invalid" } as const;
+        }
+        throw cause;
       });
-      for (const submission of submissions) {
-        if (!Array.isArray(submission.files)) continue;
-        const match = submission.files.find((value): value is { pathname: string; filename: string; contentType: string } =>
-          !!value && typeof value === "object" && !Array.isArray(value) &&
-          "pathname" in value && value.pathname === pathname && "filename" in value && "contentType" in value);
-        if (match) { file = match; break; }
-      }
-    } else {
-      const submission = await prisma.activitySubmission.findFirst({
-        where: { activityId, enrollment: { OR: activityEnrollmentIdentity(user) },
-          activity: { subject: { schoolId: user.schoolId },
-            AND: [{ OR: [{ publishAt: null }, { publishAt: { lte: new Date() } }] }] } },
-        select: { files: true }
-      });
-      if (submission && Array.isArray(submission.files)) {
-        const match = submission.files.find((value): value is { pathname: string; filename: string; contentType: string } =>
-          !!value && typeof value === "object" && !Array.isArray(value) &&
-          "pathname" in value && value.pathname === pathname && "filename" in value && "contentType" in value);
-        if (match) file = match;
-      }
-    }
     telemetry.recordStage("lookup", lookupStartedAt);
+    if (fileLookup.kind === "session-invalid") {
+      return respond("Your school account is no longer active. Sign in again.", 401);
+    }
+    const file = fileLookup.file;
     if (!file) return respond("File not found.", 404);
 
     const providerStartedAt = telemetry.startStage();
