@@ -371,3 +371,11 @@ These additions extend coverage of the tenant control plane and school membershi
 ## 2026-12-29 — Source consistency corrections
 
 A source read-back identified doubled backslashes in the email-format regular expressions used by the Google-invitation, quick-check, student-directory-request, registration-name and platform tenant-manager context validators. These were corrected to the intended JavaScript regex escapes (`\\s` and `\\.` in source text). A similar correction was made to the Google Drive upload-session MIME-type and filename-sanitization regexes. The request-origin source-contract file now asserts the exact intended patterns for the Drive session and at least one scoped email validator; its edited block was read back after correction. None of these source-contract tests has been run.
+
+ 
+## 2026-12-29 — Student archive/restore route session-lock follow-through
+
+- The school-admin/tenant-manager authority helper is now used for both archive and restore operations on `/api/tenant-management/schools/[schoolId]/student-removals`.
+- The current-password query and bcrypt comparison occur inside the transaction callback after the administrator session-generation lock is acquired. All archive/restore reads, writes and audit rows use that callback transaction client. No root Prisma client is imported by this route.
+- The POST/PATCH body is streamed under an 8 KiB cap and same-origin mutations are required. The external Drive permission reconciliation occurs only after the database transaction commits.
+- Added a source-contract suite to `test:tenant`; not executed. No SAGA Neon/Production, CI, build, external provider configuration or deployment was accessed.
