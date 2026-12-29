@@ -896,3 +896,54 @@ export function withPublicStudentQuickCheckContextTransaction<TResult>(
     )
   );
 }
+
+
+export type PublicStudentDirectoryRequestScope = {
+  schoolId: string;
+  studentNumber: string;
+  email: string;
+};
+
+/**
+ * Purpose-bound public capability for student-directory requests. The supplied
+ * fields are selectors only; callbacks must use the provided transaction client.
+ * Read-only preflight and writable OTP/request creation share the same exact
+ * school + student number + email identity boundary.
+ */
+export function withPublicStudentDirectoryRequestContextTransaction<TResult>(
+  scope: PublicStudentDirectoryRequestScope,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>,
+  options: { readOnly?: boolean } = {}
+): Promise<TResult> {
+  const schoolId = typeof scope?.schoolId === "string" ? scope.schoolId.trim() : "";
+  const studentNumber = typeof scope?.studentNumber === "string" ? scope.studentNumber.trim().toUpperCase() : "";
+  const email = typeof scope?.email === "string" ? scope.email.trim().toLowerCase() : "";
+  if (!schoolId || schoolId.length > 255 || !studentNumber || studentNumber.length > 40 ||
+      !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 200) {
+    throw new Error("A valid student-directory request identity scope is required.");
+  }
+
+  const runTransaction = <T>(
+    callback: (transaction: Prisma.TransactionClient) => Promise<T>
+  ) => prisma.$transaction(async transaction => {
+    if (options.readOnly) await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+    return callback(transaction);
+  }, TENANT_TRANSACTION_OPTIONS);
+
+  return withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+    runTransaction,
+    schoolId,
+    TENANT_CONTEXT_SETTING_NAMES.publicStudentDirectoryRequestSchoolId,
+    async schoolTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+      async callback => callback(schoolTx),
+      studentNumber,
+      TENANT_CONTEXT_SETTING_NAMES.publicStudentDirectoryRequestNumber,
+      async studentTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+        async callback => callback(studentTx),
+        email,
+        TENANT_CONTEXT_SETTING_NAMES.publicStudentDirectoryRequestEmail,
+        operation
+      )
+    )
+  );
+}
