@@ -16,7 +16,7 @@ const MAX_DRIVE_SESSION_REQUEST_BYTES = 4096;
 const inputSchema = z.object({
   assignmentId: z.string().trim().min(1).max(128),
   fileName: z.string().trim().min(1).max(180),
-  fileType: z.string().trim().max(255).regex(/^[a-z0-9][a-z0-9!#$&^_.+-]*\\/[a-z0-9][a-z0-9!#$&^_.+-]*$/i),
+  fileType: z.string().trim().max(255).regex(/^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/i),
   fileSize: z.number().int().min(MIN_DRIVE_UPLOAD).max(MAX_DRIVE_UPLOAD)
 });
 const reply = (body: unknown, status = 200) =>
@@ -109,7 +109,7 @@ export async function POST(request: Request) {
 
   try {
     const token = await googleDriveStudentAccessToken(authorization.connection);
-    const fileName = input.fileName.replace(/[\\u0000-\\u001f\\u007f]/g, " ").replace(/\\s+/g, " ").trim();
+    const fileName = input.fileName.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
     const metadata = {
       name: fileName,
       mimeType: input.fileType,
