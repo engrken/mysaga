@@ -134,3 +134,25 @@ test("profile password, email-change and security-OTP operations stay inside the
   assert.match(securityOtp, /tx\.securityOtp\.create/);
   assert.match(securityOtp, /tx\.securityOtp\.deleteMany/);
 });
+
+
+test("public registration-name lookup uses an exact read-only roster identity scope", () => {
+  const route = readFileSync(new URL("../src/app/api/auth/student-registration-name/route.ts", import.meta.url), "utf8");
+  const context = readFileSync(new URL("../src/lib/tenant-context.ts", import.meta.url), "utf8");
+  assert.match(route, /withPublicStudentRegistrationNameContextTransaction/);
+  assert.match(route, /tx\.studentDirectory\.findUnique/);
+  assert.doesNotMatch(route, /prisma\./);
+  assert.match(context, /publicStudentRegistrationNameSchoolId/);
+  assert.match(context, /publicStudentRegistrationNameNumber/);
+  assert.match(context, /publicStudentRegistrationNameEmail/);
+  assert.match(context, /SET TRANSACTION READ ONLY/);
+});
+
+test("security OTP issuance rechecks account credentials and removes only its own failed-delivery row", () => {
+  const route = readFileSync(new URL("../src/app/api/profile/security-otp/route.ts", import.meta.url), "utf8");
+  assert.match(route, /passwordHash: account\.passwordHash/);
+  assert.match(route, /email: target/);
+  assert.match(route, /select: \{ id: true \}/);
+  assert.match(route, /id: issuedOtpId, userId: user\.id, purpose, target, usedAt: null/);
+  assert.doesNotMatch(route, /prisma\./);
+});
