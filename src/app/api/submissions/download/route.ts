@@ -6,7 +6,6 @@ import { activityHeaders } from "@/lib/class-activities";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
 import { canDownloadSubmissionFile } from "@/lib/submission-download-access";
 import { createPortalFileDeliveryTelemetry } from "@/lib/portal-performance";
-import type { Prisma } from "@/generated/prisma/client";
 import {
   SchoolPrincipalContextError,
   withSchoolSessionReadContextTransaction
@@ -56,7 +55,7 @@ export async function GET(request: Request) {
         role: user.role,
         sessionVersion: user.sessionVersion,
         isDemo: user.isDemo
-      }, async (tx: Prisma.TransactionClient) => {
+      }, async tx => {
         const now = new Date();
         const whereActivity = {
           subject: {
