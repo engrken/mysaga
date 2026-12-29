@@ -183,13 +183,16 @@ test("student and teacher mutations hold the account generation through their da
 });
 
 
-test("private R2 download authorization uses a select-only session-bound transaction", () => {
+test("private R2 download authorization exposes only query delegates and binds the current session generation", () => {
   const context = read("src/lib/tenant-context.ts");
+  assert.match(context, /type SelectOnlyPrismaDelegate/);
+  assert.match(context, /Extract<keyof T, "findFirst" \| "findUnique" \| "findMany" \| "count">/);
   const start = context.indexOf("export function withSchoolSessionReadContextTransaction");
   assert.ok(start >= 0, "A dedicated session-bound school read helper is required.");
   const end = context.indexOf("\n\nexport type PublicStudentQuickCheckScope", start);
   assert.ok(end > start, "The helper boundary must remain explicit.");
   const helper = context.slice(start, end);
+  assert.match(helper, /operation: \(transaction: SchoolSessionReadTransaction\)/);
   assert.match(helper, /runWithValidatedSchoolPrincipal/);
   assert.match(helper, /sessionVersion/);
   assert.doesNotMatch(helper, /SET TRANSACTION READ ONLY/);
