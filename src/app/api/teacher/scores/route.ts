@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import {
   SchoolPrincipalContextError,
   withSchoolPrincipalContextTransaction
@@ -19,7 +20,14 @@ export async function PUT(request: Request) {
   const teacher = await requireRole("TEACHER");
   if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const parsed = schema.safeParse(await request.json());
+  let rawBody: unknown;
+  try {
+    rawBody = await readJsonBodyLimited(request, 2048);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    return NextResponse.json({ error: tooLarge ? "The score request is too large." : "Invalid score." }, { status: tooLarge ? 413 : 400 });
+  }
+  const parsed = schema.safeParse(rawBody);
   if (!parsed.success) return NextResponse.json({ error: "Invalid score." }, { status: 400 });
 
   const points = parsed.data.remark ? null : parsed.data.points;
