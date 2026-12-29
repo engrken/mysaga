@@ -35,8 +35,8 @@ export async function GET(_request: Request, { params }: Context) {
     configuredEmail: configuredTenantManagerEmail()
   }, async tx => {
     const school = await tx.school.findUnique({ where: { id: schoolId }, select: { id: true } });
-    if (!school) return null;
-    return tx.tenantInvoice.findMany({
+    if (!school) return { kind: "not-found" as const };
+    const invoices = await tx.tenantInvoice.findMany({
       where: { schoolId },
       orderBy: [{ issuedAt: "desc" }, { id: "desc" }],
       take: 100,
@@ -45,12 +45,14 @@ export async function GET(_request: Request, { params }: Context) {
         issuedAt: true, dueAt: true, status: true, paidAt: true, note: true
       }
     });
+    return { kind: "ok" as const, invoices };
   }, { readOnly: true }).catch(cause => {
-    if (cause instanceof TenantManagerPrincipalContextError) return null;
+    if (cause instanceof TenantManagerPrincipalContextError) return { kind: "unauthorized" as const };
     throw cause;
   });
-  if (result === null) return NextResponse.json({ error: "The platform administrator session is invalid or the school workspace was not found." }, { status: 404 });
-  return NextResponse.json({ invoices: result.map(invoice => ({ ...invoice, amount: invoice.amount.toFixed(2) })) }, { headers: { "Cache-Control": "private, no-store" } });
+  if (result.kind === "unauthorized") return NextResponse.json({ error: "Your platform administrator session is no longer valid. Sign in again." }, { status: 401 });
+  if (result.kind === "not-found") return NextResponse.json({ error: "School workspace not found." }, { status: 404 });
+  return NextResponse.json({ invoices: result.invoices.map(invoice => ({ ...invoice, amount: invoice.amount.toFixed(2) })) }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 export async function POST(request: Request, { params }: Context) {
