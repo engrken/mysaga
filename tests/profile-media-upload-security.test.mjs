@@ -39,3 +39,26 @@ test("private media delivery requires the exact currently assigned tenant media 
   assert.match(route, /Content-Security-Policy/);
   assert.match(route, /private, no-store/);
 });
+
+
+test("student Drive attachment verification is bounded, same-origin and session scoped", () => {
+  const route = readFileSync("src/app/api/submissions/drive-attachment/route.ts", "utf8");
+  assert.match(route, /isCrossOriginMutation\(request\)/);
+  assert.match(route, /readJsonBodyLimited\(request, 4 \* 1024\)/);
+  assert.match(route, /withSchoolSessionReadContextTransaction/);
+  assert.match(route, /sessionVersion: student\.sessionVersion/);
+  assert.match(route, /tx\.classActivity\.findFirst/);
+  assert.match(route, /tx\.googleDriveStudentConnection\.findUnique/);
+  assert.doesNotMatch(route, /\bprisma\s*\./);
+});
+
+test("teacher Drive attachment verification is bounded, same-origin and session scoped", () => {
+  const route = readFileSync("src/app/api/teacher/activities/drive-attachment/route.ts", "utf8");
+  assert.match(route, /isCrossOriginMutation\(request\)/);
+  assert.match(route, /readJsonBodyLimited\(request, 4 \* 1024\)/);
+  assert.match(route, /withSchoolSessionReadContextTransaction/);
+  assert.match(route, /sessionVersion: teacher\.sessionVersion/);
+  assert.match(route, /tx\.subject\.findFirst/);
+  assert.match(route, /tx\.googleDriveConnection\.findUnique/);
+  assert.doesNotMatch(route, /\bprisma\s*\./);
+});
