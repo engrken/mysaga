@@ -1175,7 +1175,10 @@ export function withSchoolAdminAuthorityTransaction<TResult>(
       email: principal.email,
       sessionVersion: principal.sessionVersion ?? -1,
       configuredEmail: principal.configuredTenantManagerEmail
-    }, operation);
+    }, operation).catch(cause => {
+      if (cause instanceof TenantManagerPrincipalContextError) throw new SchoolPrincipalContextError();
+      throw cause;
+    });
   }
 
   if (principal.schoolId !== targetId || principal.isDemo) {
