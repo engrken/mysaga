@@ -116,9 +116,12 @@ export async function readFormDataBodyLimited(
     offset += chunk.byteLength;
   }
   try {
+    const headers = new Headers(request.headers);
+    headers.delete("content-length");
+    headers.delete("transfer-encoding");
     return await new Request(request.url, {
       method: "POST",
-      headers: request.headers,
+      headers,
       body: bytes
     }).formData();
   } catch {
