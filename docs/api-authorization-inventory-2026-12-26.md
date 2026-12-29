@@ -223,3 +223,10 @@ PR #416 now also serializes the following mutations with account-wide session ge
 - `POST /api/lms/lessons/[id]/progress` and `POST /api/student/announcements/[announcementId]/read`: ownership/read-window checks and progress/read-marker writes use the same generation-aware transaction; same-origin checks and a 2 KiB progress-body cap are enforced.
 
 These are named source changes only, not proof that every authenticated mutator in the 128-handler inventory is covered. The remaining handlers, raw SQL, workers, external provider actions and Server Actions still need their separate route-by-route assessment. No tests were run.
+
+
+## Server Action census update (2026-12-29)
+
+A repository-wide GitHub code search on current `main` commit `3b716912775d56ea42337b41dd620ca928196cc5` returned no source file containing the literal `"use server"` directive. The exact filename searches returned zero `actions.ts` files; the two `action.ts` filename hits were UI component files (`CreatePortalAccountAction.tsx` and `StudentSchoolRemovalAction.tsx`), not Server Action modules. On this source snapshot, no Next.js Server Action modules or inline Server Action directives were found.
+
+This closes the Server Action census item only. It does **not** complete the authorization audit: the 128 Route Handlers still require method-by-method principal, tenant/object/parent, transaction, raw SQL, provider side-effect and positive/negative test review. Direct server-side database writes in loaders, helpers, jobs, callbacks and maintenance paths must still be inventoried independently. Re-run the search after any future `"use server"` addition.
