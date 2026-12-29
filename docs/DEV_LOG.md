@@ -3512,3 +3512,14 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added same-origin checks to message, upload-url and discard POST handlers.
 - Expanded the existing class-messenger source-contract test; no tests/builds were executed.
 - Updated the tenant access-path inventory. No Neon, R2 configuration, workflow or deployment operation occurred.
+
+
+## 2026-12-29 — Assignment upload and tenant-manager control-plane hardening
+
+- Added a 1 MiB request cap to assignment submission finalization and 4 KiB caps to the R2 upload-url and Google Drive resumable-session handlers.
+- Moved assignment, enrollment, offline-submission and Drive-connection checks into the current student-principal transaction before provider upload capabilities are issued. Google Drive token/API work remains outside the DB transaction.
+- Moved LMS module rename into the teacher-principal transaction and added a 4 KiB JSON cap.
+- Added a dedicated cross-school tenant-manager transaction wrapper that verifies ID, school, email, session generation, configured unique manager identity and manager-school lifecycle under row locks. The tenant-manager schools dashboard, workspace creation, and tenant plan/payment updates now use this wrapper; dashboard queries run read-only.
+- Added same-origin checks to tenant-manager create/update and 4 KiB/8 KiB body caps. The tenant-management route no longer uses root Prisma.
+- Class-chat attachment upload-url now uses transaction-bound class access; source-contract coverage added/extended. No tests or builds were run.
+- No SAGA Neon, R2/Drive provider configuration, workflows, production secrets or deployments were touched.
