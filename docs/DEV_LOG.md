@@ -3684,3 +3684,6 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Assignment/class ownership, publication/grade state, enrollment, offline submission state, and the exact school/user Drive connection are resolved using the session-generation-bound school transaction client.
 - Removed root-Prisma reads from both handlers. Google Drive provider verification remains after the scoped transaction; the returned Drive file's SAGA appProperties must still match the exact school, user/teacher, assignment/class and purpose.
 - Added source-contract assertions to the existing tenant test entry point. They were not executed. No Google Drive permission, OAuth grant, database, or deployment was changed.
+
+
+- Final source read-back follow-up: corrected the multipart Content-Length decimal validation expression, normalized control-character detection in private media paths, and consolidated the media/Drive source-contract test file to one import block. Added an explicit source assertion for decimal Content-Length parsing. These source checks were read back from GitHub; the test file was not executed.
