@@ -3485,3 +3485,12 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Corrected the password-change OTP validator to accept exactly six digits.
 - Added source-contract assertions for principal context and absence of root-Prisma use; tests remain unrun.
 - Updated the route authorization inventory. No SAGA Neon, production database, workflow, build or deployment was used.
+
+
+## 2026-12-29 — Public registration lookup and exact OTP cleanup
+
+- Added purpose-bound transaction-local selectors for public registration-name lookup and moved its exact school/student/email read into a read-only transaction; the handler no longer uses root Prisma.
+- Security OTP creation now rechecks the same account's password hash, email, role, school and session generation within the transaction that creates the OTP.
+- Mail-delivery failure cleanup now deletes only the exact OTP row ID issued by that request, preventing concurrent issuance cleanup from deleting a newer code.
+- Added source-contract assertions to `tests/request-origin.test.mjs`; tests remain deferred.
+- Updated the authorization inventory. No SAGA Neon, test, build, workflow or deployment operation occurred.
