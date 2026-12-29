@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { hashClassJoinCode, normalizeClassJoinCode } from "@/lib/class-invite-code";
@@ -9,7 +10,15 @@ function responseError(message: string, status: number) {
   return NextResponse.json({ error: message }, { status, headers: { "Cache-Control": "private, no-store" } });
 }
 export async function POST(request: Request) {
-  const parsed = previewSchema.safeParse(await request.json().catch(() => null));
+  let rawBody: unknown;
+  try {
+    rawBody = await readJsonBodyLimited(request, 2048);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    const message = tooLarge ? "The invitation request is too large." : "Enter a valid 12-character class invitation code.";
+    return responseError(message, tooLarge ? 413 : 400);
+  }
+  const parsed = previewSchema.safeParse(rawBody);
   if (!parsed.success) return responseError("Enter a valid 12-character class invitation code.", 400);
   const code = normalizeClassJoinCode(parsed.data.code);
   if (!code) return responseError("Enter a valid 12-character class invitation code.", 400);
