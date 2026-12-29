@@ -3523,3 +3523,12 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added same-origin checks to tenant-manager create/update and 4 KiB/8 KiB body caps. The tenant-management route no longer uses root Prisma.
 - Class-chat attachment upload-url now uses transaction-bound class access; source-contract coverage added/extended. No tests or builds were run.
 - No SAGA Neon, R2/Drive provider configuration, workflows, production secrets or deployments were touched.
+
+
+## 2026-12-29 — Google class-invitation pre-session scope
+
+- Added a read-only transaction helper bound to exact invitation digest, resolved school ID and normalized Student ID.
+- Refactored Google class-invitation POST to revalidate the invite and school, check removed status, directory profile and existing account on the same transaction client. Removed root-Prisma access from the route.
+- Retained the public 4 KiB JSON cap, rate limiting and existing registration fallback for students without a directory/account record.
+- Added source-contract assertions; no tests or builds were run.
+- Updated the authorization inventory. No SAGA Neon, database migration, workflow or deployment action occurred.
