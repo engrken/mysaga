@@ -10,6 +10,7 @@ test("profile media upload bounds multipart bytes before parsing", () => {
   assert.match(route, /MAX_REQUEST_BYTES = MAX_BYTES \+ 64 \* 1024/);
   assert.match(body, /export async function readFormDataBodyLimited/);
   assert.match(body, /totalBytes > maxBytes/);
+  assert.match(body, /headers\.delete\("content-length"\)/);
   assert.ok(body.indexOf("totalBytes > maxBytes") < body.indexOf("}).formData()"));
 });
 
