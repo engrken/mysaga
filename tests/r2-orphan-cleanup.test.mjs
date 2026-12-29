@@ -18,13 +18,15 @@ test("orphan audit allowlist covers the current private R2 upload namespaces onl
     "activity-materials/",
     "lms-lessons/",
     "quiz-responses/",
+    "content-images/lms/",
+    "content-images/activity/",
     "class-chat-messages/",
   ]) {
     assert.ok(R2_ORPHAN_CLEANUP_PREFIXES.includes(prefix));
     assert.equal(isAllowedR2OrphanPrefix(prefix + "example/object"), true);
   }
-  assert.equal(isAllowedR2OrphanPrefix("content-images/lms/class/teacher/image"), false);
-  assert.equal(isAllowedR2OrphanPrefix("content-images/activity/class/teacher/image"), false);
+  assert.equal(isAllowedR2OrphanPrefix("content-images/lms/class/teacher/image"), true);
+  assert.equal(isAllowedR2OrphanPrefix("content-images/activity/class/teacher/image"), true);
   assert.equal(isAllowedR2OrphanPrefix("backups/example"), false);
   assert.equal(isAllowedR2OrphanPrefix("unknown/example"), false);
 });
@@ -77,6 +79,8 @@ test("cleanup implementation defaults to dry-run and requires explicit bounded a
   assert.match(script, /async function isStillReferenced/);
   assert.match(script, /DeleteObjectCommand/);
   assert.match(script, /Dry run only\. No R2 objects were changed/);
+  assert.match(script, /FROM "ClassActivityAttachment"/);
+  assert.match(script, /FROM "LmsLessonAttachment"/);
   assert.match(script, /ClassActivityAttachment/);
   assert.match(script, /ActivitySubmissionFile/);
   assert.match(script, /LmsLessonAttachment/);
