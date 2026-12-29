@@ -37,12 +37,7 @@ export async function POST(request: Request) {
     sessionVersion: user.sessionVersion,
     isDemo: false
   } as const;
-  let snapshot: {
-    account: { email: string; emailIdentityChangedAt: Date | null; passwordHash: string } | null;
-    otp: { id: string; codeHash: string } | null;
-  } | null = null;
-  try {
-    snapshot = await withSchoolPrincipalContextTransaction(principal, async tx => {
+  const snapshot = await withSchoolPrincipalContextTransaction(principal, async tx => {
       const account = await tx.user.findFirst({
         where: { id: user.id, schoolId: user.schoolId, role: user.role, disabledAt: null, sessionVersion: user.sessionVersion },
         select: { email: true, emailIdentityChangedAt: true, passwordHash: true }
@@ -56,13 +51,11 @@ export async function POST(request: Request) {
         select: { id: true, codeHash: true }
       }) : null;
       return { account, otp };
-    });
-  } catch (cause) {
-    if (cause instanceof SchoolPrincipalContextError) {
-      return NextResponse.json({ error: "Your session changed. Sign in again before changing your password." }, { status: 401 });
-    }
+  }).catch(cause => {
+    if (cause instanceof SchoolPrincipalContextError) return null;
     throw cause;
-  }
+  });
+  if (!snapshot) return NextResponse.json({ error: "Your session changed. Sign in again before changing your password." }, { status: 401 });
   const account = snapshot.account;
   if (!account || !(await bcrypt.compare(parsed.data.currentPassword, account.passwordHash))) {
     return NextResponse.json({ error: "Your current password is incorrect or your session changed." }, { status: 401 });
