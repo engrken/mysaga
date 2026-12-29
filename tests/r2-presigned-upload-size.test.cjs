@@ -48,3 +48,17 @@ test("content image deletion rejects cross-origin mutation requests", () => {
   const source = fs.readFileSync(path.join(root, "src/app/api/lms/classes/[classId]/content-images/route.ts"), "utf8");
   assert.match(source, /DELETE\(request: Request[\s\S]*?isCrossOriginMutation\(request\)/);
 });
+
+test("class-scoped R2 upload authorization is bound to the signed session generation", () => {
+  for (const relativePath of [
+    "src/app/api/teacher/activities/attachment-upload-url/route.ts",
+    "src/app/api/lms/classes/[classId]/lesson-upload-url/route.ts",
+    "src/app/api/lms/quizzes/[id]/response-upload-url/route.ts",
+    "src/app/api/lms/classes/[classId]/content-images/route.ts",
+  ]) {
+    const source = fs.readFileSync(path.join(root, relativePath), "utf8");
+    assert.match(source, /withSchoolPrincipalContextTransaction/, relativePath + " must use the locked school-principal transaction");
+    assert.match(source, /sessionVersion:\s*(?:teacher|student|access\.teacher)\.sessionVersion/, relativePath + " must bind the signed session generation");
+    assert.doesNotMatch(source, /import\s*\{\s*prisma\s*\}\s*from\s*["']@\/lib\/prisma["']/, relativePath + " must not use root Prisma for class authorization");
+  }
+});
