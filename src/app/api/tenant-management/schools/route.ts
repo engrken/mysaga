@@ -6,7 +6,10 @@ import { prisma } from "@/lib/prisma";
 import { normalizePositivePhpAmount } from "@/lib/money";
 import { isTenantBillingMaintenanceEnabled, TENANT_BILLING_MAINTENANCE_MESSAGE } from "@/lib/tenant-billing-maintenance";
 import { sendPortalEmail } from "@/lib/mailer";
-import { requireTenantManager } from "@/lib/auth";
+import { configuredTenantManagerEmail, requireTenantManager } from "@/lib/auth";
+import { TenantManagerPrincipalContextError, withTenantManagerPrincipalContextTransaction } from "@/lib/tenant-context";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
+import { isCrossOriginMutation } from "@/lib/request-origin";
 import { createTenantInvitationToken, tenantInvitationUrl } from "@/lib/tenant-invitations";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 
@@ -20,44 +23,63 @@ export async function GET() {
     { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "300" } }
   );
 
-  const [schools, enrollmentCounts, accountCounts, verifiedCounts, classCounts, paymentTotals] = await Promise.all([
-    prisma.school.findMany({
-      orderBy: { createdAt: "desc" },
-      select: {
-        id: true, name: true, shortName: true, slug: true,
-        plan: true, isActive: true, subscriptionStatus: true,
-        subscriptionExpiresAt: true, createdAt: true, updatedAt: true,
-        portalTitle: true, logoText: true, primaryColor: true,
-        privacyController: true, privacyContactEmail: true, privacyPolicyUrl: true, billingEmail: true,
-        _count: { select: { subjects: true, users: true, studentDirectory: true } },
-        users: {
-          where: { role: "TEACHER" },
+  let dashboard: Awaited<ReturnType<typeof withTenantManagerPrincipalContextTransaction>> | null = null;
+  try {
+    dashboard = await withTenantManagerPrincipalContextTransaction({
+    id: manager.id,
+    schoolId: manager.schoolId,
+    email: manager.email,
+    sessionVersion: manager.sessionVersion,
+    configuredEmail: configuredTenantManagerEmail()
+  }, async tx => {
+      return Promise.all([
+        tx.school.findMany({
           orderBy: { createdAt: "desc" },
-          take: 8,
-          select: { id: true, fullName: true, email: true, emailVerifiedAt: true, createdAt: true, isSchoolAdmin: true }
-        },
-        tenantPayments: { orderBy: { paidAt: "desc" }, take: 5 }
-      }
-    }),
-    prisma.$queryRaw<Array<{ schoolId: string; studentSeats: bigint }>>`
-      SELECT s."schoolId" AS "schoolId", COUNT(e."id") AS "studentSeats"
-      FROM "Subject" s
-      LEFT JOIN "Enrollment" e ON e."subjectId" = s."id"
-      GROUP BY s."schoolId"
-    `,
-    prisma.user.groupBy({ by: ["schoolId", "role"], _count: { _all: true } }),
-    prisma.user.groupBy({
-      by: ["schoolId", "role"],
-      where: { emailVerifiedAt: { not: null } },
-      _count: { _all: true }
-    }),
-    prisma.subject.groupBy({ by: ["schoolId", "isPublished"], _count: { _all: true } }),
-    prisma.tenantPayment.groupBy({
-      by: ["schoolId"],
-      _sum: { amount: true },
-      _count: { _all: true }
-    })
-  ]);
+          select: {
+            id: true, name: true, shortName: true, slug: true,
+            plan: true, isActive: true, subscriptionStatus: true,
+            subscriptionExpiresAt: true, createdAt: true, updatedAt: true,
+            portalTitle: true, logoText: true, primaryColor: true,
+            privacyController: true, privacyContactEmail: true, privacyPolicyUrl: true, billingEmail: true,
+            _count: { select: { subjects: true, users: true, studentDirectory: true } },
+            users: {
+              where: { role: "TEACHER" },
+              orderBy: { createdAt: "desc" },
+              take: 8,
+              select: { id: true, fullName: true, email: true, emailVerifiedAt: true, createdAt: true, isSchoolAdmin: true }
+            },
+            tenantPayments: { orderBy: { paidAt: "desc" }, take: 5 }
+          }
+        }),
+        tx.$queryRaw<Array<{ schoolId: string; studentSeats: bigint }>>`
+          SELECT s."schoolId" AS "schoolId", COUNT(e."id") AS "studentSeats"
+          FROM "Subject" s
+          LEFT JOIN "Enrollment" e ON e."subjectId" = s."id"
+          GROUP BY s."schoolId"
+        `,
+        tx.user.groupBy({ by: ["schoolId", "role"], _count: { _all: true } }),
+        tx.user.groupBy({
+          by: ["schoolId", "role"],
+          where: { emailVerifiedAt: { not: null } },
+          _count: { _all: true }
+        }),
+        tx.subject.groupBy({ by: ["schoolId", "isPublished"], _count: { _all: true } }),
+        tx.tenantPayment.groupBy({
+          by: ["schoolId"],
+          _sum: { amount: true },
+          _count: { _all: true }
+        })
+      ]);
+      );
+    }, { readOnly: true });
+  } catch (cause) {
+    if (cause instanceof TenantManagerPrincipalContextError) {
+      return NextResponse.json({ error: "Your platform administrator session is no longer valid. Sign in again." }, { status: 401 });
+    }
+    throw cause;
+  }
+  if (!dashboard) return NextResponse.json({ error: "Your platform administrator session is no longer valid. Sign in again." }, { status: 401 });
+  const [schools, enrollmentCounts, accountCounts, verifiedCounts, classCounts, paymentTotals] = dashboard;
 
   const seats = new Map(enrollmentCounts.map(entry => [entry.schoolId, Number(entry.studentSeats)]));
   const accounts = new Map(accountCounts.map(entry => [`${entry.schoolId}:${entry.role}`, entry._count._all]));
@@ -94,29 +116,39 @@ const createSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  if (isCrossOriginMutation(request)) return NextResponse.json({ error: "Cross-origin tenant-management requests are not allowed." }, { status: 403 });
   const manager = await requireTenantManager();
   if (!manager) return NextResponse.json({ error: "Tenant manager access is required." }, { status: 403 });
   const throttle = await checkAuthThrottle(request, `tenant-workspace-create:${manager.id}`, 5, undefined, "identity");
   if (!throttle.allowed) return NextResponse.json({ error: "Too many workspaces created. Try again in 15 minutes." }, { status: 429 });
-  const parsed = createSchema.safeParse(await request.json().catch(() => null));
+  let rawBody: unknown;
+  try {
+    rawBody = await readJsonBodyLimited(request, 4096);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    return NextResponse.json({ error: tooLarge ? "The workspace request is too large." : "Enter a school name, short name, and valid initial administrator email." }, { status: tooLarge ? 413 : 400 });
+  }
+  const parsed = createSchema.safeParse(rawBody);
   if (!parsed.success) return NextResponse.json({ error: "Enter a school name, short name, and valid initial administrator email." }, { status: 400 });
   const { name, shortName, adminEmail, billingEmail } = parsed.data;
   const normalizedName = name.replace(/\s+/g, " ");
   const normalizedShortName = shortName.replace(/\s+/g, " ").toUpperCase();
   const email = adminEmail.trim().toLowerCase();
-  const existing = await prisma.school.findFirst({
-    where: { name: { equals: normalizedName, mode: "insensitive" } },
-    select: { id: true }
-  });
-  if (existing) return NextResponse.json({ error: "A school with this name already exists." }, { status: 409 });
-
   const slugBase = normalizedName.normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
     .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48) || "school";
   const token = createTenantInvitationToken();
   const inviteUrl = tenantInvitationUrl(token.token, request.url);
   const inviteId = randomBytes(16).toString("hex");
   const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-  const school = await prisma.$transaction(async tx => {
+  let school: { id: string; name: string; shortName: string; slug: string; billingEmail: string | null } | null;
+  try {
+    school = await withTenantManagerPrincipalContextTransaction({
+    id: manager.id,
+    schoolId: manager.schoolId,
+    email: manager.email,
+    sessionVersion: manager.sessionVersion,
+    configuredEmail: configuredTenantManagerEmail()
+  }, async tx => {
     await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${normalizedName.toLowerCase()}))::text`;
     if (await tx.school.findFirst({
       where: { name: { equals: normalizedName, mode: "insensitive" } },
@@ -152,7 +184,13 @@ export async function POST(request: Request) {
       data: { actorId: manager.id, action: "created school workspace and invited its initial administrator", entity: "school", entityId: created.id }
     });
     return created;
-  });
+    });
+  } catch (cause) {
+    if (cause instanceof TenantManagerPrincipalContextError) {
+      return NextResponse.json({ error: "Your platform administrator session is no longer valid. Sign in again." }, { status: 401 });
+    }
+    throw cause;
+  }
   if (!school) return NextResponse.json({ error: "A school with this name already exists." }, { status: 409 });
 
   let emailSent = false;
@@ -189,19 +227,25 @@ const updateSchema = z.object({
 });
 
 export async function PATCH(request: Request) {
+  if (isCrossOriginMutation(request)) return NextResponse.json({ error: "Cross-origin tenant-management requests are not allowed." }, { status: 403 });
   const manager = await requireTenantManager();
   if (!manager) return NextResponse.json({ error: "Tenant manager access is not enabled for this account." }, { status: 403 });
   if (isTenantBillingMaintenanceEnabled()) return NextResponse.json(
     { error: TENANT_BILLING_MAINTENANCE_MESSAGE },
     { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "300" } }
   );
-  const parsed = updateSchema.safeParse(await request.json().catch(() => null));
+  let rawBody: unknown;
+  try {
+    rawBody = await readJsonBodyLimited(request, 8192);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    return NextResponse.json({ error: tooLarge ? "The tenant update request is too large." : "Check the selected plan, activation status, expiry date, and payment details." }, { status: tooLarge ? 413 : 400 });
+  }
+  const parsed = updateSchema.safeParse(rawBody);
   if (!parsed.success) return NextResponse.json({ error: "Check the selected plan, activation status, expiry date, and payment details." }, { status: 400 });
   const { schoolId, plan, subscriptionStatus, subscriptionExpiresAt, payment } = parsed.data;
   const normalizedPaymentAmount = payment?.amount ? normalizePositivePhpAmount(payment.amount) : null;
-  const school = await prisma.school.findUnique({ where: { id: schoolId }, select: { id: true, name: true, plan: true, isActive: true, subscriptionStatus: true, subscriptionExpiresAt: true } });
-  if (!school) return NextResponse.json({ error: "School workspace not found." }, { status: 404 });
-  if (school.id === manager.schoolId && subscriptionStatus !== "ACTIVE") return NextResponse.json({ error: "The tenant manager’s own school workspace cannot be suspended from this account." }, { status: 409 });
+  if (schoolId === manager.schoolId && subscriptionStatus !== "ACTIVE") return NextResponse.json({ error: "The tenant manager’s own school workspace cannot be suspended from this account." }, { status: 409 });
   if (payment && (!normalizedPaymentAmount || !payment.method)) return NextResponse.json({ error: "A payment record needs a valid amount and payment method." }, { status: 400 });
   const expiry = subscriptionExpiresAt ? new Date(subscriptionExpiresAt) : null;
   if (subscriptionExpiresAt && (!/^\d{4}-\d{2}-\d{2}$/.test(subscriptionExpiresAt) || !expiry || Number.isNaN(expiry.getTime()) || expiry.toISOString().slice(0, 10) !== subscriptionExpiresAt)) {
@@ -209,7 +253,20 @@ export async function PATCH(request: Request) {
   }
   const now = new Date();
   try {
-    const savedSchool = await prisma.$transaction(async tx => {
+    const savedSchool = await withTenantManagerPrincipalContextTransaction({
+    id: manager.id,
+    schoolId: manager.schoolId,
+    email: manager.email,
+    sessionVersion: manager.sessionVersion,
+    configuredEmail: configuredTenantManagerEmail()
+  }, async tx => {
+      const targetRows = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "School" WHERE "id" = ${schoolId} FOR UPDATE`;
+      if (!targetRows.length) return { kind: "not-found" as const };
+      const school = await tx.school.findUnique({
+        where: { id: schoolId },
+        select: { id: true, name: true, plan: true, isActive: true, subscriptionStatus: true, subscriptionExpiresAt: true }
+      });
+      if (!school) return { kind: "not-found" as const };
       if (payment?.amount && payment.reference) {
         // A submitted bank/reference number should not be recorded twice for
         // the same school after a network retry. Optional reference remains allowed.
@@ -232,10 +289,12 @@ export async function PATCH(request: Request) {
         note: payment.note || null, recordedBy: manager.email
       } });
       await tx.auditEvent.create({ data: { actorId: manager.id, action: `updated SAGA tenant: plan ${school.plan} → ${plan}; status ${school.subscriptionStatus} → ${subscriptionStatus}${normalizedPaymentAmount ? `; payment recorded PHP ${normalizedPaymentAmount}` : ""}`, entity: "school", entityId: schoolId } });
-      return updated;
+      return { kind: "saved" as const, school: updated };
     });
-    return NextResponse.json({ ok: true, school: savedSchool }, { headers: { "Cache-Control": "private, no-store" } });
+    if (savedSchool.kind === "not-found") return NextResponse.json({ error: "School workspace not found." }, { status: 404 });
+    return NextResponse.json({ ok: true, school: savedSchool.school }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
+    if (error instanceof TenantManagerPrincipalContextError) return NextResponse.json({ error: "Your platform administrator session is no longer valid. Sign in again." }, { status: 401 });
     if ((error instanceof Error && error.message === "DUPLICATE_PAYMENT_REFERENCE") ||
       (typeof error === "object" && error !== null && "code" in error && error.code === "P2002")) {
       return NextResponse.json({ error: "A payment with this reference is already recorded for this school. Check its payment history before retrying." }, { status: 409 });
