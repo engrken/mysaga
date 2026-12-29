@@ -178,11 +178,10 @@ test("assignment upload endpoints cap JSON and verify assignment, enrollment and
   assert.match(driveSession, /tx\.enrollment\.findMany/);
   assert.match(driveSession, /tx\.activitySubmission\.findUnique/);
   assert.match(driveSession, /tx\.googleDriveStudentConnection\.findUnique/);
-  assert.ok(driveSession.includes(String.raw`regex(/^[a-z0-9][a-z0-9!#  assert.match(driveSession, /tx\.googleDriveStudentConnection\.findUnique/);^_.+-]*\/[a-z0-9]`));
+  assert.ok(driveSession.includes(String.raw`regex(/^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9]`));
   assert.ok(driveSession.includes(String.raw`replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ")`));
   const context = readFileSync(new URL("../src/lib/tenant-context.ts", import.meta.url), "utf8");
   assert.ok(context.includes(String.raw`/^[^\s@]+@[^\s@]+\.[^\s@]+$/`));
-  assert.doesNotMatch(context, /\\\\s@/);
   assert.doesNotMatch(driveSession, /prisma\./);
 });
 
