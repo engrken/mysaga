@@ -323,3 +323,8 @@ The source-contract regression test now asserts the pre-buffer size check and po
 ## 2026-12-30 — Profile media upload authorization follow-through
 
 POST /api/profile/media now checks same-origin mutation metadata, rejects demo-account writes, and bounds the complete streamed multipart body to 3 MiB plus 64 KiB framing/field overhead before parsing FormData. The file itself remains limited to JPEG/PNG/WebP and 3 MiB. Blob creation occurs before the database transaction; the profile/school path lookup and update then run through the signed session-generation-bound school-principal transaction. Stale principal/session errors fail closed and trigger best-effort cleanup of the newly uploaded blob. The prior object is deleted only after the path update commits. This is a source change only; no Blob provider setting or object was changed, and tests remain deferred.
+
+
+## 2026-12-30 — Private profile media read-path follow-through
+
+GET /api/media no longer authorizes a Blob merely because its pathname begins with the current user's or school's namespace. It now checks the exact requested path against the currently assigned profile image or school/department logo field inside the session-generation-bound school read transaction. The path is bounded and rejects traversal/control characters; response MIME is restricted to the accepted image types and the response is private/no-store with nosniff and sandbox CSP. This closes stale-object access within a valid prefix. Source-contract coverage was added but not executed.
