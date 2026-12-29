@@ -6,7 +6,7 @@ import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-bod
 import { isCrossOriginMutation } from "@/lib/request-origin";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { findPublishedStudentQuiz } from "@/lib/lms-quiz-access";
 import { isQuizTimeLimitExpired, resolveLmsQuizRuntimeSettings, type LmsQuestionRecord } from "@/lib/lms-quiz-engine";
@@ -60,21 +60,44 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       const access = await findPublishedStudentQuiz(quizId, student);
       if (!access) return { kind: "response" as const, response: error("Quiz not found or not available to this student.", 404) };
 
-      const attempt = await prisma.lmsQuizAttempt.findFirst({
-        where: {
-          id: input.attemptId,
-          quizId: access.quiz.id,
-          studentId: student.id,
-          enrollmentId: access.enrollment.id,
-          status: "IN_PROGRESS"
-        },
-        include: {
-          responses: {
-            where: { questionId: input.questionId },
-            select: { studentAnswerJson: true }
+      const scoped = await withSchoolPrincipalContextTransaction({
+        id: student.id,
+        schoolId: student.schoolId,
+        role: "STUDENT",
+        sessionVersion: student.sessionVersion,
+        isDemo: student.isDemo
+      }, async tx => {
+        const attempt = await tx.lmsQuizAttempt.findFirst({
+          where: {
+            id: input.attemptId,
+            quizId: access.quiz.id,
+            studentId: student.id,
+            enrollmentId: access.enrollment.id,
+            status: "IN_PROGRESS"
+          },
+          include: {
+            responses: {
+              where: { questionId: input.questionId },
+              select: { studentAnswerJson: true }
+            }
           }
+        });
+        if (!attempt) return { kind: "missing" as const };
+        let gradeStatus: string | null = null;
+        if (!access.activity.practice) {
+          const subject = await tx.subject.findFirst({
+            where: { id: access.subject.id, schoolId: student.schoolId },
+            select: { gradeStatus: true }
+          });
+          gradeStatus = subject?.gradeStatus ?? null;
         }
+        return { kind: "data" as const, attempt, gradeStatus };
+      }).catch(cause => {
+        if (cause instanceof SchoolPrincipalContextError) return { kind: "missing" as const };
+        throw cause;
       });
+      if (scoped.kind === "missing") return { kind: "response" as const, response: error("This quiz attempt is no longer active.", 409) };
+      const { attempt } = scoped;
       if (!attempt) return { kind: "response" as const, response: error("This quiz attempt is no longer active.", 409) };
 
       const questions = snapshotQuestions(attempt.questionSnapshot);
@@ -99,14 +122,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       if (isQuizTimeLimitExpired(attempt.startedAt, settings.timeLimitMinutes)) {
         return { kind: "response" as const, response: error("The quiz time limit has expired. Previously saved answers can still be submitted.", 409) };
       }
-      if (!access.activity.practice) {
-        const subject = await prisma.subject.findFirst({
-          where: { id: access.subject.id, schoolId: student.schoolId },
-          select: { gradeStatus: true }
-        });
-        if (!subject || subject.gradeStatus !== "DRAFT") {
-          return { kind: "response" as const, response: error("The class grade record is closed. Ask the teacher to recall grades before uploading.", 409) };
-        }
+      if (!access.activity.practice && scoped.gradeStatus !== "DRAFT") {
+        return { kind: "response" as const, response: error("The class grade record is closed. Ask the teacher to recall grades before uploading.", 409) };
       }
 
       const currentResponse = attempt.responses[0]?.studentAnswerJson;
