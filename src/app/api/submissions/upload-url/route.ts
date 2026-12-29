@@ -4,6 +4,7 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import { prisma } from "@/lib/prisma";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { activityEnrollmentIdentity, activityHeaders, isPublicationDue } from "@/lib/class-activities";
@@ -13,6 +14,7 @@ import { withPortalFileUploadUrlTelemetry } from "@/lib/portal-performance";
 export const runtime = "nodejs";
 
 export const MAX_R2_FILE_SIZE = 3 * 1024 * 1024;
+const MAX_UPLOAD_URL_REQUEST_BYTES = 4096;
 const mimeTypePattern = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/i;
 const inputSchema = z.object({
   assignmentId: z.string().trim().min(1).max(128),
@@ -35,7 +37,14 @@ export async function POST(request: Request) {
         return { kind: "response" as const, response: error("Student assignment uploads are disabled during Activities exploration mode.", 423) };
       }
 
-      const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+      let rawBody: unknown;
+      try {
+        rawBody = await readJsonBodyLimited(request, MAX_UPLOAD_URL_REQUEST_BYTES);
+      } catch (cause) {
+        const tooLarge = cause instanceof RequestBodyTooLargeError;
+        return { kind: "response" as const, response: error(tooLarge ? "The assignment upload request is too large." : "Files up to 3 MB upload to private SAGA storage. Connect Google Drive for larger files.", tooLarge ? 413 : 400) };
+      }
+      const parsed = inputSchema.safeParse(rawBody);
       if (!parsed.success) {
         return { kind: "response" as const, response: error("Files up to 3 MB upload to private SAGA storage. Connect Google Drive for larger files.") };
       }
