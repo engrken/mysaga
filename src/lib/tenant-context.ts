@@ -1053,6 +1053,7 @@ export function withTenantManagerPrincipalContextTransaction<TResult>(
         FROM "User"
         WHERE "id" = ${id}
           AND "schoolId" = ${schoolId}
+          AND "email" = ${email}
           AND "role" = 'TEACHER'
           AND "disabledAt" IS NULL
           AND "emailVerifiedAt" IS NOT NULL
