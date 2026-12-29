@@ -289,6 +289,11 @@ test("all five private R2 read routes use file-delivery telemetry and retain the
   assert.match(lesson, /prerequisiteId/);
   assert.match(lesson, /isPreview/);
   assert.match(lesson, /Accept-Ranges/);
+  for (const [source, routeName] of [[materials, "activity materials"], [lesson, "LMS lesson attachments"]]) {
+    assert.match(source, /object\.ContentLength === undefined/, routeName + " must reject unknown provider lengths before buffering");
+    assert.match(source, /object\.ContentLength > 3 \* 1024 \* 1024/, routeName + " must cap buffered inline previews at 3 MiB");
+    assert.match(source, /bytes\.byteLength !== object\.ContentLength/, routeName + " must verify the consumed body length");
+  }
 
   const quiz = read("../src/app/api/lms/quiz-responses/download/route.ts");
   assert.match(quiz, /expectedPrefix/);
