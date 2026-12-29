@@ -57,6 +57,10 @@ export function isSafeR2CleanupDatabaseRole(expectedRole, rows) {
     row.canUseSchema === true &&
     row.hasNoGrantedRoles === true &&
     row.canSelect === true &&
-    row.hasWritePrivileges === false
+    row.hasWritePrivileges === false &&
+    row.ownsAnyUserRelation === false &&
+    row.canCreateInAnyUserSchema === false &&
+    row.canExecuteSecurityDefinerFunction === false &&
+    row.hasSequenceWritePrivileges === false
   );
 }
