@@ -148,6 +148,25 @@ async function assertSafeReferenceReadRole(prisma) {
       ) AS "ownsAnyUserRelation",
       EXISTS (
         SELECT 1
+        FROM pg_proc AS owned_function
+        JOIN pg_namespace AS function_schema ON function_schema.oid = owned_function.pronamespace
+        WHERE owned_function.proowner = r.oid
+          AND function_schema.nspname <> 'information_schema'
+          AND function_schema.nspname NOT LIKE 'pg_%'
+      ) AS "ownsAnyUserFunction",
+      EXISTS (
+        SELECT 1
+        FROM pg_type AS owned_type
+        JOIN pg_namespace AS type_schema ON type_schema.oid = owned_type.typnamespace
+        WHERE owned_type.typowner = r.oid
+          AND type_schema.nspname <> 'information_schema'
+          AND type_schema.nspname NOT LIKE 'pg_%'
+      ) AS "ownsAnyUserType",
+      EXISTS (
+        SELECT 1 FROM pg_extension AS owned_extension WHERE owned_extension.extowner = r.oid
+      ) AS "ownsAnyExtension",
+      EXISTS (
+        SELECT 1
         FROM pg_namespace AS writable_schema
         WHERE writable_schema.nspname <> 'information_schema'
           AND writable_schema.nspname NOT LIKE 'pg_%'
