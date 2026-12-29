@@ -3567,3 +3567,10 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added source-contract coverage for the helper and four routes. The helper deliberately does not claim database-enforced read-only behavior; reviewers must preserve SELECT-only callbacks. Tests, lint, type-check and builds remain deferred to the consolidated validation pass.
 - R2 signed downloads remain short-lived (180 seconds); a URL issued before a later revocation may remain usable until expiry. Content-image and remaining download paths still require individual review.
 - No SAGA Neon, R2 object/bucket, Cloudflare setting, secret, workflow, environment or deployment operation occurred.
+
+
+## 2026-12-29 — Query-only session-bound R2 download helper
+
+- Narrowed `SchoolSessionReadTransaction` to SELECT delegate methods only for the seven model delegates used by four protected file-download handlers. Callbacks no longer receive Prisma mutation methods on those delegates.
+- Preserved User and School `FOR SHARE` revalidation against the exact signed `sessionVersion`; normal transaction mode is intentional because PostgreSQL read-only transactions cannot execute the row locks.
+- Updated the source-contract test to check the restricted delegate projection, row-lock validator and the four routes. No tests were run.
