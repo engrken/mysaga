@@ -3591,3 +3591,10 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Pinned all three previously tag-floating actions in Google Chat integration validation to immutable full commit SHAs: checkout v4, setup-node v4.4.0, and setup-python v7.1.0. Checkout credential persistence is disabled; the workflow has no write permission requirement.
 - Workflow source review found CI-local PostgreSQL containers and placeholder CI-only AUTH_SECRET values; no GitHub `secrets.*` references were present in the nine workflow files. The secret scan uses checkout with `persist-credentials: false`. This is a source-file finding, not proof of repository/org secret settings or environment protection rules.
 - No GitHub Actions workflow was dispatched, rerun or otherwise executed. No CircleCI use occurred. The broader account/org ruleset, GitHub environment-reviewer and external integration posture remain outside this source-only check.
+
+
+## 2026-12-29 — runbook and authorization inventory reconciliation
+
+- Updated the incident runbook for Draft PR #416: account-wide revocation and six session-bound file/media authorization paths remain unreleased; presigned GETs already issued can survive until the 180-second expiry. No SAGA Neon or Production operation was performed.
+- Updated the GitHub Actions security review: all nine workflow files have explicit permissions; the remediation validator is branch-scoped, manual, typed-confirmation gated, read-only and non-mutating; Google Chat actions are SHA-pinned. No workflows were run.
+- Updated the route inventory to include Content Canvas image and activity file authorization changes. The full 129-handler method-by-method review and the exhaustive inline Server Action/page-local mutation census remain open.
