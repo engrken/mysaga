@@ -75,6 +75,9 @@ test("cleanup implementation defaults to dry-run and requires explicit bounded a
   assert.match(script, /ownsTable/);
   assert.match(script, /hasWritePrivileges/);
   assert.match(script, /ownsAnyUserRelation/);
+  assert.match(script, /ownsAnyUserFunction/);
+  assert.match(script, /ownsAnyUserType/);
+  assert.match(script, /ownsAnyExtension/);
   assert.match(script, /canCreateInAnyUserSchema/);
   assert.match(script, /canExecuteSecurityDefinerFunction/);
   assert.match(script, /hasSequenceWritePrivileges/);
@@ -134,6 +137,9 @@ test("R2 cleanup accepts only the explicitly named, cross-tenant read-only maint
     canSelect: true,
     hasWritePrivileges: false,
     ownsAnyUserRelation: false,
+    ownsAnyUserFunction: false,
+    ownsAnyUserType: false,
+    ownsAnyExtension: false,
     canCreateInAnyUserSchema: false,
     canExecuteSecurityDefinerFunction: false,
     hasSequenceWritePrivileges: false,
@@ -162,6 +168,9 @@ test("R2 cleanup accepts only the explicitly named, cross-tenant read-only maint
     { canSelect: false },
     { hasWritePrivileges: true },
     { ownsAnyUserRelation: true },
+    { ownsAnyUserFunction: true },
+    { ownsAnyUserType: true },
+    { ownsAnyExtension: true },
     { canCreateInAnyUserSchema: true },
     { canExecuteSecurityDefinerFunction: true },
     { hasSequenceWritePrivileges: true },
