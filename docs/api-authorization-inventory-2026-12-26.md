@@ -1,12 +1,13 @@
 # SAGA API authorization inventory
 
-**Snapshot:** `main` at `4712d3043e25c03d0714bcfbe534eea0139285b8`  
-**Inventory date:** 2026-12-27  
+**Baseline snapshot:** `main` at `4712d3043e25c03d0714bcfbe534eea0139285b8`  
+**Reviewed security branch:** `security/saga-account-session-revocation-20261228` at `b43dae038e2cafda815e31a05b04123b8a5dd7ab`  
+**Inventory date:** 2026-12-29  
 **Scope:** source-tree inventory of Next.js Route Handlers; this is not a claim that every branch has had live adversarial integration coverage.
 
 ## Size and route families
 
-The repository contains **128** API Route Handler files under `src/app/api` in this snapshot. A filename scan found no dedicated `actions.ts` / `action.ts` modules, and the earlier exact-string scan did not surface `"use server"` directives beneath `src/app`. Treat that as a bounded source-search result, not proof that inline Server Actions or page-local mutations do not exist; the complete Server Action and mutation-call-site scan remains open.
+The baseline snapshot contained **128** API Route Handler files. The reviewed PR #416 security branch contains **129** Route Handler files: it adds `POST /api/profile/sessions/revoke`. The branch tree has no dedicated `actions.ts` / `action.ts` modules. The earlier source search on the base branch found no `"use server"` directive in source, but the full inline Server Action census has not been re-run against every file on this PR head. Treat the absence of named action modules as a path-count observation, not proof that page-local mutations or Server Actions do not exist.
 
 | Route family | Handler files |
 |---|---:|
@@ -23,7 +24,7 @@ The repository contains **128** API Route Handler files under `src/app/api` in t
 | `/api/media/` | 1 |
 | `/api/portal/` | 1 |
 | `/api/portal-chat/` | 1 |
-| `/api/profile/` | 6 |
+| `/api/profile/` | 7 |
 | `/api/quick-check/` | 1 |
 | `/api/school-announcements/` | 1 |
 | `/api/schools/` | 1 |
@@ -31,7 +32,7 @@ The repository contains **128** API Route Handler files under `src/app/api` in t
 | `/api/submissions/` | 5 |
 | `/api/teacher/` | 29 |
 | `/api/tenant-management/` | 15 |
-| **Total** | **128** |
+| **Total** | **129** |
 
 ## Required authorization model by family
 
@@ -51,7 +52,7 @@ The route path is not itself authority. Each handler must derive the principal f
 | `profile` | Self-service only; exact authenticated User id and school. Password/email change and media writes require reauthentication, origin/body/rate limits. | editing another account; old password; cross-school identity; stale OTP |
 | `health`, `quick-check`, `calendar`, `schools`, `cognix`, `portal` | Explicitly classify public metadata, protected metadata, health diagnostics, assistant access, and school discovery separately. Return only the minimum data appropriate for that endpoint; health must not disclose secrets or tenant records. | unauthenticated sensitive response; enumeration; cross-school information leakage |
 
-## Source inventory (all 128 handlers)
+## Source inventory (all 129 handlers on PR #416 review branch)
 
 - `src/app/api/activities/files/route.ts`
 - `src/app/api/activities/materials/download/route.ts`
@@ -117,6 +118,7 @@ The route path is not itself authority. Each handler must derive the principal f
 - `src/app/api/profile/password/route.ts`
 - `src/app/api/profile/route.ts`
 - `src/app/api/profile/security-otp/route.ts`
+- `src/app/api/profile/sessions/revoke/route.ts`
 - `src/app/api/quick-check/route.ts`
 - `src/app/api/school-announcements/route.ts`
 - `src/app/api/schools/route.ts`
@@ -200,7 +202,7 @@ Do not enable broad RLS policies, reduce Production grants, run a Production agg
 
 ## 2026-12-27 status clarification
 
-This inventory remains a path list and implementation checkpoint, not a completed authorization audit. PRs #356, #357 and #360 have merged, but their source/docs/CI changes do not establish live Production database posture or Cloudflare configuration. The 128 handlers still require individual method/principal/tenant/object/parent/raw-SQL/provider/transaction/test review. Re-run a recursive Server Action search and reconcile page-local actions and nested mutations before claiming the inventory complete.
+This inventory remains a path list and implementation checkpoint, not a completed authorization audit. PRs #356, #357 and #360 have merged, but their source/docs/CI changes do not establish live Production database posture or Cloudflare configuration. The 129 handlers on the PR #416 review branch still require individual method/principal/tenant/object/parent/raw-SQL/provider/transaction/test review. Re-run a recursive Server Action search and reconcile page-local actions and nested mutations before claiming the inventory complete.
 
 
 ## 2026-12-28 follow-up — account-session generation and revocation (Draft PR #416)
@@ -211,7 +213,7 @@ The generation is included in the signed SAGA session and compared with the curr
 
 The all-device endpoint requires the current password, same-origin mutation, a streamed 2 KiB body cap and per-account throttling; generation increment and the audit event share the row-locked school-principal transaction. It clears the current browser cookie after commit.
 
-This does **not** establish completion of the 128-handler authorization inventory. It covers named high-risk authenticated operations that were integrated in PR #416. Remaining unclassified handlers, raw SQL and nested writes, workers, cron, public/auth exception surfaces, and inline Server Actions/page-local mutations still require the wider individual route/action review. The migration is not applied to Production; no account-wide session revocation capability is active in Production.
+This does **not** establish completion of the 129-handler authorization inventory. It covers named high-risk authenticated operations that were integrated in PR #416. Remaining unclassified handlers, raw SQL and nested writes, workers, cron, public/auth exception surfaces, and inline Server Actions/page-local mutations still require the wider individual route/action review. The migration is not applied to Production; no account-wide session revocation capability is active in Production.
 
 ## 2026-12-28 second follow-up — session-generation coverage expanded to additional authenticated writes
 
@@ -222,11 +224,22 @@ PR #416 now also serializes the following mutations with account-wide session ge
 - `POST /api/lms/quizzes/[id]/submit`: quiz publication/enrollment access and attempt/response/gradebook mutations now share one transaction through `withPublishedStudentQuizTransaction`, preventing a session revocation between the access preflight and grading write.
 - `POST /api/lms/lessons/[id]/progress` and `POST /api/student/announcements/[announcementId]/read`: ownership/read-window checks and progress/read-marker writes use the same generation-aware transaction; same-origin checks and a 2 KiB progress-body cap are enforced.
 
-These are named source changes only, not proof that every authenticated mutator in the 128-handler inventory is covered. The remaining handlers, raw SQL, workers, external provider actions and Server Actions still need their separate route-by-route assessment. No tests were run.
+These are named source changes only, not proof that every authenticated mutator in the 129-handler inventory is covered. The remaining handlers, raw SQL, workers, external provider actions and Server Actions still need their separate route-by-route assessment. No tests were run.
 
 
 ## Server Action census update (2026-12-29)
 
 A repository-wide GitHub code search on current `main` commit `3b716912775d56ea42337b41dd620ca928196cc5` returned no source file containing the literal `"use server"` directive. The exact filename searches returned zero `actions.ts` files; the two `action.ts` filename hits were UI component files (`CreatePortalAccountAction.tsx` and `StudentSchoolRemovalAction.tsx`), not Server Action modules. On this source snapshot, no Next.js Server Action modules or inline Server Action directives were found.
 
-This closes the Server Action census item only. It does **not** complete the authorization audit: the 128 Route Handlers still require method-by-method principal, tenant/object/parent, transaction, raw SQL, provider side-effect and positive/negative test review. Direct server-side database writes in loaders, helpers, jobs, callbacks and maintenance paths must still be inventoried independently. Re-run the search after any future `"use server"` addition.
+This closes the Server Action census item only. It does **not** complete the authorization audit: the 129 Route Handlers still require method-by-method principal, tenant/object/parent, transaction, raw SQL, provider side-effect and positive/negative test review. Direct server-side database writes in loaders, helpers, jobs, callbacks and maintenance paths must still be inventoried independently. Re-run the search after any future `"use server"` addition.
+
+
+## 2026-12-29 branch reconciliation — account session revocation
+
+The PR #416 review branch currently contains 129 Route Handler files, compared with 128 on its recorded base snapshot. The additional handler is:
+
+- `POST /api/profile/sessions/revoke` — authenticated non-demo teacher/student self-service; rejects cross-origin requests; streams at most 2 KiB of JSON; applies identity-scoped attempt throttling; verifies the current password; checks the exact user, school, role and session generation inside `withSchoolPrincipalContextTransaction`; compare-and-increments the persisted `sessionVersion`; writes the audit event in the same transaction; and clears the current cookie after commit.
+
+The source-contract suite `tests/account-session-revocation.test.mjs` checks the route, session-generation issuance/revalidation, key protected mutation paths and manual-only workflow contract. The separate migration integration test is skipped unless explicitly enabled in CI and refuses remote database hosts. Neither test has been run during this development pass, by design.
+
+The PR branch file tree has no named `actions.ts` or `action.ts` module. The earlier base-branch code-search census reported no inline `use server` directive in source, but a new exhaustive content scan of every current branch source file has not been completed. Accordingly, inline Server Actions and page-local mutation paths remain an explicit inventory limitation, not a completed negative finding. The wider 129-route method-by-method authorization review also remains open.
