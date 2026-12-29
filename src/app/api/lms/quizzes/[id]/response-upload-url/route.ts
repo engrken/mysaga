@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { NextResponse } from "next/server";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
+import { isCrossOriginMutation } from "@/lib/request-origin";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -11,6 +13,7 @@ import { isQuizTimeLimitExpired, resolveLmsQuizRuntimeSettings, type LmsQuestion
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
 import { withPortalFileUploadUrlTelemetry } from "@/lib/portal-performance";
 
+const MAX_UPLOAD_URL_REQUEST_BYTES = 4096;
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -33,6 +36,7 @@ function snapshotQuestions(value: unknown): LmsQuestionRecord[] {
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   return withPortalFileUploadUrlTelemetry("lms-quiz-response-upload-url", async telemetry => {
+    if (isCrossOriginMutation(request)) return error("Cross-origin file uploads are not allowed.", 403);
     const student = await telemetry.measureStage("session", () => requireRole("STUDENT"));
     if (!student || student.isDemo) return error("A regular student account is required.", 401);
     telemetry.setRole("STUDENT");
@@ -43,7 +47,14 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         return { kind: "response" as const, response: error("Quiz file uploads are disabled while Activities are read-only or in exploration mode.", 423) };
       }
 
-      const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+      let rawBody: unknown;
+      try {
+        rawBody = await readJsonBodyLimited(request, MAX_UPLOAD_URL_REQUEST_BYTES);
+      } catch (cause) {
+        const tooLarge = cause instanceof RequestBodyTooLargeError;
+        return { kind: "response" as const, response: error(tooLarge ? "The quiz attachment request is too large." : "Choose a valid file up to 3 MB.", tooLarge ? 413 : 400) };
+      }
+      const parsed = inputSchema.safeParse(rawBody);
       if (!parsed.success) return { kind: "response" as const, response: error("Choose a valid file up to 3 MB.") };
       const input = parsed.data;
       const access = await findPublishedStudentQuiz(quizId, student);
