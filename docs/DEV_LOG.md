@@ -1,3 +1,10 @@
+## 2026-12-29 — Overnight closeout planning and stale audit-reference correction
+
+- Reconciled the SAGA authorization inventory against current main commit `3b716912775d56ea42337b41dd620ca928196cc5`; corrected the snapshot SHA/date and replaced stale PR #365 references with current Draft PR #416.
+- Recorded the repository-wide Server Action census as complete for the current source snapshot while retaining page-local mutations, callbacks, jobs, raw SQL and the 128-handler method-level review as open.
+- Kept all-device session revocation, the additive migration, R2 cleanup execution and provider-side bucket verification explicitly unreleased/unverified.
+- No SAGA Neon access, tests, lint, type-check, build, workflow dispatch, R2 mutation, merge or deployment was performed. Final validation remains held until implementation consolidation.
+
 ## 2026-12-21 — Confirmed deletion for student private lesson notes
 
 **Base:** `main` at `580cd6071c13d8c6026a60c4d34447ea6f3c7e2b`.
