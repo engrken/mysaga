@@ -134,7 +134,17 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
         ...(requestedRange ? { Range: requestedRange } : {})
       })));
       if (!object.Body) return reply("The document is temporarily unavailable.", 503);
+      // Inline previews are buffered into memory for the response. Refuse unknown or
+      // oversized provider lengths before consuming the stream; normal downloads
+      // remain short-lived presigned redirects and are not buffered here.
+      if (object.ContentLength === undefined || object.ContentLength < 0 || object.ContentLength > 3 * 1024 * 1024) {
+        object.Body.destroy?.();
+        return reply("The document is too large to preview safely. Download the file instead.", 413);
+      }
       const bytes = await telemetry.measureStage("provider", () => object.Body!.transformToByteArray());
+      if (bytes.byteLength !== object.ContentLength || bytes.byteLength > 3 * 1024 * 1024) {
+        return reply("The document is too large to preview safely. Download the file instead.", 413);
+      }
       const responseBody = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
       const headers = new Headers({
         "Content-Type": contentType,
