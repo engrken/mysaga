@@ -33,47 +33,49 @@ export async function GET(request: Request) {
     return reply("File not found.", 404);
   }
 
-  let attempt;
-  try {
-    attempt = await telemetry.measureStage("lookup", () =>
-      withSchoolSessionReadContextTransaction({
-        id: user.id,
-        schoolId: user.schoolId,
-        role: user.role,
-        sessionVersion: user.sessionVersion,
-        isDemo: user.isDemo
-      }, (tx: Prisma.TransactionClient) => tx.lmsQuizAttempt.findFirst({
-        where: {
-          id: attemptId,
-          ...(user.role === "STUDENT" ? { studentId: user.id } : {}),
-          quiz: {
-            activity: {
-              module: {
-                subject: {
-                  schoolId: user.schoolId,
-                  ...(user.role === "TEACHER" ? { teacherId: user.id } : {})
-                }
+  const attemptLookup = await telemetry.measureStage("lookup", () =>
+    withSchoolSessionReadContextTransaction({
+      id: user.id,
+      schoolId: user.schoolId,
+      role: user.role,
+      sessionVersion: user.sessionVersion,
+      isDemo: user.isDemo
+    }, (tx: Prisma.TransactionClient) => tx.lmsQuizAttempt.findFirst({
+      where: {
+        id: attemptId,
+        ...(user.role === "STUDENT" ? { studentId: user.id } : {}),
+        quiz: {
+          activity: {
+            module: {
+              subject: {
+                schoolId: user.schoolId,
+                ...(user.role === "TEACHER" ? { teacherId: user.id } : {})
               }
             }
           }
-        },
-        select: {
-          id: true,
-          quizId: true,
-          studentId: true,
-          responses: {
-            where: { questionId },
-            select: { studentAnswerJson: true }
-          }
         }
-      }))
-    );
-  } catch (cause) {
-    if (cause instanceof SchoolPrincipalContextError) {
-      return reply("Your school account is no longer active. Sign in again.", 401);
-    }
-    throw cause;
+      },
+      select: {
+        id: true,
+        quizId: true,
+        studentId: true,
+        responses: {
+          where: { questionId },
+          select: { studentAnswerJson: true }
+        }
+      }
+    }))
+  ).then(attempt => ({ kind: "result" as const, attempt }))
+    .catch(cause => {
+      if (cause instanceof SchoolPrincipalContextError) {
+        return { kind: "session-invalid" } as const;
+      }
+      throw cause;
+    });
+  if (attemptLookup.kind === "session-invalid") {
+    return reply("Your school account is no longer active. Sign in again.", 401);
   }
+  const attempt = attemptLookup.attempt;
   if (!attempt) return reply("File not found.", 404);
 
   const expectedPrefix = "quiz-responses/" + attempt.quizId + "/" + attempt.id + "/" + attempt.studentId + "/";
