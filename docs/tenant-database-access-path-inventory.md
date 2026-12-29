@@ -223,8 +223,13 @@ The transaction-context foundation is now used by the following protected applic
 ## 2026-12-27 current implementation status
 
 - [PR #356](https://github.com/engrken/mysaga/pull/356), [PR #357](https://github.com/engrken/mysaga/pull/357) and [PR #360](https://github.com/engrken/mysaga/pull/360) are merged to `main`.
-- PR #357 migrates selected access paths, including session bootstrap, public password/invitation operations, teacher score writes, submissions, legacy quiz, LMS quiz, Class Chat, Live Quiz and both scheduled worker paths. The full 128-route/API, inline Server Action/page-local mutation, nested-write, callback, Drive/object-storage and raw SQL review is still incomplete.
+- PR #357 migrates selected access paths, including session bootstrap, public password/invitation operations, teacher score writes, submissions, legacy quiz, LMS quiz, Class Chat, Live Quiz and both scheduled worker paths. The full 128-route/API, page-local mutation, nested-write, callback, Drive/object-storage and raw SQL review is still incomplete. A current-main source census found no `use server` directive or dedicated Server Action module.
 - PR #356's catalog audit is guarded read-only tooling; it has not been run against SAGA Neon. Do not access SAGA Neon for ordinary development while its CU limit is exhausted.
 - PR #360's R2 cleanup utility has not been run. Exact bucket configuration, Cloudflare token scope, lifecycle/public-access/retention settings and the dedicated maintenance role remain unverified.
-- PR #365 remains Draft. Its automatic checks passed on the recorded head; its manual-only comprehensive account/session/auth/tenant workflow is still outstanding.
+- PR #416 is Draft. Its account-wide session-generation implementation and additive migration are not merged or deployed; exact-head validation remains outstanding.
 - Production RLS, FORCE RLS, runtime privilege reduction and a two-school restricted-runtime-role acceptance suite are not enabled or certified.
+
+
+## Server Action and session status (2026-12-29)
+
+The current-main source census found no application `use server` directive or dedicated Server Action module. This does not close the broader page-local mutation, callback, worker, nested-write or raw-SQL review. Account-wide session revocation is Draft PR #416; its additive migration is not applied to Production. SAGA Neon remains off-limits for this development cycle.
