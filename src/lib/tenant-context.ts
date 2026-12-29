@@ -865,7 +865,7 @@ export function withPublicStudentQuickCheckContextTransaction<TResult>(
   const schoolId = typeof scope?.schoolId === "string" ? scope.schoolId.trim() : "";
   const studentNumber = typeof scope?.studentNumber === "string" ? scope.studentNumber.trim().toUpperCase() : "";
   const email = typeof scope?.email === "string" ? scope.email.trim().toLowerCase() : "";
-  if (!schoolId || schoolId.length > 255 || !/^[A-Z0-9][A-Z0-9._/-]{2,39}$/.test(studentNumber) ||
+  if (!schoolId || schoolId.length > 255 || studentNumber.length < 4 || studentNumber.length > 40 ||
       !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 200) {
     throw new Error("A valid public student quick-check identity scope is required.");
   }
