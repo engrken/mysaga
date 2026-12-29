@@ -72,11 +72,11 @@ export async function POST(request: Request, { params }: Context) {
     result = await withSchoolAdminAuthorityTransaction({
     id: admin.id,
     schoolId: admin.schoolId,
-    role: admin.role,
+    role: "TEACHER",
     sessionVersion: admin.sessionVersion,
     isDemo: admin.isDemo,
     email: admin.email,
-    isTenantManager: admin.isTenantManager,
+    isTenantManager: admin.isTenantManager === true,
     configuredTenantManagerEmail: configuredTenantManagerEmail()
   }, schoolId, async tx => {
       const school = await tx.school.findUnique({ where: { id: schoolId }, select: { id: true, name: true } });
@@ -146,11 +146,11 @@ export async function DELETE(request: Request, { params }: Context) {
     const revoked = await withSchoolAdminAuthorityTransaction({
     id: admin.id,
     schoolId: admin.schoolId,
-    role: admin.role,
+    role: "TEACHER",
     sessionVersion: admin.sessionVersion,
     isDemo: admin.isDemo,
     email: admin.email,
-    isTenantManager: admin.isTenantManager,
+    isTenantManager: admin.isTenantManager === true,
     configuredTenantManagerEmail: configuredTenantManagerEmail()
   }, schoolId, async tx => {
       const result = await tx.tenantInvitation.deleteMany({
