@@ -844,18 +844,32 @@ export function withSchoolPrincipalContextTransaction<TResult>(
   );
 }
 
+type SelectOnlyPrismaDelegate<T> = Pick<
+  T,
+  Extract<keyof T, "findFirst" | "findUnique" | "findMany" | "count">
+>;
+
+export type SchoolSessionReadTransaction = {
+  readonly activitySubmissionFile: SelectOnlyPrismaDelegate<Prisma.TransactionClient["activitySubmissionFile"]>;
+  readonly activitySubmission: SelectOnlyPrismaDelegate<Prisma.TransactionClient["activitySubmission"]>;
+  readonly lmsLessonAttachment: SelectOnlyPrismaDelegate<Prisma.TransactionClient["lmsLessonAttachment"]>;
+  readonly lmsLessonProgress: SelectOnlyPrismaDelegate<Prisma.TransactionClient["lmsLessonProgress"]>;
+  readonly lmsQuizAttempt: SelectOnlyPrismaDelegate<Prisma.TransactionClient["lmsQuizAttempt"]>;
+  readonly classActivityAttachment: SelectOnlyPrismaDelegate<Prisma.TransactionClient["classActivityAttachment"]>;
+  readonly enrollment: SelectOnlyPrismaDelegate<Prisma.TransactionClient["enrollment"]>;
+};
+
 /**
- * Runs SELECT-only school-scoped work while holding the current User and
+ * Runs select-only school-scoped work while holding the current User and
  * School rows shared-locked. The signed session generation is mandatory and
  * is revalidated inside the transaction so a concurrent account-wide
- * revocation cannot race the lookup. Keep this callback SELECT-only:
- * PostgreSQL cannot combine a READ ONLY transaction with the FOR SHARE
- * locks required by the principal validator. Demo sessions are allowed here
+ * revocation cannot race the lookup. The exposed transaction type includes
+ * only read methods for the listed delegates. Demo sessions are allowed here
  * only for their existing read paths.
  */
 export function withSchoolSessionReadContextTransaction<TResult>(
   principal: SchoolTransactionPrincipal & { sessionVersion: number },
-  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+  operation: (transaction: SchoolSessionReadTransaction) => Promise<TResult>
 ): Promise<TResult> {
   if (!principal.schoolId || !Number.isSafeInteger(principal.sessionVersion) || principal.sessionVersion < 0) {
     throw new SchoolPrincipalContextError();
@@ -865,8 +879,6 @@ export function withSchoolSessionReadContextTransaction<TResult>(
     callback: (transaction: Prisma.TransactionClient) => Promise<T>
   ) => prisma.$transaction(callback, TENANT_TRANSACTION_OPTIONS);
 
-  // Use a normal transaction because runWithValidatedSchoolPrincipal issues
-  // SELECT ... FOR SHARE. Keep callers SELECT-only; do not add writes here.
   return withTransactionLocalTenantContext(
     runTransaction,
     principal.schoolId,
@@ -874,7 +886,7 @@ export function withSchoolSessionReadContextTransaction<TResult>(
     contextualTransaction => runWithValidatedSchoolPrincipal(
       contextualTransaction,
       { ...principal, isDemo: false },
-      operation
+      transaction => operation(transaction)
     )
   );
 }
