@@ -3645,3 +3645,7 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added source-contract assertions for the four newly migrated routes, requiring the principal transaction, signed generation and no root Prisma import.
 - Presigned URL creation/provider calls remain post-authorization and outside the database transaction. A later revocation does not cancel a URL already issued.
 - No tests, lint, typecheck, build, workflow, Neon, database, Cloudflare/R2 provider setting, secret or deployment was run. Validation remains deferred until the development tranche is complete.
+
+
+- Tightened the quiz-response upload path again after reviewing the existing LMS access helper: published quiz availability, enrollment, active attempt, current response attachment limits and grade status now share `withPublishedStudentQuizTransaction` and the same locked student session generation. This avoids a point-in-time quiz access result being reused by a separate attempt transaction.
+- Updated the R2 upload source-contract test to require the single-transaction quiz helper. No validation command was run.
