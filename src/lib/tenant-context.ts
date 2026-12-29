@@ -104,7 +104,7 @@ export function withPublicGoogleClassInvitationContextTransaction<TResult>(
   const email = typeof scope?.email === "string" ? scope.email.trim().toLowerCase() : "";
   const studentNumber = typeof scope?.studentNumber === "string" ? scope.studentNumber.trim().toUpperCase() : "";
   if (!/^[a-f0-9]{64}$/.test(invitationHash) || !schoolId || schoolId.length > 255 ||
-      !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
       !studentNumber || studentNumber.length > 40) {
     throw new Error("A verified Google class-invitation identity scope is required.");
   }
@@ -903,7 +903,7 @@ export function withPublicStudentQuickCheckContextTransaction<TResult>(
   const studentNumber = typeof scope?.studentNumber === "string" ? scope.studentNumber.trim().toUpperCase() : "";
   const email = typeof scope?.email === "string" ? scope.email.trim().toLowerCase() : "";
   if (!schoolId || schoolId.length > 255 || studentNumber.length < 4 || studentNumber.length > 40 ||
-      !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 200) {
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) {
     throw new Error("A valid public student quick-check identity scope is required.");
   }
 
@@ -956,7 +956,7 @@ export function withPublicStudentDirectoryRequestContextTransaction<TResult>(
   const studentNumber = typeof scope?.studentNumber === "string" ? scope.studentNumber.trim().toUpperCase() : "";
   const email = typeof scope?.email === "string" ? scope.email.trim().toLowerCase() : "";
   if (!schoolId || schoolId.length > 255 || !studentNumber || studentNumber.length > 40 ||
-      !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 200) {
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) {
     throw new Error("A valid student-directory request identity scope is required.");
   }
 
@@ -1001,7 +1001,7 @@ export function withPublicStudentRegistrationNameContextTransaction<TResult>(
   const studentNumber = typeof scope?.studentNumber === "string" ? scope.studentNumber.trim().toUpperCase() : "";
   const email = typeof scope?.email === "string" ? scope.email.trim().toLowerCase() : "";
   if (!schoolId || schoolId.length > 255 || !studentNumber || studentNumber.length > 40 ||
-      !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 200) {
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) {
     throw new Error("A valid public student registration-name scope is required.");
   }
 
@@ -1063,8 +1063,8 @@ export function withTenantManagerPrincipalContextTransaction<TResult>(
     ? principal.configuredEmail.trim().toLowerCase() : "";
   const sessionVersion = principal?.sessionVersion;
   if (!id || id.length > 128 || !schoolId || schoolId.length > 255 ||
-      !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) ||
-      !configuredEmail || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(configuredEmail) ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+      !configuredEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(configuredEmail) ||
       !Number.isSafeInteger(sessionVersion) || sessionVersion < 0) {
     throw new TenantManagerPrincipalContextError();
   }
