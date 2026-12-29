@@ -93,6 +93,10 @@ test("Portal Chat message and attachment APIs retain same-class authorization, t
   assert.doesNotMatch(discard, /prisma\./);
   assert.match(download, /withClassChatAccessTransaction/);
   assert.doesNotMatch(download, /prisma\./);
+  assert.match(route, /isCrossOriginMutation\(request\)/);
+  assert.match(discard, /isCrossOriginMutation\(request\)/);
+  assert.match(upload, /isCrossOriginMutation\(request\)/);
+  assert.match(route, /const readBoundary = new Date\(\)/);
 });
 
 test("Portal Chat and Google Chat are separate navigation destinations", () => {
