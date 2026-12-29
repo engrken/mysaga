@@ -1,9 +1,11 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSession } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import { normalizeFacultyId } from "@/lib/account-identifiers";
 
+const MAX_PROFILE_REQUEST_BYTES = 1024 * 1024;
 const schema = z.object({
   fullName: z.string().trim().min(2).max(120),
   facultyId: z.string().trim().max(40).optional(),
@@ -30,7 +32,16 @@ const schema = z.object({
 export async function PATCH(request: Request) {
   const user = await getSession();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const parsed = schema.safeParse(await request.json().catch(() => null));
+  let rawBody: unknown;
+  try {
+    rawBody = await readJsonBodyLimited(request, MAX_PROFILE_REQUEST_BYTES);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    return NextResponse.json({
+      error: tooLarge ? "The profile request is too large." : "Enter a valid full name and Faculty ID."
+    }, { status: tooLarge ? 413 : 400 });
+  }
+  const parsed = schema.safeParse(rawBody);
   if (!parsed.success) return NextResponse.json({ error: "Enter a valid full name and Faculty ID." }, { status: 400 });
   if (parsed.data.defaultGradeSheetComponents && new Set(parsed.data.defaultGradeSheetComponents.map(item => item.name.toLocaleLowerCase())).size !== parsed.data.defaultGradeSheetComponents.length) return NextResponse.json({ error: "Default grading categories must be unique." }, { status: 400 });
 
@@ -49,7 +60,13 @@ export async function PATCH(request: Request) {
   const changedFacultyId = facultyId !== undefined && facultyId !== user.facultyId;
 
   try {
-    const updated = await prisma.$transaction(async tx => {
+    const updated = await withSchoolPrincipalContextTransaction({
+      id: user.id,
+      schoolId: user.schoolId,
+      role: user.role,
+      sessionVersion: user.sessionVersion,
+      isDemo: user.isDemo
+    }, async tx => {
       const result = await tx.user.updateMany({
         where: { id: user.id, schoolId: user.schoolId },
         data: {
@@ -82,6 +99,7 @@ export async function PATCH(request: Request) {
     if (!updated.count) return NextResponse.json({ error: "Profile not found." }, { status: 404 });
     return NextResponse.json({ ok: true, facultyId: facultyId ?? user.facultyId });
   } catch (error) {
+    if (error instanceof SchoolPrincipalContextError) return NextResponse.json({ error: "Your session changed. Sign in again before updating your profile." }, { status: 401 });
     if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
       return NextResponse.json({
         error: "This Faculty ID is already in use by another teacher at your school."
