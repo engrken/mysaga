@@ -57,8 +57,12 @@ test("class-scoped R2 upload authorization is bound to the signed session genera
     "src/app/api/lms/classes/[classId]/content-images/route.ts",
   ]) {
     const source = fs.readFileSync(path.join(root, relativePath), "utf8");
-    assert.match(source, /withSchoolPrincipalContextTransaction/, relativePath + " must use the locked school-principal transaction");
-    assert.match(source, /sessionVersion:\s*(?:teacher|student|access\.teacher)\.sessionVersion/, relativePath + " must bind the signed session generation");
+    assert.match(source, /(?:withSchoolPrincipalContextTransaction|withPublishedStudentQuizTransaction)/, relativePath + " must use the locked school-principal transaction");
+    if (relativePath.includes("response-upload-url")) {
+      assert.match(source, /withPublishedStudentQuizTransaction\(quizId, student/, relativePath + " must keep published-quiz access and attempt checks in one transaction");
+    } else {
+      assert.match(source, /sessionVersion:\s*(?:teacher|access\.teacher)\.sessionVersion/, relativePath + " must bind the signed session generation");
+    }
     assert.doesNotMatch(source, /import\s*\{\s*prisma\s*\}\s*from\s*["']@\/lib\/prisma["']/, relativePath + " must not use root Prisma for class authorization");
   }
 });
