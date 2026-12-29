@@ -3598,3 +3598,10 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Updated the incident runbook for Draft PR #416: account-wide revocation and six session-bound file/media authorization paths remain unreleased; presigned GETs already issued can survive until the 180-second expiry. No SAGA Neon or Production operation was performed.
 - Updated the GitHub Actions security review: all nine workflow files have explicit permissions; the remediation validator is branch-scoped, manual, typed-confirmation gated, read-only and non-mutating; Google Chat actions are SHA-pinned. No workflows were run.
 - Updated the route inventory to include Content Canvas image and activity file authorization changes. The full 129-handler method-by-method review and the exhaustive inline Server Action/page-local mutation census remain open.
+
+
+## 2026-12-29 — final source inventory precision
+
+- Corrected the session-bound read transaction inventory from seven to nine Prisma delegates after extending the projection for Content Canvas image and activity-file retrieval.
+- Clarified the revocation boundary: the row lock serializes the database authorization read, but does not synchronously cancel an in-flight provider request/response or revoke an already-issued 180-second signed URL.
+- No validation command or workflow was executed.
