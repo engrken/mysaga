@@ -65,15 +65,35 @@ export async function POST(request: Request) {
 
   const code = randomInt(100000, 1000000).toString();
   const codeHash = await bcrypt.hash(code, 10);
+  let issuedOtpId: string | null = null;
   try {
-    await withSchoolPrincipalContextTransaction(principal, async tx => {
+    issuedOtpId = await withSchoolPrincipalContextTransaction(principal, async tx => {
+      const currentAccount = await tx.user.findFirst({
+        where: {
+          id: user.id,
+          schoolId: user.schoolId,
+          role: user.role,
+          disabledAt: null,
+          sessionVersion: user.sessionVersion,
+          email: target,
+          passwordHash: account.passwordHash
+        },
+        select: { id: true }
+      });
+      if (!currentAccount) return null;
+
       await tx.securityOtp.deleteMany({ where: { userId: user.id, purpose, usedAt: null } });
-      await tx.securityOtp.create({ data: { userId: user.id, purpose, target, codeHash, expiresAt: new Date(Date.now() + 10 * 60 * 1000) } });
+      const created = await tx.securityOtp.create({
+        data: { userId: user.id, purpose, target, codeHash, expiresAt: new Date(Date.now() + 10 * 60 * 1000) },
+        select: { id: true }
+      });
+      return created.id;
     });
   } catch (cause) {
     if (cause instanceof SchoolPrincipalContextError) return NextResponse.json({ error: "Your session changed. Sign in again." }, { status: 401 });
     throw cause;
   }
+  if (!issuedOtpId) return NextResponse.json({ error: "Your account changed. Sign in again and request a new code." }, { status: 401 });
   try {
     await sendPortalEmail({
       to: target,
@@ -83,7 +103,7 @@ export async function POST(request: Request) {
   } catch (error) {
     try {
       await withSchoolPrincipalContextTransaction(principal, tx =>
-        tx.securityOtp.deleteMany({ where: { userId: user.id, purpose, target, usedAt: null } })
+        tx.securityOtp.deleteMany({ where: { id: issuedOtpId, userId: user.id, purpose, target, usedAt: null } })
       );
     } catch {
       // A concurrent session revocation can prevent cleanup; this OTP expires
