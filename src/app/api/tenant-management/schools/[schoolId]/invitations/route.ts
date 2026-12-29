@@ -18,28 +18,26 @@ export async function GET(_request: Request, { params }: Context) {
   const { schoolId } = await params;
   const admin = await requireSchoolAdmin(schoolId);
   if (!admin) return NextResponse.json({ error: "School administrator access is required." }, { status: 403 });
-  let invitations: Awaited<ReturnType<typeof withSchoolAdminAuthorityTransaction>> | null;
-  try {
-    invitations = await withSchoolAdminAuthorityTransaction({
+  const invitations = await withSchoolAdminAuthorityTransaction({
     id: admin.id,
     schoolId: admin.schoolId,
-    role: admin.role,
+    role: "TEACHER",
     sessionVersion: admin.sessionVersion,
     isDemo: admin.isDemo,
     email: admin.email,
-    isTenantManager: admin.isTenantManager,
+    isTenantManager: admin.isTenantManager === true,
     configuredTenantManagerEmail: configuredTenantManagerEmail()
   }, schoolId, tx =>
-      tx.tenantInvitation.findMany({
-        where: { schoolId, acceptedAt: null, expiresAt: { gt: new Date() } },
-        orderBy: { createdAt: "desc" },
-        select: { id: true, invitedEmail: true, role: true, expiresAt: true, createdAt: true }
-      })
-    );
-  } catch (cause) {
-    if (cause instanceof SchoolPrincipalContextError) return NextResponse.json({ error: "Your school administrator session is no longer valid. Sign in again." }, { status: 401 });
+    tx.tenantInvitation.findMany({
+      where: { schoolId, acceptedAt: null, expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: "desc" },
+      select: { id: true, invitedEmail: true, role: true, expiresAt: true, createdAt: true }
+    })
+  ).catch(cause => {
+    if (cause instanceof SchoolPrincipalContextError) return null;
     throw cause;
-  }
+  });
+  if (!invitations) return NextResponse.json({ error: "Your school administrator session is no longer valid. Sign in again." }, { status: 401 });
   return NextResponse.json({ invitations }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
