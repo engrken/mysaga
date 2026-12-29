@@ -72,7 +72,7 @@ test("Engineering HQ delegated grants are tenant-scoped and revoked with the acc
 test("pending Google OAuth states are bound to the initiating account generation", () => {
   const helper = read("src/lib/google-oauth-principal.ts");
   assert.ok(helper.includes("withSchoolPrincipalContextTransaction"));
-  assert.ok(helper.includes('AND "sessionVersion" = ${principal.sessionVersion}'));
+  assert.ok(helper.includes('AND u."sessionVersion" = ${principal.sessionVersion}'));
   assert.ok(helper.includes("FOR SHARE"));
   assert.ok(helper.includes('INNER JOIN "School"'));
   assert.ok(helper.includes('school."isActive"'));
@@ -169,7 +169,7 @@ test("tenant-scoped protected operations carry the authenticated account session
 test("student and teacher mutations hold the account generation through their database writes", () => {
   const cases = [
     ["src/app/api/student/classes/route.ts", /withSchoolPrincipalContextTransaction/, /enrollVerifiedStudentInTransaction/],
-    ["src/app/api/teacher/subjects/route.ts", /withSchoolPrincipalContextTransaction/, /tx\\.subject\\.(create|updateMany)/],
+    ["src/app/api/teacher/subjects/route.ts", /withSchoolPrincipalContextTransaction/, /tx\.subject\.(create|updateMany)/],
     ["src/app/api/profile/password/route.ts", /withSchoolPrincipalContextTransaction/, /sessionVersion: user\\.sessionVersion/],
     ["src/app/api/lms/quizzes/[id]/submit/route.ts", /withPublishedStudentQuizTransaction/, /tx\\.lmsQuizAttempt/],
     ["src/app/api/lms/lessons/[id]/progress/route.ts", /withSchoolPrincipalContextTransaction/, /tx\\.lmsLessonProgress\\.upsert/],
