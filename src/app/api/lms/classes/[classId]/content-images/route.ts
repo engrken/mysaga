@@ -137,10 +137,17 @@ export async function DELETE(request: Request, context: { params: Promise<{ clas
   const { classId } = await context.params;
   const access = await authorizedClass(classId, false);
   if (!access.ok) return access.error;
+  let rawBody: unknown;
+  try {
+    rawBody = await readJsonBodyLimited(request, MAX_UPLOAD_URL_REQUEST_BYTES);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    return error(tooLarge ? "The content image deletion request is too large." : "Invalid pending image reference.", tooLarge ? 413 : 400);
+  }
   const parsed = z.object({
     id: z.string().uuid(),
     purpose: z.enum(["LMS_LESSON", "CLASS_ACTIVITY"])
-  }).safeParse(await request.json().catch(() => null));
+  }).safeParse(rawBody);
   if (!parsed.success) return error("Invalid pending image reference.");
 
   const key = contentImageObjectKey(parsed.data.purpose, classId, access.teacher.id, parsed.data.id);
