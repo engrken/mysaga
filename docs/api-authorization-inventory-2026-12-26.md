@@ -262,3 +262,13 @@ The content-image retrieval route and remaining R2 media/download handlers still
 ## 2026-12-29 — Query-only transaction surface for protected R2 downloads
 
 The session-bound helper now exposes a TypeScript transaction projection containing only `findFirst`, `findUnique`, `findMany` and `count` methods for the seven delegates used by submission, lesson attachment, quiz response, activity material and enrollment authorization. Mutation methods are absent from the callback type. The helper still uses a normal transaction to permit the `FOR SHARE` locks that serialize against session revocation; it must not be changed to PostgreSQL READ ONLY mode. Four download handlers use this restricted projection. Source assertions were updated; validation remains deferred.
+
+
+## 2026-12-29 — Additional media retrieval paths bound to session generation
+
+The query-only helper coverage now includes two more protected media paths:
+
+- `GET /api/content-images/[id]` — one session-bound authorization transaction covers lesson-image lookup, prerequisite completion, class-activity image lookup, enrollment/publication checks and teacher-only draft-class preview identity. R2 HEAD/GET calls occur after the transaction, using the server-derived object key and the existing 5 MiB object-size/MIME checks.
+- `GET /api/activities/files` — the class/activity ownership check and stored submission-file metadata match now run in the same generation-bound transaction; the private Vercel Blob read occurs after authorization.
+
+The source-contract test now checks all six protected R2/Vercel Blob retrieval routes for the query-only transaction helper and absence of root-Prisma model access. The helper type exposes only the query methods required by those handlers. This remains a targeted media tranche, not a completed audit of all 129 Route Handlers.
