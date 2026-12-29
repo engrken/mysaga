@@ -6,6 +6,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
+import { isCrossOriginMutation } from "@/lib/request-origin";
 
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { activityEnrollmentIdentity, activityHeaders, isPublicationDue } from "@/lib/class-activities";
@@ -29,6 +30,7 @@ const error = (message: string, status = 400) => reply({ error: message }, statu
 
 export async function POST(request: Request) {
   return withPortalFileUploadUrlTelemetry("submission-upload-url", async telemetry => {
+    if (isCrossOriginMutation(request)) return error("Cross-origin assignment uploads are not allowed.", 403);
     const student = await telemetry.measureStage("session", () => requireRole("STUDENT"));
     if (!student) return error("Unauthorized.", 401);
     telemetry.setRole("STUDENT");
