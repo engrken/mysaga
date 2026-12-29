@@ -277,3 +277,8 @@ The source-contract test now checks all six protected R2/Vercel Blob retrieval r
 ## 2026-12-29 — media retrieval reconciliation
 
 The session-bound query-only authorization projection was extended from the four primary R2 downloads to also cover `GET /api/content-images/[id]` and `GET /api/activities/files`. The former checks lesson/activity ownership, enrollment/publication, prerequisites and teacher draft-preview ownership before an R2 metadata/byte read. The latter checks teacher class ownership or student enrollment/publication and matches the stored file metadata before a private Vercel Blob read. The current six-path tranche is not the complete media or 129-route audit; remaining handlers still require individual review. A session revocation that occurs after the authorization transaction commits can still race with downstream provider access or response delivery, so these checks do not promise instantaneous cancellation of an in-flight request.
+
+ 
+## 2026-12-29 — Student archive/restore authorization tranche
+
+The two methods in `/api/tenant-management/schools/[schoolId]/student-removals` now use the session-generation-bound school-admin/tenant-manager authority helper. Administrator password verification and the target-school archive/restore queries, account/token invalidation and audit event use the same transaction client. Both POST/PATCH enforce same-origin metadata and a streamed 8 KiB request-body cap. Google Drive permission-entitlement reconciliation remains post-commit. A source-contract test was added and wired to `test:tenant`; validation remains deferred. This is one additional reviewed mutation pair, not completion of the 129-handler authorization inventory.
