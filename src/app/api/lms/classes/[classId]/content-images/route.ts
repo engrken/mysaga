@@ -1,6 +1,8 @@
 import { DeleteObjectCommand, HeadObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { NextResponse } from "next/server";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
+import { isCrossOriginMutation } from "@/lib/request-origin";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -15,6 +17,7 @@ import {
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
 import { withPortalFileUploadUrlTelemetry } from "@/lib/portal-performance";
 
+const MAX_UPLOAD_URL_REQUEST_BYTES = 4096;
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -50,13 +53,21 @@ async function authorizedClass(classId: string, requireDraft = true) {
 
 export async function POST(request: Request, context: { params: Promise<{ classId: string }> }) {
   return withPortalFileUploadUrlTelemetry("lms-content-image-upload-url", async telemetry => {
+    if (isCrossOriginMutation(request)) return error("Cross-origin file uploads are not allowed.", 403);
     const { classId } = await context.params;
     const access = await telemetry.measureStage("session", () => authorizedClass(classId));
     if (!access.ok) return access.error;
     telemetry.setRole("TEACHER");
 
     const prepared = await telemetry.measureStage("lookup", async () => {
-      const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+      let rawBody: unknown;
+      try {
+        rawBody = await readJsonBodyLimited(request, MAX_UPLOAD_URL_REQUEST_BYTES);
+      } catch (cause) {
+        const tooLarge = cause instanceof RequestBodyTooLargeError;
+        return { kind: "response" as const, response: error(tooLarge ? "The content image request is too large." : "Choose a PNG, JPEG, WebP, or GIF image up to 5 MB.", tooLarge ? 413 : 400) };
+      }
+      const parsed = inputSchema.safeParse(rawBody);
       if (!parsed.success) {
         return { kind: "response" as const, response: error("Choose a PNG, JPEG, WebP, or GIF image up to 5 MB.") };
       }
@@ -122,6 +133,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
 }
 
 export async function DELETE(request: Request, context: { params: Promise<{ classId: string }> }) {
+  if (isCrossOriginMutation(request)) return error("Cross-origin image deletion is not allowed.", 403);
   const { classId } = await context.params;
   const access = await authorizedClass(classId, false);
   if (!access.ok) return access.error;
