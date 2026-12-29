@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
+import { findPublicClassInvitation, withPublicGoogleClassInvitationRosterContextTransaction } from "@/lib/tenant-context";
 import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { hashClassJoinCode, normalizeClassJoinCode } from "@/lib/class-invite-code";
@@ -49,38 +49,63 @@ export async function POST(request: Request) {
     return responseError("Too many class invitation attempts. Please try again later.", "throttled", 429);
   }
 
-  const now = new Date();
-  const subject = await prisma.subject.findFirst({
-    where: { joinCodeHash: inviteHash, joinCodeExpiresAt: { gt: now }, gradeStatus: "DRAFT" },
-    select: {
-      id: true,
-      schoolId: true,
-      school: { select: { isActive: true, subscriptionStatus: true, subscriptionExpiresAt: true } }
-    }
-  });
-  if (!subject || !subject.school.isActive || subject.school.subscriptionStatus !== "ACTIVE" ||
-      (subject.school.subscriptionExpiresAt && subject.school.subscriptionExpiresAt <= now)) {
+  const invitation = await findPublicClassInvitation(inviteHash);
+  if (!invitation || !invitation.school.isActive || invitation.school.subscriptionStatus !== "ACTIVE" ||
+      (invitation.school.subscriptionExpiresAt && invitation.school.subscriptionExpiresAt <= new Date())) {
     return responseError("This class invitation is invalid, expired, or no longer accepting students.", "class-invitation-invalid", 404);
   }
 
-  const removed = await prisma.studentSchoolRemoval.findFirst({
-    where: { schoolId: subject.schoolId, studentNumber, restoredAt: null },
-    select: { id: true }
+  const identity = await withPublicGoogleClassInvitationRosterContextTransaction({
+    invitationHash: inviteHash,
+    schoolId: invitation.schoolId,
+    studentNumber
+  }, async tx => {
+    const now = new Date();
+    const subject = await tx.subject.findFirst({
+      where: {
+        joinCodeHash: inviteHash,
+        schoolId: invitation.schoolId,
+        joinCodeExpiresAt: { gt: now },
+        gradeStatus: "DRAFT"
+      },
+      select: {
+        id: true,
+        schoolId: true,
+        school: { select: { isActive: true, subscriptionStatus: true, subscriptionExpiresAt: true } }
+      }
+    });
+    if (!subject || !subject.school.isActive || subject.school.subscriptionStatus !== "ACTIVE" ||
+        (subject.school.subscriptionExpiresAt && subject.school.subscriptionExpiresAt <= now)) {
+      return { kind: "invalid-invite" as const };
+    }
+
+    const removed = await tx.studentSchoolRemoval.findFirst({
+      where: { schoolId: subject.schoolId, studentNumber, restoredAt: null },
+      select: { id: true }
+    });
+    if (removed) return { kind: "student-removed" as const };
+
+    const [directoryProfile, existingAccount] = await Promise.all([
+      tx.studentDirectory.findUnique({
+        where: { schoolId_studentNumber: { schoolId: subject.schoolId, studentNumber } },
+        select: { email: true }
+      }),
+      tx.user.findFirst({
+        where: { schoolId: subject.schoolId, studentNumber: { equals: studentNumber, mode: "insensitive" } },
+        select: { role: true, disabledAt: true, email: true, emailVerifiedAt: true }
+      })
+    ]);
+
+    return { kind: "ready" as const, subject, directoryProfile, existingAccount };
   });
-  if (removed) {
+
+  if (identity.kind === "invalid-invite") {
+    return responseError("This class invitation is invalid, expired, or no longer accepting students.", "class-invitation-invalid", 404);
+  }
+  if (identity.kind === "student-removed") {
     return responseError("This student record was removed from the active school roster.", "student-removed", 409);
   }
-
-  const [directoryProfile, existingAccount] = await Promise.all([
-    prisma.studentDirectory.findUnique({
-      where: { schoolId_studentNumber: { schoolId: subject.schoolId, studentNumber } },
-      select: { email: true }
-    }),
-    prisma.user.findFirst({
-      where: { schoolId: subject.schoolId, studentNumber: { equals: studentNumber, mode: "insensitive" } },
-      select: { role: true, disabledAt: true, email: true, emailVerifiedAt: true }
-    })
-  ]);
+  const { subject, directoryProfile, existingAccount } = identity;
   if (existingAccount && existingAccount.role !== "STUDENT") {
     return responseError("This Student ID is not registered as a student account.", "student-account-conflict", 409);
   }
