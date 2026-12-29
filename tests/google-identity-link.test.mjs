@@ -25,8 +25,8 @@ test("identity-only callback requires the same active student session and exact 
   const linkFlow = auth.slice(start);
   assert.match(linkFlow, /identity\.email_verified !== true/);
   assert.match(linkFlow, /statePayload\.userId/);
-  assert.match(linkFlow, /sessionStudent\.id !== statePayload\.userId/);
-  assert.match(linkFlow, /sessionStudent\.schoolId !== statePayload\.schoolId/);
+  assert.match(linkFlow, /sessionStudent.id !== principal.id/);
+  assert.match(linkFlow, /sessionStudent.schoolId !== principal.schoolId/);
   assert.match(linkFlow, /student\.email\.trim\(\)\.toLowerCase\(\) !== email/);
   assert.match(linkFlow, /sessionStudent\.email\.trim\(\)\.toLowerCase\(\) !== email/);
   assert.match(linkFlow, /disabledAt: null/);
@@ -38,7 +38,7 @@ test("identity-only link rejects cross-user and already-linked Google identities
   const linkFlow = auth.slice(auth.indexOf("export async function completeGoogleIdentityLinkOAuth"));
   assert.match(linkFlow, /schoolId_googleSubject/);
   assert.match(linkFlow, /bySubject\.userId !== student\.id/);
-  assert.match(linkFlow, /byUser\.googleSubject !== identity\.sub/);
+  assert.match(linkFlow, /byUser.googleSubject !== identityData.googleSubject/);
   assert.match(linkFlow, /identity-conflict/);
   assert.match(linkFlow, /identity-already-linked/);
   assert.match(linkFlow, /tx\.googleIdentity\.upsert/);
