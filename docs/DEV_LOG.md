@@ -3582,3 +3582,12 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Migrated `GET /api/activities/files` to session-generation-bound query-only reads for teacher class ownership, submission file metadata and student enrollment/publication. The private Vercel Blob stream is fetched after the lookup.
 - Extended `SchoolSessionReadTransaction` with only the additional query delegates required by these paths and expanded the source-contract test to all six protected media retrieval routes.
 - No tests, lint, type-check or build were run; all remain deferred to the consolidated validation phase.
+
+
+## 2026-12-29 — GitHub Actions permissions and secret-handling review
+
+- Reviewed all nine SAGA workflow YAML files on the security PR branch. All declare explicit top-level permissions. Eight already use `contents: read`; the old security-remediation validator was the exception with `contents: write`, a push trigger, and a job that regenerated and committed the lockfile back to its branch.
+- Converted that validator to an explicit `workflow_dispatch` with required typed confirmation (`RUN_SAGA_SECURITY_VALIDATION`), reduced permissions to `contents: read`, disabled checkout credential persistence, removed fetch-depth/history requirements, and replaced the self-committing lockfile step with a fail-closed lockfile synchronization check. It has not been dispatched.
+- Pinned all three previously tag-floating actions in Google Chat integration validation to immutable full commit SHAs: checkout v4, setup-node v4.4.0, and setup-python v7.1.0. Checkout credential persistence is disabled; the workflow has no write permission requirement.
+- Workflow source review found CI-local PostgreSQL containers and placeholder CI-only AUTH_SECRET values; no GitHub `secrets.*` references were present in the nine workflow files. The secret scan uses checkout with `persist-credentials: false`. This is a source-file finding, not proof of repository/org secret settings or environment protection rules.
+- No GitHub Actions workflow was dispatched, rerun or otherwise executed. No CircleCI use occurred. The broader account/org ruleset, GitHub environment-reviewer and external integration posture remain outside this source-only check.
