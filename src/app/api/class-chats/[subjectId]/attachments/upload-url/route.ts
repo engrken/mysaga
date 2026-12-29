@@ -5,6 +5,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { findClassChatAccess } from "@/lib/class-chat-access";
 import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
+import { isCrossOriginMutation } from "@/lib/request-origin";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { resolveClassChatMimeType } from "@/lib/class-chat-files";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
@@ -23,6 +24,7 @@ const reply = (body: unknown, status = 200) => NextResponse.json(body, { status,
 
 export async function POST(request: Request, context: { params: Promise<{ subjectId: string }> }) {
   return withPortalFileUploadUrlTelemetry("class-chat-attachment-upload-url", async telemetry => {
+    if (isCrossOriginMutation(request)) return reply({ error: "Cross-origin attachment uploads are not allowed." }, 403);
     const { subjectId } = await context.params;
     const access = await telemetry.measureStage("session", () => findClassChatAccess(subjectId));
     if (!access) return reply({ error: "This class conversation is not available to your account." }, 404);
