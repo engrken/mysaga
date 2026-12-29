@@ -138,7 +138,6 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       // oversized provider lengths before consuming the stream; normal downloads
       // remain short-lived presigned redirects and are not buffered here.
       if (object.ContentLength === undefined || object.ContentLength < 0 || object.ContentLength > 3 * 1024 * 1024) {
-        object.Body.destroy?.();
         return reply("The document is too large to preview safely. Download the file instead.", 413);
       }
       const bytes = await telemetry.measureStage("provider", () => object.Body!.transformToByteArray());
