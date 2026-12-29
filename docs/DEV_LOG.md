@@ -3458,3 +3458,12 @@ The all-user rollout remains the release target: all regular authenticated teach
 - The code-request lookup now runs through a read-only transaction; verification rechecks the current roster/account state, consumes the exact OTP challenge ID + binding hash, and reads published enrollments/grades through the same transaction client.
 - Added source-contract coverage for the body cap, tenant context and no root-Prisma student/enrollment reads. Tests were intentionally not run yet.
 - Updated the tenant database access inventory. No Neon, database, workflow, build, deployment or production action was performed.
+
+
+## 2026-12-29 — Public identity and account request hardening
+
+- Added streamed body limits for account email-change (4 KiB), security OTP (2 KiB), class-invitation preview (2 KiB), class-invitation join (4 KiB), student registration-name (2 KiB), and student-directory request (4 KiB). The quick-check 4 KiB cap is retained.
+- Public class-invitation preview now uses the exact invitation-hash read-only helper.
+- Student-directory request preflight now uses a read-only school/student-number/email transaction context. OTP challenge consumption, final conflict rechecks, active-school validation and request creation now run on the same contextual transaction client. No root-Prisma access remains in that route.
+- Added source-contract assertions to the existing request-origin test file. The tests are intentionally not executed until the development tranche is complete.
+- Updated the tenant-database access inventory. SAGA Neon remains unavailable and unused; no migration/schema query, workflow, build, deployment, paid service, or production change was performed.
