@@ -74,6 +74,10 @@ test("cleanup implementation defaults to dry-run and requires explicit bounded a
   assert.match(script, /has_any_column_privilege/);
   assert.match(script, /ownsTable/);
   assert.match(script, /hasWritePrivileges/);
+  assert.match(script, /ownsAnyUserRelation/);
+  assert.match(script, /canCreateInAnyUserSchema/);
+  assert.match(script, /canExecuteSecurityDefinerFunction/);
+  assert.match(script, /hasSequenceWritePrivileges/);
   assert.doesNotMatch(script, /MAIN_POSTGRES_PRISMA_URL/);
   assert.match(script, /await assertSafeReferenceReadRole\(prisma\)/);
   assert.match(script, /async function isStillReferenced/);
@@ -129,6 +133,10 @@ test("R2 cleanup accepts only the explicitly named, cross-tenant read-only maint
     hasNoGrantedRoles: true,
     canSelect: true,
     hasWritePrivileges: false,
+    ownsAnyUserRelation: false,
+    canCreateInAnyUserSchema: false,
+    canExecuteSecurityDefinerFunction: false,
+    hasSequenceWritePrivileges: false,
   }));
 
   assert.equal(isSafeR2CleanupDatabaseRole(expectedRole, validRows), true);
@@ -153,6 +161,10 @@ test("R2 cleanup accepts only the explicitly named, cross-tenant read-only maint
     { hasNoGrantedRoles: false },
     { canSelect: false },
     { hasWritePrivileges: true },
+    { ownsAnyUserRelation: true },
+    { canCreateInAnyUserSchema: true },
+    { canExecuteSecurityDefinerFunction: true },
+    { hasSequenceWritePrivileges: true },
   ]) {
     const unsafeRows = validRows.map(row => ({ ...row, ...unsafePatch }));
     assert.equal(isSafeR2CleanupDatabaseRole(expectedRole, unsafeRows), false);
