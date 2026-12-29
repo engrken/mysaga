@@ -235,8 +235,8 @@ function validateOptions(bucket) {
   if (apply && confirmedBucket !== bucket) {
     throw new Error("Apply mode requires --confirm-bucket to exactly match R2_BUCKET_NAME.");
   }
-  if (apply && noUploadWritesConfirmation !== "NO_ACTIVE_UPLOAD_WRITES") {
-    throw new Error("Apply mode requires --confirm-no-upload-writes=NO_ACTIVE_UPLOAD_WRITES after upload/attachment writes are paused.");
+  if (apply && noUploadWritesConfirmation !== "NO_ACTIVE_UPLOAD_WRITES_AND_DRAFTS") {
+    throw new Error("Apply mode requires --confirm-no-upload-writes=NO_ACTIVE_UPLOAD_WRITES_AND_DRAFTS after uploads are paused and no active content-editor drafts remain.");
   }
   if (!apply && (confirmedBucket || noUploadWritesConfirmation)) {
     throw new Error("Destructive confirmations are only accepted together with --apply.");
