@@ -267,3 +267,16 @@ The public `/api/quick-check` path now has an explicit source-level transaction 
 - A source-contract regression was added for the request cap, identity context, challenge scope and absence of root-Prisma student/enrollment reads. It has not been run in this development pass.
 
 This is source-level context plumbing and transaction consistency, not an active RLS boundary. Production RLS remains disabled; transaction-local custom settings are not unforgeable against arbitrary SQL under a stolen runtime credential. Any eventual RLS rollout still requires reviewed policies, a genuinely restricted runtime role and the negative-test matrix. No SAGA Neon endpoint, compute, branch, query, migration or Production data was accessed.
+
+
+## 2026-12-29 — Public identity route follow-through
+
+Additional source-level controls were added to adjacent public identity flows:
+
+- `/api/auth/student-directory-request` now caps JSON at 4 KiB. Its eligibility/preflight reads run in a read-only transaction scoped to the exact school ID, normalized Student ID and email. The verification phase rechecks conflicts and school eligibility, consumes only the exact OTP ID + keyed binding hash, and creates the request through the same tenant-context transaction client. Root-Prisma reads and writes were removed from the route.
+- `/api/auth/class-invitation` now caps JSON at 2 KiB and delegates preview lookup to the existing exact invitation-hash, read-only capability helper instead of issuing an unscoped root-Prisma query. The join route is capped at 4 KiB.
+- `/api/auth/student-registration-name` is capped at 2 KiB. It remains a separate public roster-lookup path and is still in the route-by-route tenant-scope review; the body cap is not a substitute for a dedicated tenant lookup capability.
+- `/api/profile/email-change` and `/api/profile/security-otp` now enforce 4 KiB and 2 KiB streamed JSON caps respectively, with explicit 413 responses for oversized bodies.
+- The source-contract manifest now covers these public identity/profile endpoints plus quick-check. No test command was run.
+
+The complete public identity inventory is still open. Remaining public routes, account-management actions, page-local Server Actions, nested relation paths, raw SQL, asynchronous workers and backup/restore paths require a line-by-line authorization review. The current context helpers are preparatory source plumbing; Production RLS is still disabled, and arbitrary SQL under a stolen runtime credential can still forge transaction-local settings. No database, migration, workflow, build, deployment, secret or production configuration was changed.
