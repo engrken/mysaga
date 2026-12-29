@@ -4,8 +4,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSession } from "@/lib/auth";
 import { emailDeliveryConfigured, sendPortalEmail } from "@/lib/mailer";
-import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle } from "@/lib/rate-limit";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 
 const MAX_REQUEST_BYTES = 2 * 1024;
@@ -40,21 +40,55 @@ export async function POST(request: Request) {
   const { purpose, currentPassword } = parsed.data;
   const throttle = await checkAuthThrottle(request, `profile-security-otp:${user.id}:${purpose}`, 3);
   if (!throttle.allowed) return NextResponse.json({ error: "Too many code requests. Try again in 15 minutes." }, { status: 429 });
-  const account = await prisma.user.findFirst({ where: { id: user.id, schoolId: user.schoolId }, select: { passwordHash: true, email: true } });
+  let account: { passwordHash: string; email: string } | null = null;
+  const principal = {
+    id: user.id,
+    schoolId: user.schoolId,
+    role: user.role,
+    sessionVersion: user.sessionVersion,
+    isDemo: user.isDemo
+  } as const;
+  try {
+    account = await withSchoolPrincipalContextTransaction(principal, tx =>
+      tx.user.findFirst({
+        where: { id: user.id, schoolId: user.schoolId, role: user.role, disabledAt: null, sessionVersion: user.sessionVersion },
+        select: { passwordHash: true, email: true }
+      })
+    );
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return NextResponse.json({ error: "Your session changed. Sign in again." }, { status: 401 });
+    throw cause;
+  }
   if (!account || !(await bcrypt.compare(currentPassword, account.passwordHash))) return NextResponse.json({ error: "Your current password is incorrect." }, { status: 401 });
   const target = account.email.toLowerCase();
   if (!emailDeliveryConfigured()) return NextResponse.json({ error: "Email delivery is not configured. Contact the portal administrator." }, { status: 503 });
 
   const code = randomInt(100000, 1000000).toString();
   const codeHash = await bcrypt.hash(code, 10);
-  await prisma.$transaction(async tx => {
-    await tx.securityOtp.deleteMany({ where: { userId: user.id, purpose, usedAt: null } });
-    await tx.securityOtp.create({ data: { userId: user.id, purpose, target, codeHash, expiresAt: new Date(Date.now() + 10 * 60 * 1000) } });
-  });
   try {
-    await sendPortalEmail({ to: target, subject: "Your SAGA verification code", text: `Your verification code to change your SAGA password is ${code}.\n\nIt expires in 10 minutes and can be used once. If you did not request this code, you can ignore this email.` });
+    await withSchoolPrincipalContextTransaction(principal, async tx => {
+      await tx.securityOtp.deleteMany({ where: { userId: user.id, purpose, usedAt: null } });
+      await tx.securityOtp.create({ data: { userId: user.id, purpose, target, codeHash, expiresAt: new Date(Date.now() + 10 * 60 * 1000) } });
+    });
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return NextResponse.json({ error: "Your session changed. Sign in again." }, { status: 401 });
+    throw cause;
+  }
+  try {
+    await sendPortalEmail({
+      to: target,
+      subject: "Your SAGA verification code",
+      text: `Your verification code to change your SAGA password is ${code}.\\n\\nIt expires in 10 minutes and can be used once. If you did not request this code, you can ignore this email.`
+    });
   } catch (error) {
-    await prisma.securityOtp.deleteMany({ where: { userId: user.id, purpose, target, usedAt: null } });
+    try {
+      await withSchoolPrincipalContextTransaction(principal, tx =>
+        tx.securityOtp.deleteMany({ where: { userId: user.id, purpose, target, usedAt: null } })
+      );
+    } catch {
+      // A concurrent session revocation can prevent cleanup; this OTP expires
+      // after ten minutes and the next issuance replaces outstanding codes.
+    }
     console.error("Account security OTP email failed", error);
     return NextResponse.json({ error: "We could not send the verification code. Check the mail settings or try again later." }, { status: 503 });
   }
