@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
-import { prisma } from "@/lib/prisma";
 import { normalizePositivePhpAmount } from "@/lib/money";
 import { isTenantBillingMaintenanceEnabled, TENANT_BILLING_MAINTENANCE_MESSAGE } from "@/lib/tenant-billing-maintenance";
 import { sendPortalEmail } from "@/lib/mailer";
@@ -23,61 +22,53 @@ export async function GET() {
     { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "300" } }
   );
 
-  let dashboard: Awaited<ReturnType<typeof withTenantManagerPrincipalContextTransaction>> | null = null;
-  try {
-    dashboard = await withTenantManagerPrincipalContextTransaction({
+  const dashboard = await withTenantManagerPrincipalContextTransaction({
     id: manager.id,
     schoolId: manager.schoolId,
     email: manager.email,
     sessionVersion: manager.sessionVersion,
     configuredEmail: configuredTenantManagerEmail()
-  }, async tx => {
-      return Promise.all([
-        tx.school.findMany({
+  }, async tx => Promise.all([
+    tx.school.findMany({
+      orderBy: { createdAt: "desc" },
+      select: {
+        id: true, name: true, shortName: true, slug: true,
+        plan: true, isActive: true, subscriptionStatus: true,
+        subscriptionExpiresAt: true, createdAt: true, updatedAt: true,
+        portalTitle: true, logoText: true, primaryColor: true,
+        privacyController: true, privacyContactEmail: true, privacyPolicyUrl: true, billingEmail: true,
+        _count: { select: { subjects: true, users: true, studentDirectory: true } },
+        users: {
+          where: { role: "TEACHER" },
           orderBy: { createdAt: "desc" },
-          select: {
-            id: true, name: true, shortName: true, slug: true,
-            plan: true, isActive: true, subscriptionStatus: true,
-            subscriptionExpiresAt: true, createdAt: true, updatedAt: true,
-            portalTitle: true, logoText: true, primaryColor: true,
-            privacyController: true, privacyContactEmail: true, privacyPolicyUrl: true, billingEmail: true,
-            _count: { select: { subjects: true, users: true, studentDirectory: true } },
-            users: {
-              where: { role: "TEACHER" },
-              orderBy: { createdAt: "desc" },
-              take: 8,
-              select: { id: true, fullName: true, email: true, emailVerifiedAt: true, createdAt: true, isSchoolAdmin: true }
-            },
-            tenantPayments: { orderBy: { paidAt: "desc" }, take: 5 }
-          }
-        }),
-        tx.$queryRaw<Array<{ schoolId: string; studentSeats: bigint }>>`
-          SELECT s."schoolId" AS "schoolId", COUNT(e."id") AS "studentSeats"
-          FROM "Subject" s
-          LEFT JOIN "Enrollment" e ON e."subjectId" = s."id"
-          GROUP BY s."schoolId"
-        `,
-        tx.user.groupBy({ by: ["schoolId", "role"], _count: { _all: true } }),
-        tx.user.groupBy({
-          by: ["schoolId", "role"],
-          where: { emailVerifiedAt: { not: null } },
-          _count: { _all: true }
-        }),
-        tx.subject.groupBy({ by: ["schoolId", "isPublished"], _count: { _all: true } }),
-        tx.tenantPayment.groupBy({
-          by: ["schoolId"],
-          _sum: { amount: true },
-          _count: { _all: true }
-        })
-      ]);
-      );
-    }, { readOnly: true });
-  } catch (cause) {
-    if (cause instanceof TenantManagerPrincipalContextError) {
-      return NextResponse.json({ error: "Your platform administrator session is no longer valid. Sign in again." }, { status: 401 });
-    }
+          take: 8,
+          select: { id: true, fullName: true, email: true, emailVerifiedAt: true, createdAt: true, isSchoolAdmin: true }
+        },
+        tenantPayments: { orderBy: { paidAt: "desc" }, take: 5 }
+      }
+    }),
+    tx.$queryRaw<Array<{ schoolId: string; studentSeats: bigint }>>`
+      SELECT s."schoolId" AS "schoolId", COUNT(e."id") AS "studentSeats"
+      FROM "Subject" s
+      LEFT JOIN "Enrollment" e ON e."subjectId" = s."id"
+      GROUP BY s."schoolId"
+    `,
+    tx.user.groupBy({ by: ["schoolId", "role"], _count: { _all: true } }),
+    tx.user.groupBy({
+      by: ["schoolId", "role"],
+      where: { emailVerifiedAt: { not: null } },
+      _count: { _all: true }
+    }),
+    tx.subject.groupBy({ by: ["schoolId", "isPublished"], _count: { _all: true } }),
+    tx.tenantPayment.groupBy({
+      by: ["schoolId"],
+      _sum: { amount: true },
+      _count: { _all: true }
+    })
+  ]), { readOnly: true }).catch(cause => {
+    if (cause instanceof TenantManagerPrincipalContextError) return null;
     throw cause;
-  }
+  });
   if (!dashboard) return NextResponse.json({ error: "Your platform administrator session is no longer valid. Sign in again." }, { status: 401 });
   const [schools, enrollmentCounts, accountCounts, verifiedCounts, classCounts, paymentTotals] = dashboard;
 
