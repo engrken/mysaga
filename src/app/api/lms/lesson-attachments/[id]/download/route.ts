@@ -40,79 +40,79 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   if (!id || id.length > 128) return reply("File not found.", 404);
   const inline = new URL(request.url).searchParams.get("inline") === "1";
 
-  let lookupResult: { kind: "missing" | "locked" } | { kind: "found"; attachment: NonNullable<Awaited<ReturnType<Prisma.TransactionClient["lmsLessonAttachment"]["findFirst"]>>> };
-  try {
-    lookupResult = await telemetry.measureStage("lookup", () =>
-      withSchoolSessionReadContextTransaction({
-        id: user.id,
-        schoolId: user.schoolId,
-        role: user.role,
-        sessionVersion: user.sessionVersion,
-        isDemo: user.isDemo
-      }, async (tx: Prisma.TransactionClient) => {
-        const attachment = await tx.lmsLessonAttachment.findFirst({
-          where: {
-            id,
-            storageProvider: "CLOUDFLARE_R2",
-            fileKey: { not: null },
-            lesson: {
-              activity: {
-                type: "LESSON",
-                ...(user.role === "STUDENT" ? {
+  const lookupResult = await telemetry.measureStage("lookup", () =>
+    withSchoolSessionReadContextTransaction({
+      id: user.id,
+      schoolId: user.schoolId,
+      role: user.role,
+      sessionVersion: user.sessionVersion,
+      isDemo: user.isDemo
+    }, async (tx: Prisma.TransactionClient) => {
+      const attachment = await tx.lmsLessonAttachment.findFirst({
+        where: {
+          id,
+          storageProvider: "CLOUDFLARE_R2",
+          fileKey: { not: null },
+          lesson: {
+            activity: {
+              type: "LESSON",
+              ...(user.role === "STUDENT" ? {
+                isPublished: true,
+                OR: [{ availableAt: null }, { availableAt: { lte: new Date() } }],
+                module: {
                   isPublished: true,
-                  OR: [{ availableAt: null }, { availableAt: { lte: new Date() } }],
-                  module: {
-                    isPublished: true,
-                    subject: {
-                      schoolId: user.schoolId,
-                      enrollments: { some: { OR: activityEnrollmentIdentity(user) } }
-                    }
+                  subject: {
+                    schoolId: user.schoolId,
+                    enrollments: { some: { OR: activityEnrollmentIdentity(user) } }
                   }
-                } : {
-                  module: { subject: { schoolId: user.schoolId, teacherId: user.id } }
-                })
-              }
+                }
+              } : {
+                module: { subject: { schoolId: user.schoolId, teacherId: user.id } }
+              })
             }
-          },
-          select: {
-            fileKey: true,
-            fileName: true,
-            lesson: {
-              select: {
-                isLocked: true,
-                isPreview: true,
-                prerequisiteId: true,
-                activity: {
-                  select: {
-                    module: {
-                      select: {
-                        subject: { select: { id: true, schoolId: true, teacherId: true } }
-                      }
+          }
+        },
+        select: {
+          fileKey: true,
+          fileName: true,
+          lesson: {
+            select: {
+              isLocked: true,
+              isPreview: true,
+              prerequisiteId: true,
+              activity: {
+                select: {
+                  module: {
+                    select: {
+                      subject: { select: { id: true, schoolId: true, teacherId: true } }
                     }
                   }
                 }
               }
             }
           }
-        });
-        if (!attachment) return { kind: "missing" } as const;
-        if (user.role === "STUDENT" && attachment.lesson.isLocked && !attachment.lesson.isPreview) {
-          const prerequisiteId = attachment.lesson.prerequisiteId;
-          if (!prerequisiteId) return { kind: "locked" } as const;
-          const progress = await tx.lmsLessonProgress.findUnique({
-            where: { studentId_lessonId: { studentId: user.id, lessonId: prerequisiteId } },
-            select: { isCompleted: true }
-          });
-          if (!progress?.isCompleted) return { kind: "locked" } as const;
         }
-        return { kind: "found", attachment } as const;
-      })
-    );
-  } catch (cause) {
+      });
+      if (!attachment) return { kind: "missing" } as const;
+      if (user.role === "STUDENT" && attachment.lesson.isLocked && !attachment.lesson.isPreview) {
+        const prerequisiteId = attachment.lesson.prerequisiteId;
+        if (!prerequisiteId) return { kind: "locked" } as const;
+        const progress = await tx.lmsLessonProgress.findUnique({
+          where: { studentId_lessonId: { studentId: user.id, lessonId: prerequisiteId } },
+          select: { isCompleted: true }
+        });
+        if (!progress?.isCompleted) return { kind: "locked" } as const;
+      }
+      return { kind: "found", attachment } as const;
+    })
+  ).catch(cause => {
     if (cause instanceof SchoolPrincipalContextError) {
-      return reply("Your school account is no longer active. Sign in again.", 401);
+      return { kind: "session-invalid" } as const;
     }
     throw cause;
+  });
+  if (lookupResult.kind === "session-invalid") {
+    return reply("Your school account is no longer active. Sign in again.", 401);
   }
   if (lookupResult.kind === "missing") return reply("File not found.", 404);
   if (lookupResult.kind === "locked") return reply("Complete the prerequisite lesson before viewing or downloading this file.", 403);
