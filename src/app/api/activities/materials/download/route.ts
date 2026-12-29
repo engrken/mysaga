@@ -45,75 +45,77 @@ export async function GET(request: Request) {
   const inline = params.get("inline") === "1";
   if (!attachmentId || attachmentId.length > 128) return json("File not found.", 404);
 
-  let attachment;
-  try {
-    attachment = await telemetry.measureStage("lookup", () =>
-      withSchoolSessionReadContextTransaction({
-        id: user.id,
-        schoolId: user.schoolId,
-        role: user.role,
-        sessionVersion: user.sessionVersion,
-        isDemo: user.isDemo
-      }, async (tx: Prisma.TransactionClient) => {
-        const candidate = await tx.classActivityAttachment.findFirst({
-          where: {
-            id: attachmentId,
-            storageProvider: "CLOUDFLARE_R2",
-            fileKey: { not: null },
-            activity: {
-              ...(user.role === "STUDENT" ? { status: { in: ["OPEN", "CLOSED"] } } : {}),
-              subject: {
-                schoolId: user.schoolId,
-                ...(user.role === "TEACHER" ? { teacherId: user.id } : {})
-              }
-            }
-          },
-          select: {
-            fileKey: true,
-            fileName: true,
-            activity: {
-              select: {
-                publishAt: true,
-                availableAt: true,
-                subjectId: true,
-                subject: { select: { teacherId: true } }
-              }
+  const attachmentLookup = await telemetry.measureStage("lookup", () =>
+    withSchoolSessionReadContextTransaction({
+      id: user.id,
+      schoolId: user.schoolId,
+      role: user.role,
+      sessionVersion: user.sessionVersion,
+      isDemo: user.isDemo
+    }, async (tx: Prisma.TransactionClient) => {
+      const candidate = await tx.classActivityAttachment.findFirst({
+        where: {
+          id: attachmentId,
+          storageProvider: "CLOUDFLARE_R2",
+          fileKey: { not: null },
+          activity: {
+            ...(user.role === "STUDENT" ? { status: { in: ["OPEN", "CLOSED"] } } : {}),
+            subject: {
+              schoolId: user.schoolId,
+              ...(user.role === "TEACHER" ? { teacherId: user.id } : {})
             }
           }
-        });
-        if (!candidate?.fileKey || candidate.fileKey.includes("..") || candidate.fileKey.includes("\\")) {
-          return null;
+        },
+        select: {
+          fileKey: true,
+          fileName: true,
+          activity: {
+            select: {
+              publishAt: true,
+              availableAt: true,
+              subjectId: true,
+              subject: { select: { teacherId: true } }
+            }
+          }
         }
-        if (user.role === "TEACHER") {
-          return candidate.activity.subject.teacherId === user.id ? candidate : null;
-        }
-        const now = new Date();
-        if (!isPublicationDue(candidate.activity.publishAt, now) ||
-            (candidate.activity.availableAt && candidate.activity.availableAt > now)) {
-          return null;
-        }
-        const enrollment = await tx.enrollment.findFirst({
-          where: {
-            subjectId: candidate.activity.subjectId,
-            OR: [
-              { studentUserId: user.id },
-              ...(user.studentNumber ? [{
-                studentUserId: null,
-                studentNumber: { equals: user.studentNumber.trim(), mode: "insensitive" as const }
-              }] : [])
-            ]
-          },
-          select: { id: true }
-        });
-        return enrollment ? candidate : null;
-      })
-    );
-  } catch (cause) {
-    if (cause instanceof SchoolPrincipalContextError) {
-      return json("Your school account is no longer active. Sign in again.", 401);
-    }
-    throw cause;
+      });
+      if (!candidate?.fileKey || candidate.fileKey.includes("..") || candidate.fileKey.includes("\\")) {
+        return null;
+      }
+      if (user.role === "TEACHER") {
+        return candidate.activity.subject.teacherId === user.id ? candidate : null;
+      }
+      const now = new Date();
+      if (!isPublicationDue(candidate.activity.publishAt, now) ||
+          (candidate.activity.availableAt && candidate.activity.availableAt > now)) {
+        return null;
+      }
+      const enrollment = await tx.enrollment.findFirst({
+        where: {
+          subjectId: candidate.activity.subjectId,
+          OR: [
+            { studentUserId: user.id },
+            ...(user.studentNumber ? [{
+              studentUserId: null,
+              studentNumber: { equals: user.studentNumber.trim(), mode: "insensitive" as const }
+            }] : [])
+          ]
+        },
+        select: { id: true }
+      });
+      return enrollment ? candidate : null;
+    })
+  ).then(attachment => ({ kind: "result" as const, attachment }))
+    .catch(cause => {
+      if (cause instanceof SchoolPrincipalContextError) {
+        return { kind: "session-invalid" } as const;
+      }
+      throw cause;
+    });
+  if (attachmentLookup.kind === "session-invalid") {
+    return json("Your school account is no longer active. Sign in again.", 401);
   }
+  const attachment = attachmentLookup.attachment;
   if (!attachment) return json("File not found.", 404);
 
   try {
