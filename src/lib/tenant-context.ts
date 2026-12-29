@@ -992,3 +992,106 @@ export function withPublicStudentRegistrationNameContextTransaction<TResult>(
     )
   );
 }
+
+
+export class TenantManagerPrincipalContextError extends Error {
+  constructor() {
+    super("The authenticated platform manager identity is no longer valid.");
+    this.name = "TenantManagerPrincipalContextError";
+  }
+}
+
+export type TenantManagerTransactionPrincipal = {
+  id: string;
+  schoolId: string;
+  email: string;
+  sessionVersion: number;
+  configuredEmail: string;
+};
+
+/**
+ * Cross-school control-plane transaction. The signed manager session is
+ * revalidated against the configured unique platform identity and the
+ * manager's current school/account state while holding row locks.
+ */
+export function withTenantManagerPrincipalContextTransaction<TResult>(
+  principal: TenantManagerTransactionPrincipal,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>,
+  options: { readOnly?: boolean } = {}
+): Promise<TResult> {
+  const id = typeof principal?.id === "string" ? principal.id.trim() : "";
+  const schoolId = typeof principal?.schoolId === "string" ? principal.schoolId.trim() : "";
+  const email = typeof principal?.email === "string" ? principal.email.trim().toLowerCase() : "";
+  const configuredEmail = typeof principal?.configuredEmail === "string"
+    ? principal.configuredEmail.trim().toLowerCase() : "";
+  const sessionVersion = principal?.sessionVersion;
+  if (!id || id.length > 128 || !schoolId || schoolId.length > 255 ||
+      !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) ||
+      !configuredEmail || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(configuredEmail) ||
+      !Number.isSafeInteger(sessionVersion) || sessionVersion < 0) {
+    throw new TenantManagerPrincipalContextError();
+  }
+
+  const runTransaction = <T>(
+    callback: (transaction: Prisma.TransactionClient) => Promise<T>
+  ) => prisma.$transaction(async transaction => {
+    if (options.readOnly) await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+    return callback(transaction);
+  }, TENANT_TRANSACTION_OPTIONS);
+
+  return withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+    runTransaction,
+    "tenant-manager-identity-bootstrap-v1",
+    TENANT_CONTEXT_SETTING_NAMES.tenantManagerIdentity,
+    async transaction => {
+      const managers = await transaction.$queryRaw<Array<{
+        id: string;
+        email: string;
+        tenantManagerEmail: string | null;
+      }>>`
+        SELECT "id", "email", "tenantManagerEmail"
+        FROM "User"
+        WHERE "id" = ${id}
+          AND "schoolId" = ${schoolId}
+          AND "role" = 'TEACHER'
+          AND "disabledAt" IS NULL
+          AND "emailVerifiedAt" IS NOT NULL
+          AND "sessionVersion" = ${sessionVersion}
+        FOR SHARE
+      `;
+      const manager = managers[0];
+      if (!manager || (manager.tenantManagerEmail !== configuredEmail && email !== configuredEmail)) {
+        throw new TenantManagerPrincipalContextError();
+      }
+
+      if (manager.tenantManagerEmail !== configuredEmail) {
+        const owners = await transaction.$queryRaw<Array<{ id: string }>>`
+          SELECT "id" FROM "User"
+          WHERE "tenantManagerEmail" = ${configuredEmail}
+            AND "id" <> ${id}
+          LIMIT 1
+        `;
+        if (owners.length) throw new TenantManagerPrincipalContextError();
+      }
+
+      const schools = await transaction.$queryRaw<Array<{
+        isActive: boolean;
+        subscriptionStatus: string;
+        subscriptionExpiresAt: Date | null;
+      }>>`
+        SELECT "isActive", "subscriptionStatus", "subscriptionExpiresAt"
+        FROM "School"
+        WHERE "id" = ${schoolId}
+        FOR SHARE
+      `;
+      const school = schools[0];
+      const now = new Date();
+      if (!school || !school.isActive || school.subscriptionStatus !== "ACTIVE" ||
+          (school.subscriptionExpiresAt && school.subscriptionExpiresAt <= now)) {
+        throw new TenantManagerPrincipalContextError();
+      }
+
+      return operation(transaction);
+    }
+  );
+}
