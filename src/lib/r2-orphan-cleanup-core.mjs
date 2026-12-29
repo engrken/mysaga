@@ -5,6 +5,8 @@ export const R2_ORPHAN_CLEANUP_PREFIXES = Object.freeze([
   "activity-materials/",
   "lms-lessons/",
   "quiz-responses/",
+  "content-images/lms/",
+  "content-images/activity/",
   "class-chat-messages/",
 ]);
 
