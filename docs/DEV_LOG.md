@@ -1,3 +1,11 @@
+## 2026-12-29 — R2 cleanup hardening and provider configuration gate
+
+- R2 orphan inventory now streams each S3 listing page instead of retaining all aged candidates; apply mode rechecks references for a bounded page batch in one read-only transaction, reducing per-object database transaction churn.
+- The dedicated cross-tenant BYPASSRLS maintenance role is rejected if it can write any user table/sequence, own user relations/functions/types/extensions, create in user schemas, execute user-schema SECURITY DEFINER functions, create databases/roles, or inherit another role. Regression fixtures cover each privilege failure.
+- Apply mode requires exact bucket confirmation, a bounded delete count, upload writes paused, and no active content-editor drafts. Content Canvas attachment tables remain included in reference detection.
+- Read-only Vercel metadata confirms Node 24.x, but `R2_BUCKET_NAME` is absent from SAGA Production/Preview environment inventory while `src/lib/r2.ts` requires it. This blocks any R2 cleanup and requires the owner to confirm the actual bucket name; no value was inferred or set.
+- No SAGA Neon access, R2 mutation, Cloudflare settings change, Vercel env mutation, deployment, workflow run or test execution occurred.
+
 ## 2026-12-29 — R2 streaming inventory and Vercel configuration review
 
 - Changed the dry-run-first orphan scanner to process eligible objects incrementally, avoiding retention of the entire eligible bucket listing in memory. The seven-day minimum age, prefix allowlist, read-only cross-tenant reference scan, dedicated maintenance-role checks, exact bucket confirmation, no-active-upload-writes gate, per-object reference recheck and 1,000-delete ceiling remain intact.
