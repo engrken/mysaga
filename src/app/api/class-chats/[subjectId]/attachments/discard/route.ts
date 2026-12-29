@@ -5,6 +5,7 @@ import { findClassChatAccess, withClassChatAccessTransaction } from "@/lib/class
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
 import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
+import { isCrossOriginMutation } from "@/lib/request-origin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,6 +15,7 @@ const MAX_DISCARD_REQUEST_BYTES = 2048;
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers });
 
 export async function POST(request: Request, context: { params: Promise<{ subjectId: string }> }) {
+  if (isCrossOriginMutation(request)) return reply({ error: "Cross-origin attachment cleanup is not allowed." }, 403);
   const { subjectId } = await context.params;
   const access = await findClassChatAccess(subjectId);
   if (!access) return reply({ error: "This class conversation is not available to your account." }, 404);
