@@ -1,12 +1,15 @@
 name: Security remediation validation
 
 on:
-  push:
-    branches:
-      - security/dec-2026-hardening
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: "Type RUN_SAGA_SECURITY_VALIDATION to approve this validation run"
+        required: true
+        type: string
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: saga-security-remediation
@@ -14,7 +17,7 @@ concurrency:
 
 jobs:
   validate:
-    if: github.ref == 'refs/heads/security/dec-2026-hardening'
+    if: inputs.confirmation == 'RUN_SAGA_SECURITY_VALIDATION'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     services:
@@ -44,7 +47,7 @@ jobs:
       - name: Check out security branch
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
-          fetch-depth: 0
+          persist-credentials: false
 
       - name: Set up Node.js 24
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -52,22 +55,10 @@ jobs:
           node-version: "24"
           cache: npm
 
-      - name: Regenerate lockfile for the patched framework
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-
-      - name: Commit regenerated lockfile to this branch
+      - name: Verify package manifest and lockfile are already synchronized
         run: |
-          if git diff --quiet -- package-lock.json; then
-            echo "Lockfile already matches package.json."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add package-lock.json
-          git commit -m "chore(deps): update security lockfile [skip ci]"
-          git fetch origin security/dec-2026-hardening
-          git rebase origin/security/dec-2026-hardening
-          git push origin HEAD:security/dec-2026-hardening
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          git diff --exit-code -- package-lock.json
 
       - name: Install exact locked dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
