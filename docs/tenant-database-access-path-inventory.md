@@ -344,3 +344,15 @@ The R2 HEAD verification and signed-upload/download calls remain outside databas
 - Source-contract assertions were added/extended for these paths; not run.
 
 Important boundary: transaction-local tenant settings and query predicates are explicit application controls, not active Production RLS. Production RLS remains disabled, and the current runtime credential model has not been changed. R2/Drive upload URLs are provider capabilities with short TTLs; issuing one cannot be retroactively revoked, but later database attachment/submission association still rechecks current authorization. The remaining full API/Server Action, worker, raw SQL and background access inventory is open. No SAGA Neon, provider bucket configuration, workflow, test, build, or deployment was accessed or changed.
+
+
+## 2026-12-29 — Google class-invitation pre-email roster boundary
+
+The public Google class-invitation start handler now has a two-stage, read-only lookup:
+
+- The opaque invitation digest is resolved through the existing exact `findPublicClassInvitation` helper.
+- It then revalidates the same digest, resolved school ID and normalized Student ID in a new nested transaction-local capability. Subject expiration/draft state and school lifecycle, removal status, StudentDirectory profile and existing User account are read through the same callback transaction client.
+- The existing onboarding behavior remains: removed, disabled or mismatched identities fail closed; students without both a directory profile and account are sent to the standard school-approval registration fallback; eligible existing students can proceed to Google OAuth.
+- The route retains its 4 KiB streamed JSON cap and invitation/network throttles and no longer imports or calls root Prisma.
+
+The new helper uses only the existing invitation-hash, school-ID and student-number context keys and starts its transaction read-only. Added source-contract coverage, not executed. This is explicit source-level query scoping, not active RLS. The OAuth callback and later Drive permission synchronization still require their own full database/provider boundary review. No SAGA Neon, migration, workflow, build or deployment was performed.
