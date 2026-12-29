@@ -215,3 +215,17 @@ test("private media authorization exposes only query delegates and binds the cur
     assert.doesNotMatch(source, /\bprisma\./);
   }
 });
+
+
+test("security remediation validator is branch-scoped, manual, read-only and non-mutating", () => {
+  const workflow = read(".github/workflows/security-remediation-validation.yml");
+  assert.match(workflow, /^on:\s*\n\s+workflow_dispatch:/m);
+  assert.match(workflow, /confirmation:[\s\S]*required:\s*true/);
+  assert.match(workflow, /github\.ref == 'refs\/heads\/security\/dec-2026-hardening'/);
+  assert.match(workflow, /inputs\.confirmation == 'RUN_SAGA_SECURITY_VALIDATION'/);
+  assert.match(workflow, /^permissions:\n  contents: read\s*$/m);
+  assert.match(workflow, /persist-credentials:\s*false/);
+  assert.doesNotMatch(workflow, /^\s{2}push:/m);
+  assert.doesNotMatch(workflow, /contents:\s*write|git push/);
+  assert.match(workflow, /npm install --package-lock-only[\s\S]*git diff --exit-code -- package-lock\.json/);
+});
