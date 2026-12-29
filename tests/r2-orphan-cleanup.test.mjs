@@ -83,7 +83,9 @@ test("cleanup implementation defaults to dry-run and requires explicit bounded a
   assert.match(script, /hasSequenceWritePrivileges/);
   assert.doesNotMatch(script, /MAIN_POSTGRES_PRISMA_URL/);
   assert.match(script, /await assertSafeReferenceReadRole\(prisma\)/);
-  assert.match(script, /async function isStillReferenced/);
+  assert.match(script, /async function readReferencedKeys\(tx, candidateKeys = null\)/);
+  assert.match(script, /ANY\(\$1::text\[\]\)/);
+  assert.match(script, /const toRecheck = candidates\.slice\(0, maxDelete - applyAttempts\)/);
   assert.match(script, /DeleteObjectCommand/);
   assert.match(script, /Dry run only\. No R2 objects were changed/);
   assert.match(script, /FROM "ClassActivityAttachment"/);
@@ -104,8 +106,9 @@ test("cleanup uses the repository Prisma 7 PostgreSQL adapter and bounds listing
   assert.match(script, /SET TRANSACTION READ ONLY/);
   assert.match(script, /async function scanEligibleObjects\(client, bucket, now, minAgeHours, onEligibleObject\)/);
   assert.match(script, /scanEligibleObjects\(client, bucket, now, minAgeHours,/);
-  assert.match(script, /await onEligibleObject\(object\)/);
+  assert.match(script, /await onEligibleObjects\(eligible\)/);
   assert.doesNotMatch(script, /eligible\.push\(object\)/);
+  assert.doesNotMatch(script, /isStillReferenced/);
   assert.doesNotMatch(script, /const candidates = inScope\.filter/);
   assert.match(script, /R2_ORPHAN_CLEANUP_PREFIXES/);
   assert.match(script, /Prefix: prefix/);
