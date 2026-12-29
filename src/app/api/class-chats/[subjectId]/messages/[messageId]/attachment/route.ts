@@ -1,11 +1,11 @@
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { NextResponse } from "next/server";
-import { findClassChatAccess } from "@/lib/class-chat-access";
+import { findClassChatAccess, withClassChatAccessTransaction } from "@/lib/class-chat-access";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { isAllowedClassChatMimeType } from "@/lib/class-chat-files";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
-import { prisma } from "@/lib/prisma";
+
 import { withPortalFileDeliveryTelemetry } from "@/lib/portal-performance";
 
 export const runtime = "nodejs";
@@ -25,10 +25,12 @@ export async function GET(request: Request, context: { params: Promise<{ subject
   if (!throttle.allowed) return json("Too many file requests. Please try again shortly.", 429);
 
   const inlineRequested = new URL(request.url).searchParams.get("inline") === "1";
-  const message = await telemetry.measureStage("lookup", () => prisma.classChatMessage.findFirst({
-    where: { id: messageId, subjectId, fileKey: { not: null }, fileName: { not: null } },
-    select: { fileKey: true, fileName: true, mimeType: true }
-  }));
+  const message = await telemetry.measureStage("lookup", () =>
+    withClassChatAccessTransaction(subjectId, tx => tx.classChatMessage.findFirst({
+      where: { id: messageId, subjectId, fileKey: { not: null }, fileName: { not: null } },
+      select: { fileKey: true, fileName: true, mimeType: true }
+    }))
+  );
   if (!message?.fileKey || !message.fileName ||
       !message.fileKey.startsWith(`class-chat-messages/${subjectId}/`) ||
       message.fileKey.includes("..") || message.fileKey.includes("\\")) {
