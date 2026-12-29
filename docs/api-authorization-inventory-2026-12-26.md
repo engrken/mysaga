@@ -296,3 +296,9 @@ The following school-admin operations now use `withSchoolAdminAuthorityTransacti
 - The prior student archive/restore tranche is retained and now sits alongside these school-admin routes.
 
 Added `tests/tenant-school-admin-routes-security.test.mjs` and kept it in `test:tenant`. Source read-back confirmed the edited routes no longer import/call root Prisma and that provider email/Drive work is outside the database transaction. These contract checks have not been executed. This is a meaningful increase in reviewed route coverage, not completion of the full 129 Route Handler inventory or Server Action/page-local mutation census.
+
+## 2026-12-30 — R2 upload URL mutation controls
+
+All six private R2 presigned upload URL handlers now have same-origin mutation validation and streamed bounded JSON parsing: assignment upload, teacher activity attachment, LMS lesson attachment, LMS quiz response attachment, Content Canvas image upload, and Class Chat attachment. Content Canvas pending-image DELETE now also checks origin and uses the same 4 KiB bounded reader. The existing signed Content-Length contract remains on every presigned PUT.
+
+These are upload URL issuance/request controls, not proof of provider-side bucket quotas or lifecycle settings. No external R2 configuration was inspected or changed. Orphan cleanup remains manual and dry-run-first; no automated cron deletion or provider lifecycle rule is enabled by this source change.
