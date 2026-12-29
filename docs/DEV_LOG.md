@@ -3550,3 +3550,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Recorded its self-service teacher/student principal, same-origin and 2 KiB body controls, identity throttle, current-password recheck, generation compare-and-increment, atomic audit event and post-commit cookie clearing in the authorization inventory.
 - Confirmed the branch tree has no dedicated `actions.ts` / `action.ts` modules. Inline Server Action and page-local mutation discovery remains explicitly open; no claim of a completed full authorization audit is made.
 - The session source-contract and guarded disposable-PostgreSQL migration tests are present but remain unrun until the consolidated validation phase. No SAGA Neon, tests, lint, type-check, build, GitHub Actions, R2/Cloudflare setting, Vercel environment, deployment or production data operation was performed.
+
+
+## 2026-12-29 — Validator and upload metadata regex consistency
+
+- Corrected double-escaped email-format regular expressions in six purpose-bound tenant-context validations (Google invitation, quick-check, student-directory request, registration-name and platform-manager identity context) so the runtime checks actual whitespace and dot separators.
+- Corrected the Google Drive resumable-upload MIME validator and filename control-character/whitespace normalization regexes.
+- Added source-contract assertions for those regexes and repaired the edited test block after source read-back. Tests were not run.
+- Updated the tenant access-path inventory. No SAGA Neon, schema access, test, build, workflow, provider configuration or deployment was performed.
