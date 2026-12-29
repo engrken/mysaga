@@ -182,6 +182,25 @@ test("assignment upload endpoints cap JSON and verify assignment, enrollment and
 });
 
 
+
+test("Google class invitation validates the exact invite, school and roster inside a read-only transaction", () => {
+  const route = readFileSync(new URL("../src/app/api/auth/google/class-invitation/route.ts", import.meta.url), "utf8");
+  const context = readFileSync(new URL("../src/lib/tenant-context.ts", import.meta.url), "utf8");
+  assert.match(route, /readJsonBodyLimited\(request, 4096\)/);
+  assert.match(route, /findPublicClassInvitation\(inviteHash\)/);
+  assert.match(route, /withPublicGoogleClassInvitationRosterContextTransaction/);
+  assert.match(route, /tx\.subject\.findFirst/);
+  assert.match(route, /tx\.studentSchoolRemoval\.findFirst/);
+  assert.match(route, /tx\.studentDirectory\.findUnique/);
+  assert.match(route, /tx\.user\.findFirst/);
+  assert.doesNotMatch(route, /prisma\./);
+  assert.match(context, /export function withPublicGoogleClassInvitationRosterContextTransaction/);
+  assert.match(context, /TENANT_CONTEXT_SETTING_NAMES\.publicClassInvitationHash/);
+  assert.match(context, /TENANT_CONTEXT_SETTING_NAMES\.publicClassInvitationSchoolId/);
+  assert.match(context, /TENANT_CONTEXT_SETTING_NAMES\.publicClassInvitationStudentNumber/);
+  assert.match(context, /SET TRANSACTION READ ONLY/);
+});
+
 test("platform tenant-manager dashboard and mutations revalidate the unique manager identity", () => {
   const route = readFileSync(new URL("../src/app/api/tenant-management/schools/route.ts", import.meta.url), "utf8");
   const context = readFileSync(new URL("../src/lib/tenant-context.ts", import.meta.url), "utf8");
