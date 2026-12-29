@@ -183,6 +183,27 @@ test("assignment upload endpoints cap JSON and verify assignment, enrollment and
 
 
 
+
+test("tenant manager administrator and invoice routes use the locked platform manager principal", () => {
+  const administrators = readFileSync(new URL("../src/app/api/tenant-management/schools/[schoolId]/administrators/route.ts", import.meta.url), "utf8");
+  const invoices = readFileSync(new URL("../src/app/api/tenant-management/schools/[schoolId]/invoices/route.ts", import.meta.url), "utf8");
+  for (const [name, source] of [["administrators", administrators], ["invoices", invoices]]) {
+    assert.match(source, /withTenantManagerPrincipalContextTransaction/, name);
+    assert.match(source, /isCrossOriginMutation\(request\)/, name);
+    assert.doesNotMatch(source, /prisma\./, name);
+  }
+  assert.match(administrators, /readJsonBodyLimited\(request, 2048\)/);
+  assert.match(administrators, /tx\.user\.count/);
+  assert.match(administrators, /tx\.user\.updateMany/);
+  assert.match(administrators, /tx\.auditEvent\.create/);
+  assert.match(invoices, /readJsonBodyLimited\(request, 4096\)/);
+  assert.match(invoices, /tx\.tenantInvoice\.create/);
+  assert.match(invoices, /tx\.tenantInvoice\.updateMany/);
+  assert.match(invoices, /tx\.tenantPayment\.create/);
+  assert.match(invoices, /tx\.auditEvent\.create/);
+  assert.match(invoices, /FOR UPDATE/);
+});
+
 test("Google class invitation validates the exact invite, school and roster inside a read-only transaction", () => {
   const route = readFileSync(new URL("../src/app/api/auth/google/class-invitation/route.ts", import.meta.url), "utf8");
   const context = readFileSync(new URL("../src/lib/tenant-context.ts", import.meta.url), "utf8");
