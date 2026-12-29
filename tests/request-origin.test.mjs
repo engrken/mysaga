@@ -160,6 +160,36 @@ test("security OTP issuance rechecks account credentials and removes only its ow
 });
 
 
+
+test("assignment upload endpoints cap JSON and verify assignment, enrollment and Drive connection under the student principal", () => {
+  const submission = readFileSync(new URL("../src/app/api/submissions/route.ts", import.meta.url), "utf8");
+  const uploadUrl = readFileSync(new URL("../src/app/api/submissions/upload-url/route.ts", import.meta.url), "utf8");
+  const driveSession = readFileSync(new URL("../src/app/api/submissions/drive-upload-session/route.ts", import.meta.url), "utf8");
+  assert.match(submission, /readJsonBodyLimited\(request, MAX_SUBMISSION_REQUEST_BYTES\)/);
+  assert.match(uploadUrl, /readJsonBodyLimited\(request, MAX_UPLOAD_URL_REQUEST_BYTES\)/);
+  assert.match(uploadUrl, /withSchoolPrincipalContextTransaction/);
+  assert.match(uploadUrl, /tx\.classActivity\.findFirst/);
+  assert.match(uploadUrl, /tx\.enrollment\.findFirst/);
+  assert.match(uploadUrl, /tx\.activitySubmission\.findUnique/);
+  assert.doesNotMatch(uploadUrl, /prisma\./);
+  assert.match(driveSession, /readJsonBodyLimited\(request, MAX_DRIVE_SESSION_REQUEST_BYTES\)/);
+  assert.match(driveSession, /withSchoolPrincipalContextTransaction/);
+  assert.match(driveSession, /tx\.classActivity\.findFirst/);
+  assert.match(driveSession, /tx\.enrollment\.findMany/);
+  assert.match(driveSession, /tx\.activitySubmission\.findUnique/);
+  assert.match(driveSession, /tx\.googleDriveStudentConnection\.findUnique/);
+  assert.doesNotMatch(driveSession, /prisma\./);
+});
+
+test("LMS module rename is bounded and retains current teacher-principal context", () => {
+  const route = readFileSync(new URL("../src/app/api/lms/classes/[classId]/modules/route.ts", import.meta.url), "utf8");
+  assert.match(route, /readJsonBodyLimited\(request, MAX_MODULE_UPDATE_REQUEST_BYTES\)/);
+  assert.match(route, /withSchoolPrincipalContextTransaction/);
+  assert.match(route, /tx\.lmsModule\.update/);
+  assert.match(route, /tx\.auditEvent\.create/);
+  assert.doesNotMatch(route, /prisma\./);
+});
+
 test("profile PATCH updates user and school metadata through a bounded principal transaction", () => {
   const route = readFileSync(new URL("../src/app/api/profile/route.ts", import.meta.url), "utf8");
   assert.match(route, /readJsonBodyLimited\(request, MAX_PROFILE_REQUEST_BYTES\)/);
