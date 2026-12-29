@@ -844,6 +844,43 @@ export function withSchoolPrincipalContextTransaction<TResult>(
   );
 }
 
+/**
+ * Runs authenticated school-scoped read work while holding the current User
+ * and School rows shared-locked. Unlike the general principal transaction,
+ * this helper permits demo sessions but makes the entire callback read-only.
+ * The signed session generation is mandatory and is revalidated inside the
+ * transaction so a concurrent account-wide revocation cannot race the lookup.
+ */
+export function withSchoolSessionReadContextTransaction<TResult>(
+  principal: SchoolTransactionPrincipal & { sessionVersion: number },
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  if (!principal.schoolId || !Number.isSafeInteger(principal.sessionVersion) || principal.sessionVersion < 0) {
+    throw new SchoolPrincipalContextError();
+  }
+
+  const runTransaction = <T>(
+    callback: (transaction: Prisma.TransactionClient) => Promise<T>
+  ) => prisma.$transaction(async transaction => {
+    await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+    return callback(transaction);
+  }, TENANT_TRANSACTION_OPTIONS);
+
+  // runWithValidatedSchoolPrincipal is shared with mutation-capable principals;
+  // this read-only wrapper bypasses only its outer demo write restriction.
+  // The database transaction itself rejects all writes from the callback.
+  return withTransactionLocalTenantContext(
+    runTransaction,
+    principal.schoolId,
+    TENANT_CONTEXT_SETTING_NAMES.school,
+    contextualTransaction => runWithValidatedSchoolPrincipal(
+      contextualTransaction,
+      { ...principal, isDemo: false },
+      operation
+    )
+  );
+}
+
 
 export type PublicStudentQuickCheckScope = {
   schoolId: string;
