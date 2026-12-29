@@ -4,6 +4,19 @@
 **Base:** current `main` reviewed at `3b716912775d56ea42337b41dd620ca928196cc5`  
 **Purpose:** implementation readiness and release-gate record. This is not a Production certification.
 
+## Phase status matrix
+
+| Phase item | Current status | Remaining gate |
+|---|---|---|
+| Next.js upgrade | Current main is on Next.js 16.5.3; no additional version bump identified in this review. | Run final build/test on frozen branch. |
+| Vercel Node runtime | Project runtime and repository engine are Node 24.x. | No runtime change needed. |
+| R2 upload-size enforcement | Six presigned PUT routes bind validated `ContentLength` and sign it. | Final validation and quota design. |
+| R2 bucket configuration | **Blocked:** `R2_BUCKET_NAME` is absent from Vercel Production/Preview inventory. | Owner must confirm exact bucket name; provider token/bucket/lifecycle review unavailable. |
+| R2 orphan cleanup | Dry-run-first, paginated, bounded, reference-aware and privilege-gated implementation hardened on overnight branch. | Tests not run; no R2/Neon execution; active-draft gate and exact bucket still required. |
+| Account-wide session revocation | Implemented in Draft PR #416; test fixes isolated on a PR-head branch. | Migration not applied; rerun final checks only after freeze. |
+| Authorization inventory | 11 high-risk paths reviewed. | 128 API handlers and nested side effects remain. |
+| Quotas, lifecycle, recovery | Design/release gates documented. | Aggregate quotas, provider lifecycle review and restore rehearsal remain open. |
+
 ## Current implementation stack
 
 - **Draft PR #416:** account-wide session revocation. The additive `User.sessionVersion` migration, JWT generation check, password-confirmed same-origin revocation route, account-scoped throttle, audit event and session-cookie clearing are implemented in source. Not merged, deployed or validated on the exact head.
