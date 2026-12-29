@@ -128,7 +128,7 @@ test("profile password, email-change and security-OTP operations stay inside the
     assert.match(source, /withSchoolPrincipalContextTransaction/, name);
     assert.doesNotMatch(source, /prisma\./, name);
   }
-  assert.match(password, /code: z\.string\(\)\.regex\(\/\^\\d\{6\}\$\//);
+  assert.ok(password.includes(String.raw`code: z.string().regex(/^\d{6}$/)`));
   assert.match(password, /tx\.securityOtp\.updateMany/);
   assert.match(password, /tx\.securityOtp\.findFirst/);
   assert.match(emailChange, /tx\.user\.findUnique/);
