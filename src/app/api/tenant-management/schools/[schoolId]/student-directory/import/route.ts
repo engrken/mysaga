@@ -12,7 +12,7 @@ import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-bod
 import { checkAuthThrottle, clearAuthThrottle } from "@/lib/rate-limit";
 
 type Context = { params: Promise<{ schoolId: string }> };
-const MAX_REQUEST_BYTES = 256 * 1024;
+const MAX_REQUEST_BYTES = 1024 * 1024;
 
 type SchoolAdminSession = NonNullable<Awaited<ReturnType<typeof requireSchoolAdmin>>>;
 function authorityFor(manager: SchoolAdminSession): SchoolAdminAuthorityPrincipal {
