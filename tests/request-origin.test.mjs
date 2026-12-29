@@ -55,6 +55,10 @@ test("sensitive JSON routes use explicit streamed byte caps", () => {
     ["../src/app/api/auth/class-invitation/join/route.ts", /readJsonBodyLimited\(request, 4096\)/],
     ["../src/app/api/auth/student-registration-name/route.ts", /readJsonBodyLimited\(request, 2048\)/],
     ["../src/app/api/auth/student-directory-request/route.ts", /readJsonBodyLimited\(request, 4096\)/],
+    ["../src/app/api/auth/demo/route.ts", /readJsonBodyLimited\(request, MAX_REQUEST_BYTES\)/],
+    ["../src/app/api/teacher/scores/route.ts", /readJsonBodyLimited\(request, 2048\)/],
+    ["../src/app/api/lms/live-quiz/join/route.ts", /readJsonBodyLimited\(request, 2048\)/],
+    ["../src/app/api/lms/quizzes/[id]/answer-release/route.ts", /readJsonBodyLimited\(request, 2048\)/],
     ["../src/app/api/auth/class-invitation/route.ts", /readJsonBodyLimited\(request, 2048\)/],
     ["../src/app/api/auth/class-invitation/join/route.ts", /readJsonBodyLimited\(request, 4096\)/],
     ["../src/app/api/auth/student-registration-name/route.ts", /readJsonBodyLimited\(request, 2048\)/],
@@ -101,5 +105,16 @@ test("public student-directory requests bind preflight, OTP consumption and crea
 test("public class invitation preview uses the exact token-hash read capability", () => {
   const route = readFileSync(new URL("../src/app/api/auth/class-invitation/route.ts", import.meta.url), "utf8");
   assert.match(route, /findPublicClassInvitation\(digest\)/);
+  assert.doesNotMatch(route, /prisma\./);
+});
+
+
+test("LMS answer-release mutation revalidates the teacher inside its school transaction", () => {
+  const route = readFileSync(new URL("../src/app/api/lms/quizzes/[id]/answer-release/route.ts", import.meta.url), "utf8");
+  assert.match(route, /withSchoolPrincipalContextTransaction/);
+  assert.match(route, /tx\.lmsQuiz\.findUnique/);
+  assert.match(route, /tx\.subject\.findFirst/);
+  assert.match(route, /tx\.lmsQuiz\.update/);
+  assert.match(route, /sessionVersion: teacher\.sessionVersion/);
   assert.doesNotMatch(route, /prisma\./);
 });
