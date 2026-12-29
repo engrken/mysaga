@@ -3467,3 +3467,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Student-directory request preflight now uses a read-only school/student-number/email transaction context. OTP challenge consumption, final conflict rechecks, active-school validation and request creation now run on the same contextual transaction client. No root-Prisma access remains in that route.
 - Added source-contract assertions to the existing request-origin test file. The tests are intentionally not executed until the development tranche is complete.
 - Updated the tenant-database access inventory. SAGA Neon remains unavailable and unused; no migration/schema query, workflow, build, deployment, paid service, or production change was performed.
+
+
+## 2026-12-29 — LMS mutation and request-size follow-through
+
+- Added 2 KiB streamed JSON caps to demo sign-in, teacher score update, Live Quiz join and LMS answer release. Existing lesson-progress cap was verified and retained.
+- Migrated LMS answer-release update into `withSchoolPrincipalContextTransaction`; quiz lookup, teacher-owned class check and update use the supplied transaction client. Stale/invalid teacher principals fail closed.
+- Extended source-contract coverage for route caps and answer-release principal scope. No test command was run.
+- Updated the authorization inventory. SAGA Neon, builds, workflows, production environment and deployments remain untouched.
