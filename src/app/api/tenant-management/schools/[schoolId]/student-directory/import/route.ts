@@ -1,11 +1,39 @@
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
-import { requireSchoolAdmin } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { configuredTenantManagerEmail, requireSchoolAdmin } from "@/lib/auth";
+import {
+  SchoolPrincipalContextError,
+  withSchoolAdminAuthorityTransaction,
+  type SchoolAdminAuthorityPrincipal,
+} from "@/lib/tenant-context";
+import { isCrossOriginMutation } from "@/lib/request-origin";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import { checkAuthThrottle, clearAuthThrottle } from "@/lib/rate-limit";
 
 type Context = { params: Promise<{ schoolId: string }> };
+const MAX_REQUEST_BYTES = 256 * 1024;
+
+type SchoolAdminSession = NonNullable<Awaited<ReturnType<typeof requireSchoolAdmin>>>;
+function authorityFor(manager: SchoolAdminSession): SchoolAdminAuthorityPrincipal {
+  if (manager.role !== "TEACHER" || !Number.isSafeInteger(manager.sessionVersion) || manager.sessionVersion < 0) {
+    throw new SchoolPrincipalContextError();
+  }
+  return {
+    id: manager.id,
+    schoolId: manager.schoolId,
+    role: "TEACHER",
+    sessionVersion: manager.sessionVersion,
+    isDemo: manager.isDemo,
+    email: manager.email,
+    isTenantManager: manager.isTenantManager,
+    configuredTenantManagerEmail: configuredTenantManagerEmail(),
+  };
+}
+
+function reply(body: unknown, status = 200) {
+  return NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
+}
 const rowSchema = z.object({
   line: z.number().int().min(2).max(10000).optional(),
   studentNumber: z.string().trim().min(1).max(40),
@@ -24,22 +52,29 @@ const importSchema = z.object({
 });
 
 export async function POST(request: Request, { params }: Context) {
+  if (isCrossOriginMutation(request)) return reply({ error: "Cross-origin directory imports are not allowed." }, 403);
   const { schoolId } = await params;
   const manager = await requireSchoolAdmin(schoolId);
-  if (!manager) return NextResponse.json({ error: "School administrator access is required." }, { status: 403 });
-  const parsed = importSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: "Check the student rows, confirmation, and current password. Up to 250 valid rows may be imported at a time." }, { status: 400 });
+  if (!manager) return reply({ error: "School administrator access is required." }, 403);
+
+  let rawBody: unknown;
+  try {
+    rawBody = await readJsonBodyLimited(request, MAX_REQUEST_BYTES);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    return reply(
+      { error: tooLarge ? "Import request is too large." : "Invalid request body." },
+      tooLarge ? 413 : 400
+    );
+  }
+  const parsed = importSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return reply({ error: "Check the student rows, confirmation, and current password. Up to 250 valid rows may be imported at a time." }, 400);
+  }
 
   const throttle = await checkAuthThrottle(request, "tenant-student-directory-import:" + manager.id, 4, undefined, "identity");
-  if (!throttle.allowed) return NextResponse.json({ error: "Too many import attempts. Try again in 15 minutes." }, { status: 429 });
-  const credentials = await prisma.user.findUnique({
-    where: { id: manager.id, email: manager.email, role: "TEACHER" },
-    select: { passwordHash: true }
-  });
-  if (!credentials || !(await bcrypt.compare(parsed.data.currentPassword, credentials.passwordHash))) {
-    return NextResponse.json({ error: "Your current administrator password is incorrect." }, { status: 401 });
-  }
-  await clearAuthThrottle(throttle.key);
+  if (!throttle.allowed) return reply({ error: "Too many import attempts. Try again in 15 minutes." }, 429);
+  const principal = authorityFor(manager);
 
   const normalizedRows = parsed.data.rows.map((row, index) => ({
     line: row.line ?? index + 2,
@@ -53,7 +88,23 @@ export async function POST(request: Request, { params }: Context) {
     section: row.section?.trim() || "A"
   }));
 
-  const result = await prisma.$transaction(async tx => {
+  try {
+    const outcome = await withSchoolAdminAuthorityTransaction(principal, schoolId, async tx => {
+      const credentials = await tx.user.findFirst({
+        where: {
+          id: manager.id,
+          schoolId: manager.schoolId,
+          role: "TEACHER",
+          disabledAt: null,
+          emailVerifiedAt: { not: null },
+          sessionVersion: manager.sessionVersion,
+        },
+        select: { passwordHash: true },
+      });
+      if (!credentials || !(await bcrypt.compare(parsed.data.currentPassword, credentials.passwordHash))) {
+        return { passwordValid: false as const };
+      }
+
     const skipped: { line: number; studentNumber: string; reason: string }[] = [];
     const seenNumbers = new Set<string>(), seenEmails = new Set<string>();
     const uniqueRows: typeof normalizedRows = [];
@@ -143,8 +194,23 @@ export async function POST(request: Request, { params }: Context) {
         }
       });
     }
-    return { createdCount, skippedCount, skipped: skipped.slice(0, 100) };
-  }, { timeout: 10000 });
+    return { passwordValid: true as const, createdCount, skippedCount, skipped: skipped.slice(0, 100) };
+    });
 
-  return NextResponse.json({ ok: true, ...result }, { headers: { "Cache-Control": "no-store" } });
+    if (!outcome.passwordValid) {
+      return reply({ error: "Your current administrator password is incorrect or your session is no longer current." }, 401);
+    }
+    try { await clearAuthThrottle(throttle.key); } catch { /* best-effort throttle cleanup */ }
+    return reply({
+      ok: true,
+      createdCount: outcome.createdCount,
+      skippedCount: outcome.skippedCount,
+      skipped: outcome.skipped,
+    });
+  } catch (error) {
+    if (error instanceof SchoolPrincipalContextError) {
+      return reply({ error: "Your administrator session or school access is no longer valid. Sign in again." }, 401);
+    }
+    throw error;
+  }
 }
