@@ -153,9 +153,9 @@ async function isStillReferenced(prisma, key) {
   return rows[0]?.referenced === true;
 }
 
-async function listEligibleObjects(client, bucket, now) {
-  const eligible = [];
+async function scanEligibleObjects(client, bucket, now, onEligibleObject) {
   let scannedObjects = 0;
+  let eligibleObjects = 0;
   for (const prefix of R2_ORPHAN_CLEANUP_PREFIXES) {
     let continuationToken;
     do {
@@ -168,7 +168,9 @@ async function listEligibleObjects(client, bucket, now) {
       const contents = page.Contents ?? [];
       scannedObjects += contents.length;
       for (const object of contents) {
-        if (isEligibleR2OrphanCandidate(object, now, minAgeHours)) eligible.push(object);
+        if (!isEligibleR2OrphanCandidate(object, now, minAgeHours)) continue;
+        eligibleObjects += 1;
+        await onEligibleObject(object);
       }
       continuationToken = page.IsTruncated ? page.NextContinuationToken : undefined;
       if (page.IsTruncated && !continuationToken) {
@@ -176,7 +178,7 @@ async function listEligibleObjects(client, bucket, now) {
       }
     } while (continuationToken);
   }
-  return { scannedObjects, eligible };
+  return { scannedObjects, eligibleObjects };
 }
 
 function validateOptions(bucket) {
@@ -215,41 +217,38 @@ async function main() {
     await assertSafeReferenceReadRole(prisma);
     const client = getR2Client();
     const now = Date.now();
-    const [inventory, referencedKeys] = await Promise.all([
-      listEligibleObjects(client, bucket, now),
-      withReadOnlyTransaction(prisma, readReferencedKeys),
-    ]);
-
-    const inScope = inventory.eligible;
-    const candidates = inScope.filter(object =>
-      typeof object.Key === "string" && !referencedKeys.has(object.Key)
-    );
-
+    const referencedKeys = await withReadOnlyTransaction(prisma, readReferencedKeys);
     const report = {
       mode: apply ? "apply" : "dry-run",
       bucket,
       minimumAgeHours: minAgeHours,
       maximumDeletes: maxDelete,
-      scannedObjects: inventory.scannedObjects,
-      oldAllowlistedObjects: inScope.length,
-      referencedObjects: inScope.length - candidates.length,
-      orphanCandidates: candidates.length,
+      scannedObjects: 0,
+      oldAllowlistedObjects: 0,
+      referencedObjects: 0,
+      orphanCandidates: 0,
       deleted: 0,
       skippedAfterRecheck: 0,
       failed: 0,
     };
+    let applyAttempts = 0;
 
-    if (!apply) {
-      console.log(JSON.stringify(report, null, 2));
-      console.log("Dry run only. No R2 objects were changed.");
-      return;
-    }
-
-    for (const object of candidates.slice(0, maxDelete)) {
+    // Process each aged object as it arrives. Never retain the full bucket's
+    // eligible-object list in memory; the database reference set is read-only.
+    const inventory = await scanEligibleObjects(client, bucket, now, async object => {
       const key = object.Key;
+      if (referencedKeys.has(key)) {
+        report.referencedObjects += 1;
+        return;
+      }
+
+      report.orphanCandidates += 1;
+      if (!apply || applyAttempts >= maxDelete) return;
+      applyAttempts += 1;
+
       if (await isStillReferenced(prisma, key)) {
         report.skippedAfterRecheck += 1;
-        continue;
+        return;
       }
       try {
         await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
@@ -257,10 +256,16 @@ async function main() {
       } catch {
         report.failed += 1;
       }
-    }
+    });
 
+    report.scannedObjects = inventory.scannedObjects;
+    report.oldAllowlistedObjects = inventory.eligibleObjects;
     console.log(JSON.stringify(report, null, 2));
-    if (candidates.length > maxDelete) {
+    if (!apply) {
+      console.log("Dry run only. No R2 objects were changed.");
+      return;
+    }
+    if (report.orphanCandidates > maxDelete) {
       console.log("Delete limit reached. Review the next dry-run report before another apply run.");
     }
   } finally {
