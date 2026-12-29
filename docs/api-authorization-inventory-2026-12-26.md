@@ -257,3 +257,8 @@ Four protected R2 GET handlers now use `withSchoolSessionReadContextTransaction`
 The helper binds the signed session's exact school/user/role/session generation to the same transaction that revalidates and shared-locks the User and School rows. This prevents a concurrent session-generation revocation from racing the authorization lookup. Its callback is SELECT-only by contract; PostgreSQL cannot combine a READ ONLY transaction with the required `FOR SHARE` locks, so source callers must preserve the no-write invariant. Signed R2 reads remain short-lived (180 seconds) after authorization; already-issued URLs can remain usable until expiry and are not synchronously revoked by a later session-generation increment.
 
 The content-image retrieval route and remaining R2 media/download handlers still need individual transaction-bound review. This is a targeted improvement, not completion of the full 129-route authorization inventory. Source-contract coverage was added; tests remain deferred.
+
+
+## 2026-12-29 — Query-only transaction surface for protected R2 downloads
+
+The session-bound helper now exposes a TypeScript transaction projection containing only `findFirst`, `findUnique`, `findMany` and `count` methods for the seven delegates used by submission, lesson attachment, quiz response, activity material and enrollment authorization. Mutation methods are absent from the callback type. The helper still uses a normal transaction to permit the `FOR SHARE` locks that serialize against session revocation; it must not be changed to PostgreSQL READ ONLY mode. Four download handlers use this restricted projection. Source assertions were updated; validation remains deferred.
