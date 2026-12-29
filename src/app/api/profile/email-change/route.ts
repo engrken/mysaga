@@ -11,11 +11,13 @@ import {
 import { emailDeliveryConfigured, sendPortalEmail } from "@/lib/mailer";
 import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle } from "@/lib/rate-limit";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 
 const details = z.object({
   currentPassword: z.string().min(1).max(100),
   newEmail: z.string().trim().email().max(200)
 });
+const MAX_REQUEST_BYTES = 4 * 1024;
 const schema = z.discriminatedUnion("action", [
   details.extend({ action: z.literal("send") }),
   details.extend({
@@ -29,7 +31,18 @@ const schema = z.discriminatedUnion("action", [
 export async function POST(request: Request) {
   const user = await getSession();
   if (!user) return NextResponse.json({ error: "Sign in again to change your email." }, { status: 401 });
-  const parsed = schema.safeParse(await request.json().catch(() => null));
+  let rawBody: unknown;
+  try {
+    rawBody = await readJsonBodyLimited(request, MAX_REQUEST_BYTES);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    return NextResponse.json({
+      error: tooLarge
+        ? "The email-change request is too large."
+        : "Enter your current password, a valid new email, and both six-digit codes when confirming."
+    }, { status: tooLarge ? 413 : 400 });
+  }
+  const parsed = schema.safeParse(rawBody);
   if (!parsed.success) return NextResponse.json({ error: "Enter your current password, a valid new email, and both six-digit codes when confirming." }, { status: 400 });
 
   const input = parsed.data;
