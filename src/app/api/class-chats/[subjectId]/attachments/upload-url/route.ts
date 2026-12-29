@@ -4,6 +4,7 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { findClassChatAccess } from "@/lib/class-chat-access";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { resolveClassChatMimeType } from "@/lib/class-chat-files";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
@@ -17,6 +18,7 @@ const schema = z.object({
   fileType: z.string().trim().max(255).default("application/octet-stream"),
   fileSize: z.number().int().min(1).max(5 * 1024 * 1024)
 });
+const MAX_UPLOAD_URL_REQUEST_BYTES = 4096;
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers });
 
 export async function POST(request: Request, context: { params: Promise<{ subjectId: string }> }) {
@@ -27,7 +29,14 @@ export async function POST(request: Request, context: { params: Promise<{ subjec
     if (access.user.role === "TEACHER" || access.user.role === "STUDENT") telemetry.setRole(access.user.role);
 
     const prepared = await telemetry.measureStage("lookup", async () => {
-      const parsed = schema.safeParse(await request.json().catch(() => null));
+      let rawBody: unknown;
+      try {
+        rawBody = await readJsonBodyLimited(request, MAX_UPLOAD_URL_REQUEST_BYTES);
+      } catch (cause) {
+        const tooLarge = cause instanceof RequestBodyTooLargeError;
+        return { kind: "response" as const, response: reply({ error: tooLarge ? "The attachment request is too large." : "Choose a file smaller than 5 MB." }, tooLarge ? 413 : 400) };
+      }
+      const parsed = schema.safeParse(rawBody);
       if (!parsed.success) return { kind: "response" as const, response: reply({ error: "Choose a file smaller than 5 MB." }, 400) };
       const file = parsed.data;
       const mimeType = resolveClassChatMimeType(file.fileName, file.fileType);
