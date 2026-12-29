@@ -311,3 +311,12 @@ Source-contract assertions now require no root-Prisma access in these three prof
 - Source-contract tests cover the dedicated read-only route scope and exact-row cleanup; not run.
 
 The public identity surface has been further narrowed, but full route and Server Action inventory remains open. These transaction-local scope helpers are preparatory plumbing and explicit query scoping, not active Production RLS. No SAGA Neon access, migration, workflow, build or deployment was performed.
+
+
+## 2026-12-29 — Profile and school-announcement mutation boundaries
+
+- `PATCH /api/profile` now enforces a 1 MiB streamed JSON cap (preserving its bounded but relatively large grade-component configuration payload) and performs the user/profile, school letterhead and audit writes through `withSchoolPrincipalContextTransaction`. A revoked/stale principal fails closed with 401. The existing faculty-only field gate and unique Faculty ID response remain intact.
+- `POST /api/school-announcements` now enforces a 96 KiB streamed JSON cap (covering the 12,000-character announcement field and JSON escaping) and creates the announcement plus audit event in one school-principal transaction. Stale teacher sessions return 401.
+- Added source-contract checks in `tests/request-origin.test.mjs`; not executed.
+
+The announcement GET is still a scoped read through the authenticated user's school filter; this entry concerns the POST mutation only. The overall 128-route review remains incomplete. No database, migration, workflow, build or deployment was performed.
