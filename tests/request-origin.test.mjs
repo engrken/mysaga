@@ -48,6 +48,7 @@ test("sensitive JSON routes use explicit streamed byte caps", () => {
     ["../src/app/api/auth/register/route.ts", /readJsonBodyLimited\(request, 16 \* 1024\)/],
     ["../src/app/api/auth/forgot-password/route.ts", /readJsonBodyLimited\(request, 4 \* 1024\)/],
     ["../src/app/api/auth/reset-password/route.ts", /readJsonBodyLimited\(request, 4 \* 1024\)/],
+    ["../src/app/api/quick-check/route.ts", /readJsonBodyLimited\(request, 4 \* 1024\)/],
     ["../src/app/api/lms/live-quiz/sessions/[sessionId]/answers/route.ts", /readJsonBodyLimited\(request, 16 \* 1024\)/],
     ["../src/app/api/lms/quizzes/[id]/submit/route.ts", /readJsonBodyLimited\(request, 4 \* 1024\)/],
     ["../src/app/api/teacher/subjects/[subjectId]/bulk-scores/route.ts", /readJsonBodyLimited\(request, 2 \* 1024 \* 1024\)/],
@@ -56,4 +57,16 @@ test("sensitive JSON routes use explicit streamed byte caps", () => {
     const source = readFileSync(new URL(path, import.meta.url), "utf8");
     assert.match(source, pattern, path);
   }
+});
+
+
+test("public quick-check keeps OTP consumption and grade reads in one school identity transaction", () => {
+  const route = readFileSync(new URL("../src/app/api/quick-check/route.ts", import.meta.url), "utf8");
+  assert.match(route, /readJsonBodyLimited\\(request, 4 \\* 1024\\)/);
+  assert.match(route, /withPublicStudentQuickCheckContextTransaction/);
+  assert.match(route, /withPublicEmailChallengeContextInTransaction/);
+  assert.match(route, /emailChallengeBindingHash\\(binding\\)/);
+  assert.match(route, /challengeTx => consumeEmailChallenge/);
+  assert.match(route, /tx\\.enrollment\\.findMany/);
+  assert.doesNotMatch(route, /prisma\\.(studentSchoolRemoval|studentDirectory|user|enrollment)\\./);
 });
