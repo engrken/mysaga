@@ -9,7 +9,6 @@ import {
   withSchoolPrincipalContextTransaction
 } from "@/lib/tenant-context";
 import { emailDeliveryConfigured, sendPortalEmail } from "@/lib/mailer";
-import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 
@@ -49,20 +48,47 @@ export async function POST(request: Request) {
   const throttle = await checkAuthThrottle(request, `profile-email-change:${input.action}:${user.id}`, input.action === "send" ? 3 : 8, undefined, "identity");
   if (!throttle.allowed) return NextResponse.json({ error: "Too many email change attempts. Try again in 15 minutes." }, { status: 429 });
 
-  const account = await prisma.user.findUnique({
-    where: { id: user.id, schoolId: user.schoolId, email: user.email, emailVerifiedAt: { not: null } },
-    select: { email: true, emailIdentityChangedAt: true, passwordHash: true, role: true, tenantManagerEmail: true }
-  });
+  const newEmail = input.newEmail.toLowerCase();
+  let account: {
+    email: string;
+    emailIdentityChangedAt: Date | null;
+    passwordHash: string;
+    role: string;
+    tenantManagerEmail: string | null;
+  } | null = null;
+  let duplicate = false;
+  try {
+    const lookup = await withSchoolPrincipalContextTransaction({
+      id: user.id,
+      schoolId: user.schoolId,
+      role: user.role,
+      sessionVersion: user.sessionVersion,
+      isDemo: user.isDemo
+    }, async tx => {
+      const currentAccount = await tx.user.findUnique({
+        where: { id: user.id, schoolId: user.schoolId, email: user.email, emailVerifiedAt: { not: null } },
+        select: { email: true, emailIdentityChangedAt: true, passwordHash: true, role: true, tenantManagerEmail: true }
+      });
+      const emailInUse = currentAccount && newEmail !== currentAccount.email.toLowerCase()
+        ? await tx.user.findFirst({
+            where: { schoolId: user.schoolId, email: { equals: newEmail, mode: "insensitive" } },
+            select: { id: true }
+          })
+        : null;
+      return { account: currentAccount, duplicate: emailInUse !== null };
+    });
+    account = lookup.account;
+    duplicate = lookup.duplicate;
+  } catch (error) {
+    if (error instanceof SchoolPrincipalContextError) {
+      return NextResponse.json({ error: "Your session changed. Sign in again before changing your email." }, { status: 401 });
+    }
+    throw error;
+  }
   if (!account || !(await bcrypt.compare(input.currentPassword, account.passwordHash))) {
     return NextResponse.json({ error: "Your current password is incorrect or your session changed." }, { status: 401 });
   }
-
-  const newEmail = input.newEmail.toLowerCase();
   if (newEmail === account.email.toLowerCase()) return NextResponse.json({ error: "That is already your sign-in email." }, { status: 409 });
-  const duplicate = await prisma.user.findFirst({
-    where: { schoolId: user.schoolId, email: { equals: newEmail, mode: "insensitive" } },
-    select: { id: true }
-  });
   if (duplicate) return NextResponse.json({ error: "An account in this school already uses that email." }, { status: 409 });
 
   const managerIdentity = await tenantManagerIdentity(account);
