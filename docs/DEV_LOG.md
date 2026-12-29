@@ -1,3 +1,10 @@
+## 2026-12-29 — R2 streaming inventory and Vercel configuration review
+
+- Changed the dry-run-first orphan scanner to process eligible objects incrementally, avoiding retention of the entire eligible bucket listing in memory. The seven-day minimum age, prefix allowlist, read-only cross-tenant reference scan, dedicated maintenance-role checks, exact bucket confirmation, no-active-upload-writes gate, per-object reference recheck and 1,000-delete ceiling remain intact.
+- Verified Content Canvas saved-image references are represented by `ClassActivityAttachment` and `LmsLessonAttachment`; both remain in the reference query and now have explicit source-contract assertions.
+- Read-only Vercel inspection confirms the SAGA project Node runtime is `24.x` and region `sin1`, matching repository configuration. The Production/Preview environment inventory is missing `R2_BUCKET_NAME` even though `src/lib/r2.ts` requires it; this is a blocking configuration gate, not a value to guess or silently set.
+- No R2 objects, Cloudflare settings, credentials, SAGA Neon resources, Vercel environment variables, deployments or workflows were changed. Tests remain deferred until the implementation freeze.
+
 ## 2026-12-29 — Overnight closeout planning and stale audit-reference correction
 
 - Reconciled the SAGA authorization inventory against current main commit `3b716912775d56ea42337b41dd620ca928196cc5`; corrected the snapshot SHA/date and replaced stale PR #365 references with current Draft PR #416.
