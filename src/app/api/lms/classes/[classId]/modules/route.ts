@@ -1,12 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import { assertActivitiesActionAllowed, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const MAX_MODULE_UPDATE_REQUEST_BYTES = 4096;
 const moduleUpdateSchema = z.object({
   moduleId: z.string().trim().min(1).max(128),
   title: z.string().trim().min(1).max(160)
@@ -23,12 +25,25 @@ export async function PATCH(request: Request, context: { params: Promise<{ class
     return NextResponse.json({ error: "Course module changes are disabled in the current Activities mode." }, { status: 423 });
   }
 
-  const parsed = moduleUpdateSchema.safeParse(await request.json().catch(() => null));
+  let rawBody: unknown;
+  try {
+    rawBody = await readJsonBodyLimited(request, MAX_MODULE_UPDATE_REQUEST_BYTES);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    return NextResponse.json({ error: tooLarge ? "The module update request is too large." : "Enter a valid course module title." }, { status: tooLarge ? 413 : 400 });
+  }
+  const parsed = moduleUpdateSchema.safeParse(rawBody);
   if (!parsed.success) return NextResponse.json({ error: "Enter a valid course module title." }, { status: 400 });
 
   const { classId } = await context.params;
   try {
-    const result = await prisma.$transaction(async tx => {
+    const result = await withSchoolPrincipalContextTransaction({
+      id: teacher.id,
+      schoolId: teacher.schoolId,
+      role: "TEACHER",
+      sessionVersion: teacher.sessionVersion,
+      isDemo: false
+    }, async tx => {
       const locked = await tx.$queryRaw<Array<{ gradeStatus: string }>>`
         SELECT "gradeStatus" FROM "Subject"
         WHERE id = ${classId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId}
@@ -69,6 +84,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ class
     }
     return NextResponse.json({ ok: true, module: result.module });
   } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return NextResponse.json({ error: "Your school account is no longer active. Sign in again." }, { status: 401 });
     const message = cause instanceof Error ? cause.message : "";
     console.error("LMS module update failed:", message);
     return NextResponse.json({ error: "The course module could not be updated. Try again." }, { status: 500 });
