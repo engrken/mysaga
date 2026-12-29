@@ -91,11 +91,15 @@ test("cleanup uses the repository Prisma 7 PostgreSQL adapter and bounds listing
   assert.match(script, /from "\.\.\/src\/generated\/prisma\/client\.ts"/);
   assert.match(script, /new PrismaClient\(\{ adapter \}\)/);
   assert.match(script, /SET TRANSACTION READ ONLY/);
-  assert.match(script, /async function listEligibleObjects/);
+  assert.match(script, /async function scanEligibleObjects/);
+  assert.match(script, /await onEligibleObject\(object\)/);
+  assert.doesNotMatch(script, /eligible\.push\(object\)/);
+  assert.doesNotMatch(script, /const candidates = inScope\.filter/);
   assert.match(script, /R2_ORPHAN_CLEANUP_PREFIXES/);
   assert.match(script, /Prefix: prefix/);
   assert.match(script, /isEligibleR2OrphanCandidate\(object, now, minAgeHours\)/);
   assert.doesNotMatch(script, /objects\.push\(\.\.\.\(page\.Contents/);
+  assert.doesNotMatch(script, /eligible\.push\(object\)/);
 });
 
 
