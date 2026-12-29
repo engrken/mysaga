@@ -3574,3 +3574,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Narrowed `SchoolSessionReadTransaction` to SELECT delegate methods only for the seven model delegates used by four protected file-download handlers. Callbacks no longer receive Prisma mutation methods on those delegates.
 - Preserved User and School `FOR SHARE` revalidation against the exact signed `sessionVersion`; normal transaction mode is intentional because PostgreSQL read-only transactions cannot execute the row locks.
 - Updated the source-contract test to check the restricted delegate projection, row-lock validator and the four routes. No tests were run.
+
+
+## 2026-12-29 — Content Canvas and activity-file retrieval hardening
+
+- Migrated `GET /api/content-images/[id]` to session-generation-bound query-only reads for lesson attachments, prerequisite progress, activity attachments, enrollment/publication and teacher draft-preview ownership. R2 object metadata/bytes are fetched only after the authorization transaction.
+- Migrated `GET /api/activities/files` to session-generation-bound query-only reads for teacher class ownership, submission file metadata and student enrollment/publication. The private Vercel Blob stream is fetched after the lookup.
+- Extended `SchoolSessionReadTransaction` with only the additional query delegates required by these paths and expanded the source-contract test to all six protected media retrieval routes.
+- No tests, lint, type-check or build were run; all remain deferred to the consolidated validation phase.
