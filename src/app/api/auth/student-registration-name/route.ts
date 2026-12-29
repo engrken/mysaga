@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 
@@ -10,7 +11,15 @@ const lookupSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const parsed = lookupSchema.safeParse(await request.json().catch(() => null));
+  let rawBody: unknown;
+  try {
+    rawBody = await readJsonBodyLimited(request, 2048);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    const message = tooLarge ? "The student lookup request is too large." : "Enter your school, Student ID, and registered email.";
+    return NextResponse.json({ error: message }, { status: tooLarge ? 413 : 400 });
+  }
+  const parsed = lookupSchema.safeParse(rawBody);
   if (!parsed.success) {
     return NextResponse.json({ error: "Enter your school, Student ID, and registered email." }, { status: 400 });
   }
