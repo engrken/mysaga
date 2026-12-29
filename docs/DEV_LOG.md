@@ -3558,3 +3558,12 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Corrected the Google Drive resumable-upload MIME validator and filename control-character/whitespace normalization regexes.
 - Added source-contract assertions for those regexes and repaired the edited test block after source read-back. Tests were not run.
 - Updated the tenant access-path inventory. No SAGA Neon, schema access, test, build, workflow, provider configuration or deployment was performed.
+
+
+## 2026-12-29 — R2 download authorization session-lock follow-through
+
+- Added `withSchoolSessionReadContextTransaction`, which revalidates the exact User session generation and active School while holding both rows with `FOR SHARE` during selected authorization reads. Its callback is contractually SELECT-only; it uses a normal PostgreSQL transaction because row-level `FOR SHARE` locking is not compatible with transaction read-only mode.
+- Applied the helper to submission-file, LMS lesson-attachment, quiz-response and activity-material download lookups, including student enrollment, publication, prerequisite and teacher ownership checks. Root-Prisma reads were removed from those four routes.
+- Added source-contract coverage for the helper and four routes. The helper deliberately does not claim database-enforced read-only behavior; reviewers must preserve SELECT-only callbacks. Tests, lint, type-check and builds remain deferred to the consolidated validation pass.
+- R2 signed downloads remain short-lived (180 seconds); a URL issued before a later revocation may remain usable until expiry. Content-image and remaining download paths still require individual review.
+- No SAGA Neon, R2 object/bucket, Cloudflare setting, secret, workflow, environment or deployment operation occurred.
