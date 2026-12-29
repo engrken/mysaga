@@ -2,13 +2,41 @@ import { createHash, randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
-import { requireSchoolAdmin } from "@/lib/auth";
+import { configuredTenantManagerEmail, requireSchoolAdmin } from "@/lib/auth";
 import { emailDeliveryConfigured, sendPortalEmail } from "@/lib/mailer";
-import { prisma } from "@/lib/prisma";
+import {
+  SchoolPrincipalContextError,
+  withSchoolAdminAuthorityTransaction,
+  type SchoolAdminAuthorityPrincipal,
+} from "@/lib/tenant-context";
+import { isCrossOriginMutation } from "@/lib/request-origin";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import { portalAppUrl } from "@/lib/portal-links";
 import { checkAuthThrottle, clearAuthThrottle } from "@/lib/rate-limit";
 
 type Context = { params: Promise<{ schoolId: string }> };
+const MAX_REQUEST_BYTES = 2048;
+type SchoolAdminSession = NonNullable<Awaited<ReturnType<typeof requireSchoolAdmin>>>;
+
+function authorityFor(manager: SchoolAdminSession): SchoolAdminAuthorityPrincipal {
+  if (manager.role !== "TEACHER" || !Number.isSafeInteger(manager.sessionVersion) || manager.sessionVersion < 0) {
+    throw new SchoolPrincipalContextError();
+  }
+  return {
+    id: manager.id,
+    schoolId: manager.schoolId,
+    role: "TEACHER",
+    sessionVersion: manager.sessionVersion,
+    isDemo: manager.isDemo,
+    email: manager.email,
+    isTenantManager: manager.isTenantManager,
+    configuredTenantManagerEmail: configuredTenantManagerEmail(),
+  };
+}
+
+function reply(body: unknown, status = 200) {
+  return NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
+}
 
 const schema = z.object({
   studentNumber: z.string().trim().min(1).max(40),
@@ -18,12 +46,22 @@ const schema = z.object({
 });
 
 export async function POST(request: Request, { params }: Context) {
+  if (isCrossOriginMutation(request)) {
+    return reply({ error: "Cross-origin student account provisioning is not allowed." }, 403);
+  }
   const { schoolId } = await params;
   const manager = await requireSchoolAdmin(schoolId);
-  if (!manager) return NextResponse.json({ error: "School administrator access is required." }, { status: 403 });
+  if (!manager) return reply({ error: "School administrator access is required." }, 403);
 
-  const parsed = schema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: "Confirm the student record and enter your current password." }, { status: 400 });
+  let rawBody: unknown;
+  try {
+    rawBody = await readJsonBodyLimited(request, MAX_REQUEST_BYTES);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    return reply({ error: tooLarge ? "Request body is too large." : "Invalid request body." }, tooLarge ? 413 : 400);
+  }
+  const parsed = schema.safeParse(rawBody);
+  if (!parsed.success) return reply({ error: "Confirm the student record and enter your current password." }, 400);
   if (!emailDeliveryConfigured()) {
     return NextResponse.json({ error: "Student activation email is not configured. Contact the portal administrator." }, { status: 503 });
   }
@@ -31,15 +69,7 @@ export async function POST(request: Request, { params }: Context) {
   const throttle = await checkAuthThrottle(request, "tenant-student-provision:" + manager.id, 5, undefined, "identity");
   if (!throttle.allowed) return NextResponse.json({ error: "Too many password attempts. Try again in 15 minutes." }, { status: 429 });
 
-  const credentials = await prisma.user.findUnique({
-    where: { id: manager.id, email: manager.email, role: "TEACHER" },
-    select: { passwordHash: true }
-  });
-  if (!credentials || !(await bcrypt.compare(parsed.data.currentPassword, credentials.passwordHash))) {
-    return NextResponse.json({ error: "Your current password is incorrect." }, { status: 401 });
-  }
-  await clearAuthThrottle(throttle.key);
-
+  const principal = authorityFor(manager);
   const token = randomBytes(32).toString("base64url");
   const tokenHash = createHash("sha256").update(token).digest("hex");
   const now = new Date();
@@ -47,7 +77,23 @@ export async function POST(request: Request, { params }: Context) {
   const temporaryPasswordHash = await bcrypt.hash(temporaryPassword, 12);
 
   try {
-    const result = await prisma.$transaction(async tx => {
+    const outcome = await withSchoolAdminAuthorityTransaction(principal, schoolId, async tx => {
+      const credentials = await tx.user.findFirst({
+        where: {
+          id: manager.id,
+          schoolId: manager.schoolId,
+          role: "TEACHER",
+          disabledAt: null,
+          emailVerifiedAt: { not: null },
+          sessionVersion: manager.sessionVersion,
+        },
+        select: { passwordHash: true },
+      });
+      if (!credentials || !(await bcrypt.compare(parsed.data.currentPassword, credentials.passwordHash))) {
+        return { passwordValid: false as const };
+      }
+
+      const result = await (async () => {
       const school = await tx.school.findFirst({
         where: {
           id: schoolId,
@@ -177,7 +223,15 @@ export async function POST(request: Request, { params }: Context) {
         linkedEnrollments: linked,
         resentActivation
       };
+      })();
+      return { passwordValid: true as const, result };
     });
+
+    if (!outcome.passwordValid) {
+      return reply({ error: "Your current password is incorrect or your administrator session is no longer current." }, 401);
+    }
+    const result = outcome.result;
+    try { await clearAuthThrottle(throttle.key); } catch { /* best-effort throttle cleanup */ }
 
     const activationUrl = portalAppUrl("/reset-password");
     activationUrl.searchParams.set("mode", "activate");
@@ -196,15 +250,23 @@ export async function POST(request: Request, { params }: Context) {
           + "If you were not expecting this message, contact your school administrator."
       });
     } catch {
-      await prisma.passwordResetToken.deleteMany({ where: { tokenHash } });
-      await prisma.auditEvent.create({
-        data: {
-          actorId: manager.id,
-          action: "student portal account activation email delivery failed",
-          entity: "user",
-          entityId: result.userId
-        }
-      }).catch(() => undefined);
+      try {
+        await withSchoolAdminAuthorityTransaction(principal, schoolId, async tx => {
+          await tx.passwordResetToken.deleteMany({ where: { userId: result.userId, tokenHash } });
+          await tx.auditEvent.create({
+            data: {
+              actorId: manager.id,
+              action: "student portal account activation email delivery failed",
+              entity: "user",
+              entityId: result.userId,
+            },
+          });
+        });
+      } catch {
+        // If the administrator session was revoked during delivery, leave the
+        // one-use random token to expire rather than escaping the principal boundary.
+        console.error("SECURITY_EVENT SAGA_STUDENT_ACTIVATION_EMAIL_CLEANUP_DEFERRED");
+      }
       console.error("SECURITY_EVENT SAGA_STUDENT_ACTIVATION_EMAIL_FAILED");
       return NextResponse.json({
         error: "The account is prepared, but the activation email could not be delivered. Check the student's email address, then use Resend activation.",
@@ -212,37 +274,40 @@ export async function POST(request: Request, { params }: Context) {
       }, { status: 503 });
     }
 
-    return NextResponse.json({
+    return reply({
       ok: true,
       email: result.email,
       resentActivation: result.resentActivation,
-      linkedEnrollments: result.linkedEnrollments
-    }, { status: 200, headers: { "Cache-Control": "no-store" } });
+      linkedEnrollments: result.linkedEnrollments,
+    });
   } catch (error) {
-    if (error instanceof Error && error.message === "SCHOOL_NOT_READY") {
-      return NextResponse.json({ error: "This school is inactive, expired, or not ready to accept student accounts." }, { status: 403 });
+    if (error instanceof SchoolPrincipalContextError) {
+      return reply({ error: "Your administrator session or school access is no longer valid. Sign in again." }, 401);
     }
-    if (error instanceof Error && error.message === "STUDENT_REMOVED") return NextResponse.json({ error: "This student record was removed from the active school roster. Restore it before creating or resending a portal account." }, { status: 409 });
+    if (error instanceof Error && error.message === "SCHOOL_NOT_READY") {
+      return reply({ error: "This school is inactive, expired, or not ready to accept student accounts." }, 403);
+    }
+    if (error instanceof Error && error.message === "STUDENT_REMOVED") return reply({ error: "This student record was removed from the active school roster. Restore it before creating or resending a portal account." }, 409);
     if (error instanceof Error && error.message === "STUDENT_DIRECTORY_NOT_FOUND") {
-      return NextResponse.json({ error: "Register this class-roster entry in the Student Directory before creating its portal account." }, { status: 404 });
+      return reply({ error: "Register this class-roster entry in the Student Directory before creating its portal account." }, 404);
     }
     if (error instanceof Error && error.message === "DIRECTORY_CHANGED") {
-      return NextResponse.json({ error: "The Student Directory record changed. Refresh the roster and try again." }, { status: 409 });
+      return reply({ error: "The Student Directory record changed. Refresh the roster and try again." }, 409);
     }
     if (error instanceof Error && error.message === "DIRECTORY_EMAIL_CHANGED") {
-      return NextResponse.json({ error: "The email in the Student Directory no longer matches this pending account. Update the directory record before resending activation." }, { status: 409 });
+      return reply({ error: "The email in the Student Directory no longer matches this pending account. Update the directory record before resending activation." }, 409);
     }
     if (error instanceof Error && error.message === "ACCOUNT_CHANGED") {
-      return NextResponse.json({ error: "The pending account changed. Refresh the roster and try again." }, { status: 409 });
+      return reply({ error: "The pending account changed. Refresh the roster and try again." }, 409);
     }
     if (error instanceof Error && error.message === "ACCOUNT_ALREADY_EXISTS") {
-      return NextResponse.json({ error: "This student already has a portal account. Use the existing verification or password-recovery workflow." }, { status: 409 });
+      return reply({ error: "This student already has a portal account. Use the existing verification or password-recovery workflow." }, 409);
     }
     if (error instanceof Error && error.message === "EMAIL_IN_USE") {
-      return NextResponse.json({ error: "This email address is already assigned to another account in this school." }, { status: 409 });
+      return reply({ error: "This email address is already assigned to another account in this school." }, 409);
     }
     if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
-      return NextResponse.json({ error: "A portal account already uses this student number or email address." }, { status: 409 });
+      return reply({ error: "A portal account already uses this student number or email address." }, 409);
     }
     throw error;
   }
