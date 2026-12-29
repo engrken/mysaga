@@ -280,3 +280,12 @@ Additional source-level controls were added to adjacent public identity flows:
 - The source-contract manifest now covers these public identity/profile endpoints plus quick-check. No test command was run.
 
 The complete public identity inventory is still open. Remaining public routes, account-management actions, page-local Server Actions, nested relation paths, raw SQL, asynchronous workers and backup/restore paths require a line-by-line authorization review. The current context helpers are preparatory source plumbing; Production RLS is still disabled, and arbitrary SQL under a stolen runtime credential can still forge transaction-local settings. No database, migration, workflow, build, deployment, secret or production configuration was changed.
+
+
+## 2026-12-29 — Further bounded JSON and LMS principal boundaries
+
+The same review added streamed JSON limits to the demo-session selector (2 KiB), teacher score update (2 KiB), Live Quiz join PIN (2 KiB), and LMS answer-release switch (2 KiB). The lesson-progress route already had a 2 KiB cap and was left unchanged.
+
+The answer-release route also moved from a standalone root-Prisma transaction to `withSchoolPrincipalContextTransaction`. The signed teacher principal is revalidated and locked for the duration of the quiz lookup, class-ownership check and answer-release update; every query now uses the supplied transaction client. Invalid/revoked principal context fails closed as 401. Source-contract coverage was added, not executed.
+
+These fixes reduce request parsing exposure and make the mutation's authorization lifetime transaction-bound. They do not close the full 128-route authorization inventory; other unbounded JSON paths and page-local Server Actions remain under review. No test/build/workflow/Neon/deployment action was performed.
