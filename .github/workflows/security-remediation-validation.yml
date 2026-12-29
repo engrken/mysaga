@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   validate:
-    if: inputs.confirmation == 'RUN_SAGA_SECURITY_VALIDATION'
+    if: github.ref == 'refs/heads/security/dec-2026-hardening' && inputs.confirmation == 'RUN_SAGA_SECURITY_VALIDATION'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     services:
