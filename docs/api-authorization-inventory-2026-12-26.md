@@ -243,3 +243,17 @@ The PR #416 review branch currently contains 129 Route Handler files, compared w
 The source-contract suite `tests/account-session-revocation.test.mjs` checks the route, session-generation issuance/revalidation, key protected mutation paths and manual-only workflow contract. The separate migration integration test is skipped unless explicitly enabled in CI and refuses remote database hosts. Neither test has been run during this development pass, by design.
 
 The PR branch file tree has no named `actions.ts` or `action.ts` module. The earlier base-branch code-search census reported no inline `use server` directive in source, but a new exhaustive content scan of every current branch source file has not been completed. Accordingly, inline Server Actions and page-local mutation paths remain an explicit inventory limitation, not a completed negative finding. The wider 129-route method-by-method authorization review also remains open.
+
+
+## 2026-12-29 — R2 download authorization follow-through (Draft PR #416)
+
+Four protected R2 GET handlers now use `withSchoolSessionReadContextTransaction` for their database authorization lookup:
+
+- `GET /api/submissions/download` — exact submission/file, activity school, teacher ownership or student enrollment identity, and download-policy check.
+- `GET /api/lms/lesson-attachments/[id]/download` — exact lesson attachment, published/available lesson, class enrollment or teacher ownership, and prerequisite completion.
+- `GET /api/lms/quiz-responses/download` — exact quiz attempt, school/teacher or student ownership, expected object-key prefix and matching attachment in the response JSON.
+- `GET /api/activities/materials/download` — exact activity attachment, publication/availability, teacher ownership or current enrollment.
+
+The helper binds the signed session's exact school/user/role/session generation to the same transaction that revalidates and shared-locks the User and School rows. This prevents a concurrent session-generation revocation from racing the authorization lookup. Its callback is SELECT-only by contract; PostgreSQL cannot combine a READ ONLY transaction with the required `FOR SHARE` locks, so source callers must preserve the no-write invariant. Signed R2 reads remain short-lived (180 seconds) after authorization; already-issued URLs can remain usable until expiry and are not synchronously revoked by a later session-generation increment.
+
+The content-image retrieval route and remaining R2 media/download handlers still need individual transaction-bound review. This is a targeted improvement, not completion of the full 129-route authorization inventory. Source-contract coverage was added; tests remain deferred.
