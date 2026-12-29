@@ -2,11 +2,13 @@ import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
-import { requireTenantManager } from "@/lib/auth";
+import { configuredTenantManagerEmail, requireTenantManager } from "@/lib/auth";
+import { TenantManagerPrincipalContextError, withTenantManagerPrincipalContextTransaction } from "@/lib/tenant-context";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
+import { isCrossOriginMutation } from "@/lib/request-origin";
 import { normalizePositivePhpAmount } from "@/lib/money";
 import { isTenantBillingMaintenanceEnabled, TENANT_BILLING_MAINTENANCE_MESSAGE } from "@/lib/tenant-billing-maintenance";
 import { sendPortalEmail } from "@/lib/mailer";
-import { prisma } from "@/lib/prisma";
 
 type Context = { params: Promise<{ schoolId: string }> };
 const dateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -25,21 +27,34 @@ export async function GET(_request: Request, { params }: Context) {
     { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "300" } }
   );
   const { schoolId } = await params;
-  const school = await prisma.school.findUnique({ where: { id: schoolId }, select: { id: true } });
-  if (!school) return NextResponse.json({ error: "School workspace not found." }, { status: 404 });
-  const invoices = await prisma.tenantInvoice.findMany({
-    where: { schoolId },
-    orderBy: [{ issuedAt: "desc" }, { id: "desc" }],
-    take: 100,
-    select: {
-      id: true, invoiceNumber: true, description: true, amount: true, currency: true,
-      issuedAt: true, dueAt: true, status: true, paidAt: true, note: true
-    }
+  const result = await withTenantManagerPrincipalContextTransaction({
+    id: manager.id,
+    schoolId: manager.schoolId,
+    email: manager.email,
+    sessionVersion: manager.sessionVersion,
+    configuredEmail: configuredTenantManagerEmail()
+  }, async tx => {
+    const school = await tx.school.findUnique({ where: { id: schoolId }, select: { id: true } });
+    if (!school) return null;
+    return tx.tenantInvoice.findMany({
+      where: { schoolId },
+      orderBy: [{ issuedAt: "desc" }, { id: "desc" }],
+      take: 100,
+      select: {
+        id: true, invoiceNumber: true, description: true, amount: true, currency: true,
+        issuedAt: true, dueAt: true, status: true, paidAt: true, note: true
+      }
+    });
+  }, { readOnly: true }).catch(cause => {
+    if (cause instanceof TenantManagerPrincipalContextError) return null;
+    throw cause;
   });
-  return NextResponse.json({ invoices: invoices.map(invoice => ({ ...invoice, amount: invoice.amount.toFixed(2) })) }, { headers: { "Cache-Control": "private, no-store" } });
+  if (result === null) return NextResponse.json({ error: "The platform administrator session is invalid or the school workspace was not found." }, { status: 404 });
+  return NextResponse.json({ invoices: result.map(invoice => ({ ...invoice, amount: invoice.amount.toFixed(2) })) }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 export async function POST(request: Request, { params }: Context) {
+  if (isCrossOriginMutation(request)) return NextResponse.json({ error: "Cross-origin invoice operations are not allowed." }, { status: 403 });
   const manager = await requireTenantManager();
   if (!manager) return NextResponse.json({ error: "Platform administrator access is required." }, { status: 403 });
   if (isTenantBillingMaintenanceEnabled()) return NextResponse.json(
@@ -47,7 +62,14 @@ export async function POST(request: Request, { params }: Context) {
     { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "300" } }
   );
   const { schoolId } = await params;
-  const parsed = createSchema.safeParse(await request.json().catch(() => null));
+  let rawBody: unknown;
+  try {
+    rawBody = await readJsonBodyLimited(request, 4096);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    return NextResponse.json({ error: tooLarge ? "The invoice request is too large." : "Enter an invoice description, amount, and valid due date." }, { status: tooLarge ? 413 : 400 });
+  }
+  const parsed = createSchema.safeParse(rawBody);
   if (!parsed.success) return NextResponse.json({ error: "Enter an invoice description, amount, and valid due date." }, { status: 400 });
   const normalizedAmount = normalizePositivePhpAmount(parsed.data.amount);
   if (!normalizedAmount) return NextResponse.json({ error: "Enter a valid PHP amount with no more than two decimal places." }, { status: 400 });
@@ -55,29 +77,50 @@ export async function POST(request: Request, { params }: Context) {
   if (Number.isNaN(dueAt.getTime()) || dueAt.toISOString().slice(0, 10) !== parsed.data.dueAt) {
     return NextResponse.json({ error: "Choose a valid invoice due date." }, { status: 400 });
   }
-  const school = await prisma.school.findUnique({
-    where: { id: schoolId },
-    select: { id: true, name: true, billingEmail: true, users: { where: { isSchoolAdmin: true }, orderBy: { createdAt: "asc" }, take: 1, select: { email: true } } }
-  });
-  if (!school) return NextResponse.json({ error: "School workspace not found." }, { status: 404 });
   const invoiceNumber = `SAGA-${new Date().toISOString().slice(0, 7).replace("-", "")}-${randomBytes(4).toString("hex").toUpperCase()}`;
-  const invoice = await prisma.$transaction(async tx => {
-    const created = await tx.tenantInvoice.create({
-      data: {
-        schoolId, invoiceNumber, description: parsed.data.description,
-        amount: new Prisma.Decimal(normalizedAmount), dueAt, note: parsed.data.note || null,
-        recordedBy: manager.email
-      },
-      select: {
-        id: true, invoiceNumber: true, description: true, amount: true, currency: true,
-        issuedAt: true, dueAt: true, status: true, paidAt: true, note: true
-      }
+  let result: { kind: "not-found" } | {
+    kind: "created";
+    school: { id: string; name: string; billingEmail: string | null; users: Array<{ email: string }> };
+    invoice: {
+      id: string; invoiceNumber: string; description: string; amount: Prisma.Decimal; currency: string;
+      issuedAt: Date; dueAt: Date; status: string; paidAt: Date | null; note: string | null;
+    };
+  };
+  try {
+    result = await withTenantManagerPrincipalContextTransaction({
+    id: manager.id,
+    schoolId: manager.schoolId,
+    email: manager.email,
+    sessionVersion: manager.sessionVersion,
+    configuredEmail: configuredTenantManagerEmail()
+  }, async tx => {
+      const school = await tx.school.findUnique({
+        where: { id: schoolId },
+        select: { id: true, name: true, billingEmail: true, users: { where: { isSchoolAdmin: true }, orderBy: { createdAt: "asc" }, take: 1, select: { email: true } } }
+      });
+      if (!school) return { kind: "not-found" as const };
+      const invoice = await tx.tenantInvoice.create({
+        data: {
+          schoolId, invoiceNumber, description: parsed.data.description,
+          amount: new Prisma.Decimal(normalizedAmount), dueAt, note: parsed.data.note || null,
+          recordedBy: manager.email
+        },
+        select: {
+          id: true, invoiceNumber: true, description: true, amount: true, currency: true,
+          issuedAt: true, dueAt: true, status: true, paidAt: true, note: true
+        }
+      });
+      await tx.auditEvent.create({
+        data: { actorId: manager.id, action: `issued manual invoice ${invoiceNumber}`, entity: "tenant-invoice", entityId: invoice.id }
+      });
+      return { kind: "created" as const, school, invoice };
     });
-    await tx.auditEvent.create({
-      data: { actorId: manager.id, action: `issued manual invoice ${invoiceNumber}`, entity: "tenant-invoice", entityId: created.id }
-    });
-    return created;
-  });
+  } catch (cause) {
+    if (cause instanceof TenantManagerPrincipalContextError) return NextResponse.json({ error: "Your platform administrator session is no longer valid. Sign in again." }, { status: 401 });
+    throw cause;
+  }
+  if (result.kind === "not-found") return NextResponse.json({ error: "School workspace not found." }, { status: 404 });
+  const { school, invoice } = result;
   let emailSent = false;
   const recipient = school.billingEmail || school.users[0]?.email;
   if (recipient) {
@@ -103,6 +146,7 @@ const updateSchema = z.object({
 });
 
 export async function PATCH(request: Request, { params }: Context) {
+  if (isCrossOriginMutation(request)) return NextResponse.json({ error: "Cross-origin invoice operations are not allowed." }, { status: 403 });
   const manager = await requireTenantManager();
   if (!manager) return NextResponse.json({ error: "Platform administrator access is required." }, { status: 403 });
   if (isTenantBillingMaintenanceEnabled()) return NextResponse.json(
@@ -110,19 +154,34 @@ export async function PATCH(request: Request, { params }: Context) {
     { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "300" } }
   );
   const { schoolId } = await params;
-  const parsed = updateSchema.safeParse(await request.json().catch(() => null));
+  let rawBody: unknown;
+  try {
+    rawBody = await readJsonBodyLimited(request, 4096);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    return NextResponse.json({ error: tooLarge ? "The invoice update request is too large." : "Choose a valid invoice status and payment method." }, { status: tooLarge ? 413 : 400 });
+  }
+  const parsed = updateSchema.safeParse(rawBody);
   if (!parsed.success) return NextResponse.json({ error: "Choose a valid invoice status and payment method." }, { status: 400 });
-  const invoice = await prisma.tenantInvoice.findFirst({
-    where: { id: parsed.data.invoiceId, schoolId },
-    select: { id: true, status: true, amount: true, currency: true, dueAt: true, invoiceNumber: true }
-  });
-  if (!invoice) return NextResponse.json({ error: "Invoice not found." }, { status: 404 });
-  if (invoice.status !== "ISSUED") return NextResponse.json({ error: "Only issued invoices can be marked paid or voided." }, { status: 409 });
   if (parsed.data.status === "PAID" && !parsed.data.method) {
     return NextResponse.json({ error: "Enter the payment method before marking an invoice paid." }, { status: 400 });
   }
   try {
-    const updated = await prisma.$transaction(async tx => {
+    const outcome = await withTenantManagerPrincipalContextTransaction({
+    id: manager.id,
+    schoolId: manager.schoolId,
+    email: manager.email,
+    sessionVersion: manager.sessionVersion,
+    configuredEmail: configuredTenantManagerEmail()
+  }, async tx => {
+      const rows = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "TenantInvoice" WHERE "id" = ${parsed.data.invoiceId} AND "schoolId" = ${schoolId} FOR UPDATE`;
+      if (!rows.length) return { kind: "not-found" as const };
+      const invoice = await tx.tenantInvoice.findFirst({
+        where: { id: parsed.data.invoiceId, schoolId },
+        select: { id: true, status: true, amount: true, currency: true, dueAt: true, invoiceNumber: true }
+      });
+      if (!invoice) return { kind: "not-found" as const };
+      if (invoice.status !== "ISSUED") return { kind: "not-issued" as const };
       if (parsed.data.status === "PAID" && parsed.data.reference) {
         const duplicate = await tx.tenantPayment.findFirst({
           where: { schoolId, reference: parsed.data.reference }, select: { id: true }
@@ -149,13 +208,18 @@ export async function PATCH(request: Request, { params }: Context) {
           entity: "tenant-invoice", entityId: invoice.id
         }
       });
-      return tx.tenantInvoice.findUniqueOrThrow({
+      const updated = await tx.tenantInvoice.findUniqueOrThrow({
         where: { id: invoice.id },
         select: { id: true, invoiceNumber: true, description: true, amount: true, currency: true, issuedAt: true, dueAt: true, status: true, paidAt: true, note: true }
       });
+      return { kind: "updated" as const, invoice: updated };
     });
+    if (outcome.kind === "not-found") return NextResponse.json({ error: "Invoice not found." }, { status: 404 });
+    if (outcome.kind === "not-issued") return NextResponse.json({ error: "Only issued invoices can be marked paid or voided." }, { status: 409 });
+    const updated = outcome.invoice;
     return NextResponse.json({ ok: true, invoice: { ...updated, amount: updated.amount.toFixed(2) } }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
+    if (error instanceof TenantManagerPrincipalContextError) return NextResponse.json({ error: "Your platform administrator session is no longer valid. Sign in again." }, { status: 401 });
     if ((error instanceof Error && error.message === "DUPLICATE_PAYMENT_REFERENCE") ||
       (typeof error === "object" && error !== null && "code" in error && error.code === "P2002")) {
       return NextResponse.json({ error: "That payment reference is already recorded for this school." }, { status: 409 });
