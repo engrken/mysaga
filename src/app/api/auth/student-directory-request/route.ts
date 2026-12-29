@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
-import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 import { checkAuthThrottle } from "@/lib/rate-limit";
-import { consumeEmailChallenge, emailVerificationFields, issueEmailChallenge } from "@/lib/email-verification";
+import { consumeEmailChallenge, emailChallengeBindingHash, emailVerificationFields, issueEmailChallenge } from "@/lib/email-verification";
 import { parseStudentNameParts } from "@/lib/student-name-sort";
 import { normalizeStudentDirectoryRequest, studentDirectoryRequestBinding } from "@/lib/student-directory-request";
+import { withPublicEmailChallengeContextInTransaction, withPublicStudentDirectoryRequestContextTransaction } from "@/lib/tenant-context";
 
 const requestSchema = z.object({
   schoolId: z.string().trim().min(1).max(128),
@@ -21,26 +22,26 @@ const requestSchema = z.object({
 function responseError(message: string, status: number) {
   return NextResponse.json({ error: message }, { status, headers: { "Cache-Control": "private, no-store" } });
 }
-async function validateRequestTarget(input: ReturnType<typeof normalizeStudentDirectoryRequest>) {
-  const school = await prisma.school.findFirst({
+async function validateRequestTarget(tx: Prisma.TransactionClient, input: ReturnType<typeof normalizeStudentDirectoryRequest>) {
+  const school = await tx.school.findFirst({
     where: { id: input.schoolId, isActive: true, users: { some: { role: "TEACHER" } } },
     select: { id: true }
   });
   if (!school) return { error: "This school is not accepting student requests right now.", status: 400 } as const;
   const [directoryConflict, accountConflict, pendingRequest] = await Promise.all([
-    prisma.studentDirectory.findFirst({
+    tx.studentDirectory.findFirst({
       where: { schoolId: input.schoolId, OR: [
         { studentNumber: { equals: input.studentNumber, mode: "insensitive" } },
         { email: { equals: input.email, mode: "insensitive" } }
       ] }, select: { studentNumber: true }
     }),
-    prisma.user.findFirst({
+    tx.user.findFirst({
       where: { schoolId: input.schoolId, role: "STUDENT", OR: [
         { studentNumber: { equals: input.studentNumber, mode: "insensitive" } },
         { email: { equals: input.email, mode: "insensitive" } }
       ] }, select: { id: true }
     }),
-    prisma.studentDirectoryRequest.findFirst({
+    tx.studentDirectoryRequest.findFirst({
       where: { schoolId: input.schoolId, studentNumber: { equals: input.studentNumber, mode: "insensitive" }, status: "PENDING" },
       select: { id: true }
     })
@@ -74,7 +75,12 @@ export async function POST(request: Request) {
     checkAuthThrottle(request, "student-directory-request:" + input.schoolId + ":" + input.studentNumber + ":" + input.email, 6, 60 * 60_000, "identity")
   ]);
   if (!networkThrottle.allowed || !identityThrottle.allowed) return responseError("Too many student-directory requests. Please try again later.", 429);
-  const conflict = await validateRequestTarget(input);
+  const scope = { schoolId: input.schoolId, studentNumber: input.studentNumber, email: input.email };
+  const conflict = await withPublicStudentDirectoryRequestContextTransaction(
+    scope,
+    tx => validateRequestTarget(tx, input),
+    { readOnly: true }
+  );
   if (conflict) return responseError(conflict.error, conflict.status);
 
   const hasChallenge = Boolean(parsed.data.challengeId);
@@ -91,8 +97,13 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await prisma.$transaction(async tx => {
-      if (!(await consumeEmailChallenge(tx, binding, parsed.data.challengeId!, parsed.data.code!))) return { kind: "INVALID_CODE" as const };
+    const result = await withPublicStudentDirectoryRequestContextTransaction(scope, async tx => {
+      const challengeAccepted = await withPublicEmailChallengeContextInTransaction(
+        tx,
+        { id: parsed.data.challengeId!, bindingHash: emailChallengeBindingHash(binding) },
+        challengeTx => consumeEmailChallenge(challengeTx, binding, parsed.data.challengeId!, parsed.data.code!)
+      );
+      if (!challengeAccepted) return { kind: "INVALID_CODE" as const };
       const [directoryConflict, accountConflict, pendingRequest] = await Promise.all([
         tx.studentDirectory.findFirst({
           where: { schoolId: input.schoolId, OR: [
