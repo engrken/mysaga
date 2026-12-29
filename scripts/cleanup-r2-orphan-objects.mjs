@@ -119,17 +119,61 @@ async function assertSafeReferenceReadRole(prisma) {
         SELECT 1 FROM pg_auth_members AS memberships WHERE memberships.member = r.oid
       ) AS "hasNoGrantedRoles",
       has_table_privilege(current_user, c.oid, 'SELECT') AS "canSelect",
-      (
-        has_table_privilege(current_user, c.oid, 'INSERT') OR
-        has_any_column_privilege(current_user, c.oid, 'INSERT') OR
-        has_table_privilege(current_user, c.oid, 'UPDATE') OR
-        has_any_column_privilege(current_user, c.oid, 'UPDATE') OR
-        has_table_privilege(current_user, c.oid, 'DELETE') OR
-        has_table_privilege(current_user, c.oid, 'TRUNCATE') OR
-        has_table_privilege(current_user, c.oid, 'REFERENCES') OR
-        has_any_column_privilege(current_user, c.oid, 'REFERENCES') OR
-        has_table_privilege(current_user, c.oid, 'TRIGGER')
-      ) AS "hasWritePrivileges"
+      EXISTS (
+        SELECT 1
+        FROM pg_class AS writable_relation
+        JOIN pg_namespace AS writable_schema ON writable_schema.oid = writable_relation.relnamespace
+        WHERE writable_relation.relkind IN ('r', 'p')
+          AND writable_schema.nspname <> 'information_schema'
+          AND writable_schema.nspname NOT LIKE 'pg_%'
+          AND (
+            has_table_privilege(current_user, writable_relation.oid, 'INSERT') OR
+            has_any_column_privilege(current_user, writable_relation.oid, 'INSERT') OR
+            has_table_privilege(current_user, writable_relation.oid, 'UPDATE') OR
+            has_any_column_privilege(current_user, writable_relation.oid, 'UPDATE') OR
+            has_table_privilege(current_user, writable_relation.oid, 'DELETE') OR
+            has_table_privilege(current_user, writable_relation.oid, 'TRUNCATE') OR
+            has_table_privilege(current_user, writable_relation.oid, 'REFERENCES') OR
+            has_any_column_privilege(current_user, writable_relation.oid, 'REFERENCES') OR
+            has_table_privilege(current_user, writable_relation.oid, 'TRIGGER')
+          )
+      ) AS "hasWritePrivileges",
+      EXISTS (
+        SELECT 1
+        FROM pg_class AS owned_relation
+        JOIN pg_namespace AS owned_schema ON owned_schema.oid = owned_relation.relnamespace
+        WHERE owned_relation.relowner = r.oid
+          AND owned_schema.nspname <> 'information_schema'
+          AND owned_schema.nspname NOT LIKE 'pg_%'
+      ) AS "ownsAnyUserRelation",
+      EXISTS (
+        SELECT 1
+        FROM pg_namespace AS writable_schema
+        WHERE writable_schema.nspname <> 'information_schema'
+          AND writable_schema.nspname NOT LIKE 'pg_%'
+          AND has_schema_privilege(current_user, writable_schema.oid, 'CREATE')
+      ) AS "canCreateInAnyUserSchema",
+      EXISTS (
+        SELECT 1
+        FROM pg_proc AS privileged_function
+        JOIN pg_namespace AS function_schema ON function_schema.oid = privileged_function.pronamespace
+        WHERE privileged_function.prosecdef
+          AND function_schema.nspname <> 'information_schema'
+          AND function_schema.nspname NOT LIKE 'pg_%'
+          AND has_function_privilege(current_user, privileged_function.oid, 'EXECUTE')
+      ) AS "canExecuteSecurityDefinerFunction",
+      EXISTS (
+        SELECT 1
+        FROM pg_class AS writable_sequence
+        JOIN pg_namespace AS sequence_schema ON sequence_schema.oid = writable_sequence.relnamespace
+        WHERE writable_sequence.relkind = 'S'
+          AND sequence_schema.nspname <> 'information_schema'
+          AND sequence_schema.nspname NOT LIKE 'pg_%'
+          AND (
+            has_sequence_privilege(current_user, writable_sequence.oid, 'USAGE') OR
+            has_sequence_privilege(current_user, writable_sequence.oid, 'UPDATE')
+          )
+      ) AS "hasSequenceWritePrivileges"
     FROM pg_roles AS r
     JOIN pg_database AS d ON d.datname = current_database()
     JOIN pg_class AS c ON c.relkind IN ('r', 'p')
