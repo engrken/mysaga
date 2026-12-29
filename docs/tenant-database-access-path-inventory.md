@@ -254,3 +254,16 @@ The current-main code-search census found no `"use server"` directive in source 
 - This does not close the broader authorization inventory. The 128 Route Handler files still require individual route/query/object-level review, and the inventory of inline Server Actions/page-local mutations, raw SQL, nested writes, provider callbacks, Drive/object storage, workers and backup/restore paths remains open.
 - SAGA Neon remains out of scope while its CU allowance is exhausted. No Production catalog audit, RLS activation, role/grant change or database query was performed for this update.
 - The consolidated validation is intentionally deferred until all development updates are complete. Do not dispatch workflows or use CircleCI during this development pass.
+
+
+## 2026-12-29 — Public student quick-check identity and grade-read boundary
+
+The public `/api/quick-check` path now has an explicit source-level transaction boundary:
+
+- The route enforces a streamed 4 KiB JSON request cap before Zod parsing.
+- The code-request phase resolves the exact school/student-number/email tuple under purpose-bound transaction-local selectors. Student-removal, StudentDirectory and existing Student account lookups use the same transaction client, with the transaction marked read-only.
+- The verification phase rechecks the current removal, directory and existing-account identity in one school-scoped transaction, consumes the exact OTP using both its opaque challenge ID and keyed binding hash, and reads the student's published enrollment/grade graph through that same transaction client.
+- The previous split where the challenge was consumed in one transaction and grades were fetched later through root Prisma calls has been removed. A roster/account change between verification and grade retrieval can no longer slip into a separate database transaction.
+- A source-contract regression was added for the request cap, identity context, challenge scope and absence of root-Prisma student/enrollment reads. It has not been run in this development pass.
+
+This is source-level context plumbing and transaction consistency, not an active RLS boundary. Production RLS remains disabled; transaction-local custom settings are not unforgeable against arbitrary SQL under a stolen runtime credential. Any eventual RLS rollout still requires reviewed policies, a genuinely restricted runtime role and the negative-test matrix. No SAGA Neon endpoint, compute, branch, query, migration or Production data was accessed.
