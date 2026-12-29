@@ -3475,3 +3475,13 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Migrated LMS answer-release update into `withSchoolPrincipalContextTransaction`; quiz lookup, teacher-owned class check and update use the supplied transaction client. Stale/invalid teacher principals fail closed.
 - Extended source-contract coverage for route caps and answer-release principal scope. No test command was run.
 - Updated the authorization inventory. SAGA Neon, builds, workflows, production environment and deployments remain untouched.
+
+
+## 2026-12-29 — Account security database boundary review
+
+- Moved profile password account/OTP reads and failed-attempt increments into school-principal transactions; the final password change still atomically updates the credential, claims the OTP and writes its audit event.
+- Moved profile email-change account/duplicate-address preflight into the signed school-principal transaction.
+- Moved security-OTP account lookup, issuance and delivery-failure cleanup into school-principal transactions. Failure cleanup safely tolerates a concurrent session revocation; issued codes expire after ten minutes.
+- Corrected the password-change OTP validator to accept exactly six digits.
+- Added source-contract assertions for principal context and absence of root-Prisma use; tests remain unrun.
+- Updated the route authorization inventory. No SAGA Neon, production database, workflow, build or deployment was used.
