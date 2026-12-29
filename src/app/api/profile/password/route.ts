@@ -9,7 +9,7 @@ import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-bod
 import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 
 const MAX_REQUEST_BYTES = 2048;
-const schema = z.object({ currentPassword: z.string().min(1).max(100), newPassword: z.string().min(12).max(100), code: z.string().regex(/^\\d{6}$/) });
+const schema = z.object({ currentPassword: z.string().min(1).max(100), newPassword: z.string().min(12).max(100), code: z.string().regex(/^\d{6}$/) });
 
 export async function POST(request: Request) {
   if (isCrossOriginMutation(request)) return NextResponse.json({ error: "Cross-origin account changes are not allowed." }, { status: 403 });
