@@ -3502,3 +3502,13 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added a 96 KiB streamed request cap to school-announcement POST and made announcement creation plus its audit event atomic in the current teacher-principal transaction.
 - Added source-contract assertions to `tests/request-origin.test.mjs`; tests are still deferred until the development tranche is complete.
 - Updated the route inventory. No SAGA Neon, build, test, workflow or deployment operation was performed.
+
+
+## 2026-12-29 — Class Chat source hardening
+
+- Added a reusable transaction helper that checks the current teacher-owned subject or student enrollment while the school principal is locked/revalidated.
+- Moved message page reads, read-receipt updates, message creation, linked-attachment checks and attachment metadata reads into class-access transactions. Message creation and read-receipt update are atomic.
+- Added streamed request caps for message payloads (64 KiB), upload-url metadata (4 KiB) and discard metadata (2 KiB).
+- Added same-origin checks to message, upload-url and discard POST handlers.
+- Expanded the existing class-messenger source-contract test; no tests/builds were executed.
+- Updated the tenant access-path inventory. No Neon, R2 configuration, workflow or deployment operation occurred.
