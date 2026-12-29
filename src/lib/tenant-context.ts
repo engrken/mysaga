@@ -1145,3 +1145,62 @@ export function withPublicGoogleClassInvitationRosterContextTransaction<TResult>
     )
   );
 }
+
+
+export type SchoolAdminAuthorityPrincipal = SchoolTransactionPrincipal & {
+  email: string;
+  isTenantManager: boolean;
+  configuredTenantManagerEmail: string;
+};
+
+/**
+ * Revalidates either the unique platform manager identity or an ordinary
+ * same-school administrator before executing a tenant invitation operation.
+ * Ordinary school administrators cannot use this helper to cross school IDs.
+ */
+export function withSchoolAdminAuthorityTransaction<TResult>(
+  principal: SchoolAdminAuthorityPrincipal,
+  targetSchoolId: string,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  const targetId = typeof targetSchoolId === "string" ? targetSchoolId.trim() : "";
+  if (!targetId || targetId.length > 255 || principal?.role !== "TEACHER") {
+    throw new SchoolPrincipalContextError();
+  }
+
+  if (principal.isTenantManager) {
+    return withTenantManagerPrincipalContextTransaction({
+      id: principal.id,
+      schoolId: principal.schoolId,
+      email: principal.email,
+      sessionVersion: principal.sessionVersion ?? -1,
+      configuredEmail: principal.configuredTenantManagerEmail
+    }, operation);
+  }
+
+  if (principal.schoolId !== targetId || principal.isDemo) {
+    throw new SchoolPrincipalContextError();
+  }
+
+  return withSchoolPrincipalContextTransaction({
+    id: principal.id,
+    schoolId: principal.schoolId,
+    role: "TEACHER",
+    sessionVersion: principal.sessionVersion,
+    isDemo: principal.isDemo
+  }, async tx => {
+    const administrator = await tx.user.findFirst({
+      where: {
+        id: principal.id,
+        schoolId: targetId,
+        role: "TEACHER",
+        isSchoolAdmin: true,
+        disabledAt: null,
+        ...(principal.sessionVersion !== undefined ? { sessionVersion: principal.sessionVersion } : {})
+      },
+      select: { id: true }
+    });
+    if (!administrator) throw new SchoolPrincipalContextError();
+    return operation(tx);
+  });
+}
