@@ -210,3 +210,27 @@ This inventory remains a path list and implementation checkpoint, not a complete
 - SAGA R2 cleanup remains manual, dry-run-first and not executed. Provider bucket/token/lifecycle/retention configuration is not verified.
 - The 128 Route Handler paths remain a route-by-route authorization backlog. Do not call the audit complete from path counts or helper presence.
 - Validation is intentionally held until implementation consolidation. No SAGA Neon, Production database, R2 object, or deployment action is permitted during this development pass.
+
+
+## Targeted high-risk handler review — 2026-12-29
+
+The following handlers were opened and reviewed directly on current `main`. This is a targeted sample, not a substitute for the full 128-file review.
+
+| Handler | Method | Source controls observed | Remaining verification |
+|---|---|---|---|
+| `/api/auth/login` | POST | Streamed 16 KiB body cap; Zod validation; identity/network throttling and sign-in throttling. | Confirm same-origin behavior and negative tests for account/school switching. |
+| `/api/auth/register` | POST | Streamed 16 KiB body cap; phase/role/email throttle and network throttle; registration transaction path. | Review all nested invitation, school creation, roster and identity writes against purpose-bound tenant context. |
+| `/api/auth/forgot-password` | POST | Streamed 4 KiB body cap; school/email keyed throttle. | Verify enumeration-safe response and token issuance/cleanup under failure/replay. |
+| `/api/auth/reset-password` | POST | Streamed 4 KiB body cap; reset-token throttle. | Verify one-time token consumption and session-generation invalidation on exact transaction. |
+| `/api/auth/google/callback` | GET | State-driven sign-in/identity-link completion; provider result redirect is checked to remain same-origin; cookies are cleared on failure. | Full OAuth state replay, account-switch and session-generation negative cases remain test gates. |
+| `/api/auth/google` | GET | School selector is bounded; school must be active/subscribed; sign-in initiation is throttled. | Public school lookup is intentionally pre-session; verify only minimal fields are exposed and no school enumeration endpoint is coupled. |
+| `/api/profile/password` | POST | Requires current session; account-specific throttling; transaction writes an audit event. | Confirm exact origin/body/re-authentication semantics and stale-session race tests. |
+| `/api/profile/security-otp` | POST | Requires current session; purpose-bound throttle. | Review OTP issue/verify pairing, purpose binding, expiry, replay and body bounds. |
+| `/api/cron/live-quiz-outbox` | GET | Rejects unauthorized scheduler requests through the dedicated authorization helper; bounded dispatch batch of 25; no-store response. | Review helper's secret comparison, replay/idempotency and failure recovery. |
+| `/api/cron/tenant-billing-reminders` | GET | Bearer secret uses constant-time comparison; worker transaction marker; idempotent reminder insert before email; duplicate suppression. | Confirm tenant iteration boundaries, notification failure reconciliation and no duplicate delivery on retries. |
+| `/api/submissions/upload-url` | POST | Requires authenticated student role; presigned PutObject binds validated `ContentLength`. | Complete all upload/download route ownership, file-type/count/size, object-finalization and orphan cleanup cases. |
+
+### Authorization census decision
+
+The reviewed handlers show several strong controls already present, but this does not certify their complete behavior. Continue with the remaining teacher, student, LMS, Class Chat, tenant-management, Google Drive, raw-SQL and object-storage paths. For every write, record method, principal, school/object/parent predicate, transaction and audit side effect, plus at least one cross-school denial test. The 128-handler inventory remains **open** until that evidence is recorded.
+
