@@ -320,3 +320,15 @@ The public identity surface has been further narrowed, but full route and Server
 - Added source-contract checks in `tests/request-origin.test.mjs`; not executed.
 
 The announcement GET is still a scoped read through the authenticated user's school filter; this entry concerns the POST mutation only. The overall 128-route review remains incomplete. No database, migration, workflow, build or deployment was performed.
+
+
+## 2026-12-29 — Class Chat authorization lifetime and request caps
+
+- Added `withClassChatAccessTransaction` to re-resolve the current non-demo teacher/student session, lock/revalidate the principal, and verify teacher-owned subject or same-school student enrollment inside the same transaction as the callback.
+- Class Chat message pagination/read-receipt updates now run through that helper. Message creation and the author's read-receipt upsert are atomic and recheck same-class access under the locked principal.
+- Attachment download message metadata reads and unsent-attachment linked-message checks now use the transaction helper rather than root Prisma after a point-in-time access check.
+- Added streamed JSON caps: 64 KiB for message text/attachment metadata, 4 KiB for attachment upload metadata, and 2 KiB for discard references.
+- Added same-origin mutation guards to message POST, attachment upload-url POST and discard POST.
+- Regression assertions were added to `tests/class-messenger.test.cjs`; not executed.
+
+The R2 HEAD verification and signed-upload/download calls remain outside database transactions by design; only provider operations occur there. A revocation after a presigned URL is issued cannot invalidate that already issued URL, so the upload-url remains short-lived (5 minutes), private and unusable as a posted message unless the account still passes the send-time transaction check. No R2 bucket/provider configuration was changed.
