@@ -6,7 +6,9 @@ import { getSession } from "@/lib/auth";
 import { emailDeliveryConfigured, sendPortalEmail } from "@/lib/mailer";
 import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle } from "@/lib/rate-limit";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 
+const MAX_REQUEST_BYTES = 2 * 1024;
 const schema = z.object({
   purpose: z.literal("PASSWORD_CHANGE"),
   currentPassword: z.string().min(1).max(100)
@@ -20,7 +22,18 @@ function maskEmail(email: string) {
 export async function POST(request: Request) {
   const user = await getSession();
   if (!user) return NextResponse.json({ error: "Sign in again to request a verification code." }, { status: 401 });
-  const parsed = schema.safeParse(await request.json().catch(() => null));
+  let rawBody: unknown;
+  try {
+    rawBody = await readJsonBodyLimited(request, MAX_REQUEST_BYTES);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    return NextResponse.json({
+      error: tooLarge
+        ? "The verification-code request is too large."
+        : "Enter your current password and the required account details."
+    }, { status: tooLarge ? 413 : 400 });
+  }
+  const parsed = schema.safeParse(rawBody);
   if (!parsed.success) {
     return NextResponse.json({ error: "Enter your current password and the required account details." }, { status: 400 });
   }
