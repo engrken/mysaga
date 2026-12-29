@@ -1,3 +1,10 @@
+## 2026-12-29 — R2 lifecycle API replacement guard (source/documentation only)
+
+- Verified Cloudflare's lifecycle `PUT` operation replaces the complete ruleset and removes omitted rules, including the default seven-day incomplete-multipart abort rule.
+- Added an explicit read-before-replace safeguard to the R2 cleanup operating notes. Completed-object expiry on active attachment prefixes remains prohibited.
+- Rechecked the Vercel R2 environment by variable name only; credential values were not decrypted or printed. The connected GitHub/Vercel view cannot verify Cloudflare bucket scope, public access, lifecycle, versioning or retention.
+- No SAGA Neon access, R2 list/delete, Cloudflare API mutation, credential rotation, tests, lint, type-check, build, workflow, merge or deployment was performed. Validation remains deferred until all development updates are complete.
+
 ## 2026-12-21 — Confirmed deletion for student private lesson notes
 
 **Base:** `main` at `580cd6071c13d8c6026a60c4d34447ea6f3c7e2b`.
