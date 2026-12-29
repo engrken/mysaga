@@ -3605,3 +3605,12 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Corrected the session-bound read transaction inventory from seven to nine Prisma delegates after extending the projection for Content Canvas image and activity-file retrieval.
 - Clarified the revocation boundary: the row lock serializes the database authorization read, but does not synchronously cancel an in-flight provider request/response or revoke an already-issued 180-second signed URL.
 - No validation command or workflow was executed.
+
+ 
+## 2026-12-29 — Student archive and restore actions bound to the administrator session generation
+
+- Reworked `POST /api/tenant-management/schools/[schoolId]/student-removals` and its `PATCH` restore counterpart to execute through `withSchoolAdminAuthorityTransaction`. Same-school admins are revalidated and row-locked against their signed `sessionVersion`; the configured tenant-manager path is revalidated against its unique platform identity and generation.
+- Moved current-password lookup and bcrypt verification onto the same transaction client and under the authority lock as the student archive/restore writes. Removed root-Prisma credential access and the unscoped route-local transaction.
+- Added same-origin mutation checks and a streamed 8 KiB JSON body limit to both methods. Existing directory/account row locks, tenant-key predicates, optimistic concurrency checks and audit writes remain intact.
+- Kept Google Drive permission-entitlement reconciliation outside the database transaction and after commit; provider work is not performed while the database transaction is open.
+- Added `tests/student-school-removal-security.test.mjs` and included it in `npm run test:tenant`. This is source-contract coverage only; no tests, type-check, lint, build, GitHub Actions, Neon, database, secret, provider, or deployment operation was run.
