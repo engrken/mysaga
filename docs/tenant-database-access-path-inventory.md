@@ -366,3 +366,8 @@ The new helper uses only the existing invitation-hash, school-ID and student-num
 - Added source-contract assertions for school-admin/manager and invoice route boundaries and school-invitation authority. Tests not run.
 
 These additions extend coverage of the tenant control plane and school membership management, but do not represent completion of all API/Server Action/page-local route authorization paths. Database transaction GUCs are not a substitute for Production RLS with a genuinely restricted runtime role. No DB, migration, grant, secret, workflow, build, test, or deployment was executed.
+
+
+## 2026-12-29 — Source consistency corrections
+
+A source read-back identified doubled backslashes in the email-format regular expressions used by the Google-invitation, quick-check, student-directory-request, registration-name and platform tenant-manager context validators. These were corrected to the intended JavaScript regex escapes (`\\s` and `\\.` in source text). A similar correction was made to the Google Drive upload-session MIME-type and filename-sanitization regexes. The request-origin source-contract file now asserts the exact intended patterns for the Drive session and at least one scoped email validator; its edited block was read back after correction. None of these source-contract tests has been run.
