@@ -118,3 +118,21 @@ test("LMS answer-release mutation revalidates the teacher inside its school tran
   assert.match(route, /sessionVersion: teacher\.sessionVersion/);
   assert.doesNotMatch(route, /prisma\./);
 });
+
+
+test("profile password, email-change and security-OTP operations stay inside the school principal context", () => {
+  const password = readFileSync(new URL("../src/app/api/profile/password/route.ts", import.meta.url), "utf8");
+  const emailChange = readFileSync(new URL("../src/app/api/profile/email-change/route.ts", import.meta.url), "utf8");
+  const securityOtp = readFileSync(new URL("../src/app/api/profile/security-otp/route.ts", import.meta.url), "utf8");
+  for (const [name, source] of [["password", password], ["email change", emailChange], ["security OTP", securityOtp]]) {
+    assert.match(source, /withSchoolPrincipalContextTransaction/, name);
+    assert.doesNotMatch(source, /prisma\./, name);
+  }
+  assert.match(password, /code: z\.string\(\)\.regex\(\/\^\\d\{6\}\$\//);
+  assert.match(password, /tx\.securityOtp\.updateMany/);
+  assert.match(password, /tx\.securityOtp\.findFirst/);
+  assert.match(emailChange, /tx\.user\.findUnique/);
+  assert.match(emailChange, /tx\.user\.findFirst/);
+  assert.match(securityOtp, /tx\.securityOtp\.create/);
+  assert.match(securityOtp, /tx\.securityOtp\.deleteMany/);
+});
