@@ -2,10 +2,14 @@ import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
 import { activityHeaders } from "@/lib/class-activities";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
 import { withPortalFileDeliveryTelemetry } from "@/lib/portal-performance";
+import type { Prisma } from "@/generated/prisma/client";
+import {
+  SchoolPrincipalContextError,
+  withSchoolSessionReadContextTransaction
+} from "@/lib/tenant-context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -29,31 +33,47 @@ export async function GET(request: Request) {
     return reply("File not found.", 404);
   }
 
-  const attempt = await telemetry.measureStage("lookup", () => prisma.lmsQuizAttempt.findFirst({
-    where: {
-      id: attemptId,
-      ...(user.role === "STUDENT" ? { studentId: user.id } : {}),
-      quiz: {
-        activity: {
-          module: {
-            subject: {
-              schoolId: user.schoolId,
-              ...(user.role === "TEACHER" ? { teacherId: user.id } : {})
+  let attempt;
+  try {
+    attempt = await telemetry.measureStage("lookup", () =>
+      withSchoolSessionReadContextTransaction({
+        id: user.id,
+        schoolId: user.schoolId,
+        role: user.role,
+        sessionVersion: user.sessionVersion,
+        isDemo: user.isDemo
+      }, (tx: Prisma.TransactionClient) => tx.lmsQuizAttempt.findFirst({
+        where: {
+          id: attemptId,
+          ...(user.role === "STUDENT" ? { studentId: user.id } : {}),
+          quiz: {
+            activity: {
+              module: {
+                subject: {
+                  schoolId: user.schoolId,
+                  ...(user.role === "TEACHER" ? { teacherId: user.id } : {})
+                }
+              }
             }
           }
+        },
+        select: {
+          id: true,
+          quizId: true,
+          studentId: true,
+          responses: {
+            where: { questionId },
+            select: { studentAnswerJson: true }
+          }
         }
-      }
-    },
-    select: {
-      id: true,
-      quizId: true,
-      studentId: true,
-      responses: {
-        where: { questionId },
-        select: { studentAnswerJson: true }
-      }
+      }))
+    );
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) {
+      return reply("Your school account is no longer active. Sign in again.", 401);
     }
-  }));
+    throw cause;
+  }
   if (!attempt) return reply("File not found.", 404);
 
   const expectedPrefix = "quiz-responses/" + attempt.quizId + "/" + attempt.id + "/" + attempt.studentId + "/";
