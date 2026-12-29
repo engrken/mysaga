@@ -184,6 +184,24 @@ test("assignment upload endpoints cap JSON and verify assignment, enrollment and
 
 
 
+
+test("school invitations revalidate same-school admin or unique platform-manager authority", () => {
+  const route = readFileSync(new URL("../src/app/api/tenant-management/schools/[schoolId]/invitations/route.ts", import.meta.url), "utf8");
+  const context = readFileSync(new URL("../src/lib/tenant-context.ts", import.meta.url), "utf8");
+  assert.match(route, /withSchoolAdminAuthorityTransaction/);
+  assert.match(route, /readJsonBodyLimited\(request, 4096\)/);
+  assert.match(route, /readJsonBodyLimited\(request, 2048\)/);
+  assert.match(route, /isCrossOriginMutation\(request\)/);
+  assert.match(route, /tx\.tenantInvitation\.findMany/);
+  assert.match(route, /tx\.tenantInvitation\.create/);
+  assert.match(route, /tx\.tenantInvitation\.deleteMany/);
+  assert.match(route, /tx\.auditEvent\.create/);
+  assert.doesNotMatch(route, /prisma\./);
+  assert.match(context, /export function withSchoolAdminAuthorityTransaction/);
+  assert.match(context, /isSchoolAdmin: true/);
+  assert.match(context, /withTenantManagerPrincipalContextTransaction/);
+});
+
 test("tenant manager administrator and invoice routes use the locked platform manager principal", () => {
   const administrators = readFileSync(new URL("../src/app/api/tenant-management/schools/[schoolId]/administrators/route.ts", import.meta.url), "utf8");
   const invoices = readFileSync(new URL("../src/app/api/tenant-management/schools/[schoolId]/invoices/route.ts", import.meta.url), "utf8");
