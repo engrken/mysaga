@@ -256,12 +256,12 @@ Four protected R2 GET handlers now use `withSchoolSessionReadContextTransaction`
 
 The helper binds the signed session's exact school/user/role/session generation to the same transaction that revalidates and shared-locks the User and School rows. This prevents a concurrent session-generation revocation from racing the authorization lookup. Its callback is SELECT-only by contract; PostgreSQL cannot combine a READ ONLY transaction with the required `FOR SHARE` locks, so source callers must preserve the no-write invariant. Signed R2 reads remain short-lived (180 seconds) after authorization; already-issued URLs can remain usable until expiry and are not synchronously revoked by a later session-generation increment.
 
-The content-image retrieval route and remaining R2 media/download handlers still need individual transaction-bound review. This is a targeted improvement, not completion of the full 129-route authorization inventory. Source-contract coverage was added; tests remain deferred.
+The Content Canvas image and activity submission/Vercel Blob retrieval paths were subsequently migrated in this PR branch; other remaining R2 media/download handlers still need individual transaction-bound review. This is a targeted improvement, not completion of the full 129-route authorization inventory. Source-contract coverage was added; tests remain deferred.
 
 
 ## 2026-12-29 — Query-only transaction surface for protected R2 downloads
 
-The session-bound helper now exposes a TypeScript transaction projection containing only `findFirst`, `findUnique`, `findMany` and `count` methods for the seven delegates used by submission, lesson attachment, quiz response, activity material and enrollment authorization. Mutation methods are absent from the callback type. The helper still uses a normal transaction to permit the `FOR SHARE` locks that serialize against session revocation; it must not be changed to PostgreSQL READ ONLY mode. Four download handlers use this restricted projection. Source assertions were updated; validation remains deferred.
+The session-bound helper now exposes a TypeScript transaction projection containing only `findFirst`, `findUnique`, `findMany` and `count` methods for the seven delegates used by submission, lesson attachment, quiz response, activity material and enrollment authorization. Mutation methods are absent from the callback type. The helper still uses a normal transaction to permit the `FOR SHARE` locks that serialize against session revocation; it must not be changed to PostgreSQL READ ONLY mode. Six protected file/media retrieval handlers use this restricted projection. Source assertions were updated; validation remains deferred.
 
 
 ## 2026-12-29 — Additional media retrieval paths bound to session generation
@@ -272,3 +272,8 @@ The query-only helper coverage now includes two more protected media paths:
 - `GET /api/activities/files` — the class/activity ownership check and stored submission-file metadata match now run in the same generation-bound transaction; the private Vercel Blob read occurs after authorization.
 
 The source-contract test now checks all six protected R2/Vercel Blob retrieval routes for the query-only transaction helper and absence of root-Prisma model access. The helper type exposes only the query methods required by those handlers. This remains a targeted media tranche, not a completed audit of all 129 Route Handlers.
+
+
+## 2026-12-29 — media retrieval reconciliation
+
+The session-bound query-only authorization projection was extended from the four primary R2 downloads to also cover `GET /api/content-images/[id]` and `GET /api/activities/files`. The former checks lesson/activity ownership, enrollment/publication, prerequisites and teacher draft-preview ownership before an R2 metadata/byte read. The latter checks teacher class ownership or student enrollment/publication and matches the stored file metadata before a private Vercel Blob read. The current six-path tranche is not the complete media or 129-route audit; remaining handlers still require individual review.
