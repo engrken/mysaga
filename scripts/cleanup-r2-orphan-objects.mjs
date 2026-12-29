@@ -153,7 +153,7 @@ async function isStillReferenced(prisma, key) {
   return rows[0]?.referenced === true;
 }
 
-async function scanEligibleObjects(client, bucket, now, onEligibleObject) {
+async function scanEligibleObjects(client, bucket, now, minAgeHours, onEligibleObject) {
   let scannedObjects = 0;
   let eligibleObjects = 0;
   for (const prefix of R2_ORPHAN_CLEANUP_PREFIXES) {
@@ -235,7 +235,7 @@ async function main() {
 
     // Process each aged object as it arrives. Never retain the full bucket's
     // eligible-object list in memory; the database reference set is read-only.
-    const inventory = await scanEligibleObjects(client, bucket, now, async object => {
+    const inventory = await scanEligibleObjects(client, bucket, now, minAgeHours, async object => {
       const key = object.Key;
       if (referencedKeys.has(key)) {
         report.referencedObjects += 1;
