@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import { prisma } from "@/lib/prisma";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { activityEnrollmentIdentity, activityHeaders, isPublicationDue } from "@/lib/class-activities";
@@ -10,6 +11,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const MIN_DRIVE_UPLOAD = 3 * 1024 * 1024 + 1;
+const MAX_DRIVE_SESSION_REQUEST_BYTES = 4096;
 const MAX_DRIVE_UPLOAD = 5_120_000_000_000;
 const inputSchema = z.object({
   assignmentId: z.string().trim().min(1).max(128),
@@ -27,7 +29,14 @@ export async function POST(request: Request) {
   if (activitiesExplorationOnly || !assertActivitiesWritable("student")) {
     return error("Student assignment uploads are disabled during Activities exploration mode.", 423);
   }
-  const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+  let rawBody: unknown;
+  try {
+    rawBody = await readJsonBodyLimited(request, MAX_DRIVE_SESSION_REQUEST_BYTES);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    return error(tooLarge ? "The Google Drive upload request is too large." : "Google Drive accepts files larger than 3 MB, up to its 5 TB per-file limit.", tooLarge ? 413 : 400);
+  }
+  const parsed = inputSchema.safeParse(rawBody);
   if (!parsed.success) return error("Google Drive accepts files larger than 3 MB, up to its 5 TB per-file limit.");
   const input = parsed.data;
   const now = new Date();
