@@ -3450,3 +3450,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added `docs/r2-quota-and-lifecycle-design-2026-12-29.md` with an atomic reservation/commit/release model, idempotency and reconciliation invariants, upload/download abuse controls, and safe lifecycle rules.
 - Deliberately did not invent quota numbers or add a migration. The school/subscription entitlement model must be confirmed first, and SAGA Neon remains unavailable for development while its CU limit is exhausted.
 - No R2 bucket, Cloudflare token, lifecycle setting, object, database, secret, workflow, test, build, merge or deployment was changed or run.
+
+## 2026-12-29 — Public student quick-check transaction hardening
+
+- Added a streamed 4 KiB body cap to `/api/quick-check`.
+- Added purpose-bound transaction-local school, student-number and email selectors for the pre-session quick-check path.
+- The code-request lookup now runs through a read-only transaction; verification rechecks the current roster/account state, consumes the exact OTP challenge ID + binding hash, and reads published enrollments/grades through the same transaction client.
+- Added source-contract coverage for the body cap, tenant context and no root-Prisma student/enrollment reads. Tests were intentionally not run yet.
+- Updated the tenant database access inventory. No Neon, database, workflow, build, deployment or production action was performed.
