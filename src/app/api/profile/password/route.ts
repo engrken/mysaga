@@ -3,7 +3,6 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { getSession } from "@/lib/auth";
 import { sendPortalEmail } from "@/lib/mailer";
-import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { isCrossOriginMutation } from "@/lib/request-origin";
 import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
@@ -31,10 +30,40 @@ export async function POST(request: Request) {
   const throttle = await checkAuthThrottle(request, `profile-password-change:${user.id}`, 5);
   if (!throttle.allowed) return NextResponse.json({ error: "Too many password change attempts. Try again in 15 minutes." }, { status: 429 });
 
-  const account = await prisma.user.findFirst({
-    where: { id: user.id, schoolId: user.schoolId, role: user.role, disabledAt: null, sessionVersion: user.sessionVersion },
-    select: { email: true, emailIdentityChangedAt: true, passwordHash: true }
-  });
+  const principal = {
+    id: user.id,
+    schoolId: user.schoolId,
+    role: user.role,
+    sessionVersion: user.sessionVersion,
+    isDemo: false
+  } as const;
+  let snapshot: {
+    account: { email: string; emailIdentityChangedAt: Date | null; passwordHash: string } | null;
+    otp: { id: string; codeHash: string } | null;
+  } | null = null;
+  try {
+    snapshot = await withSchoolPrincipalContextTransaction(principal, async tx => {
+      const account = await tx.user.findFirst({
+        where: { id: user.id, schoolId: user.schoolId, role: user.role, disabledAt: null, sessionVersion: user.sessionVersion },
+        select: { email: true, emailIdentityChangedAt: true, passwordHash: true }
+      });
+      const otp = account ? await tx.securityOtp.findFirst({
+        where: {
+          userId: user.id, purpose: "PASSWORD_CHANGE", target: account.email.toLowerCase(),
+          usedAt: null, attempts: { lt: 5 }, expiresAt: { gt: new Date() }
+        },
+        orderBy: { createdAt: "desc" },
+        select: { id: true, codeHash: true }
+      }) : null;
+      return { account, otp };
+    });
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) {
+      return NextResponse.json({ error: "Your session changed. Sign in again before changing your password." }, { status: 401 });
+    }
+    throw cause;
+  }
+  const account = snapshot.account;
   if (!account || !(await bcrypt.compare(parsed.data.currentPassword, account.passwordHash))) {
     return NextResponse.json({ error: "Your current password is incorrect or your session changed." }, { status: 401 });
   }
@@ -42,13 +71,22 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Choose a new password that differs from your current one." }, { status: 400 });
   }
 
-  const otp = await prisma.securityOtp.findFirst({
-    where: { userId: user.id, purpose: "PASSWORD_CHANGE", target: account.email.toLowerCase(), usedAt: null, attempts: { lt: 5 }, expiresAt: { gt: new Date() } },
-    orderBy: { createdAt: "desc" }
-  });
+  const otp = snapshot.otp;
   if (!otp) return NextResponse.json({ error: "The verification code is invalid or expired. Request a new code." }, { status: 400 });
   if (!(await bcrypt.compare(parsed.data.code, otp.codeHash))) {
-    await prisma.securityOtp.updateMany({ where: { id: otp.id, usedAt: null }, data: { attempts: { increment: 1 } } });
+    try {
+      await withSchoolPrincipalContextTransaction(principal, tx =>
+        tx.securityOtp.updateMany({
+          where: { id: otp.id, userId: user.id, purpose: "PASSWORD_CHANGE", usedAt: null, attempts: { lt: 5 } },
+          data: { attempts: { increment: 1 } }
+        })
+      );
+    } catch (cause) {
+      if (cause instanceof SchoolPrincipalContextError) {
+        return NextResponse.json({ error: "Your session changed. Sign in again before changing your password." }, { status: 401 });
+      }
+      throw cause;
+    }
     return NextResponse.json({ error: "The verification code is incorrect." }, { status: 400 });
   }
 
