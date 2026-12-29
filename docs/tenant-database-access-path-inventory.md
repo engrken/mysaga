@@ -237,3 +237,8 @@ PR #416 extends the transaction-context foundation with an account-scoped `User.
 Covered in the current Draft source pass: standard login/session reload and issuance paths; Google Drive/Chat/identity-link OAuth initiation and final persistence; Engineering HQ delegated token issue/use; Class Chat/LMS Quiz access helpers; Live Quiz join/session/control/events/feedback/heartbeat/leaderboard/leave; quiz attempts/session creation; student activities/submissions; teacher score mutations; profile email change; and the all-device revocation mutation itself.
 
 Still open: complete method-by-method review of all 128 route handlers, raw SQL, nested writes, scheduled jobs, all callbacks, Server Actions/page-local mutations and less frequently used account/security endpoints. Confirm each operation's session-generation ordering and object/tenant ownership; do not infer coverage from this feature list.
+
+
+## Server Action census follow-up (2026-12-29)
+
+The current-main code-search census found no `"use server"` directive in source and no dedicated `actions.ts` / `action.ts` Server Action modules. The apparent `*Action.tsx` matches are UI components only. No inline Server Action was identified in this repository snapshot. This narrows the remaining server-side mutation census, but does not close the 128-route method-level scan, raw SQL/nested-write/callback/worker inventory or the restricted-runtime-role negative-test requirement.
