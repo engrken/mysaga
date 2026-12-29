@@ -1,78 +1,155 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { requireSchoolAdmin } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { configuredTenantManagerEmail, requireSchoolAdmin } from "@/lib/auth";
+import {
+  SchoolPrincipalContextError,
+  withSchoolAdminAuthorityTransaction,
+  type SchoolAdminAuthorityPrincipal,
+} from "@/lib/tenant-context";
+import { isCrossOriginMutation } from "@/lib/request-origin";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 
 type Context = { params: Promise<{ schoolId: string }> };
-const decisionSchema = z.object({ requestId: z.string().min(1).max(128), decision: z.enum(["APPROVE", "REJECT"]) });
+const MAX_REQUEST_BYTES = 2048;
+const decisionSchema = z.object({
+  requestId: z.string().min(1).max(128),
+  decision: z.enum(["APPROVE", "REJECT"]),
+});
 class DirectoryRequestError extends Error {
   constructor(message: string, public readonly status: number) { super(message); }
+}
+type SchoolAdminSession = NonNullable<Awaited<ReturnType<typeof requireSchoolAdmin>>>;
+
+function authorityFor(admin: SchoolAdminSession): SchoolAdminAuthorityPrincipal {
+  if (admin.role !== "TEACHER" || !Number.isSafeInteger(admin.sessionVersion) || admin.sessionVersion < 0) {
+    throw new SchoolPrincipalContextError();
+  }
+  return {
+    id: admin.id,
+    schoolId: admin.schoolId,
+    role: "TEACHER",
+    sessionVersion: admin.sessionVersion,
+    isDemo: admin.isDemo,
+    email: admin.email,
+    isTenantManager: admin.isTenantManager,
+    configuredTenantManagerEmail: configuredTenantManagerEmail(),
+  };
+}
+
+function reply(body: unknown, status = 200) {
+  return NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 }
 
 export async function GET(_request: Request, { params }: Context) {
   const { schoolId } = await params;
   const admin = await requireSchoolAdmin(schoolId);
-  if (!admin) return NextResponse.json({ error: "School administrator access is required." }, { status: 403 });
-  const requests = await prisma.studentDirectoryRequest.findMany({
-    where: { schoolId, status: "PENDING" },
-    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-    take: 50,
-    select: {
-      id: true, studentNumber: true, firstName: true, middleName: true, lastName: true,
-      fullName: true, email: true, courseProgram: true, yearLevel: true, section: true, createdAt: true
+  if (!admin) return reply({ error: "School administrator access is required." }, 403);
+
+  try {
+    const principal = authorityFor(admin);
+    const requests = await withSchoolAdminAuthorityTransaction(principal, schoolId, tx =>
+      tx.studentDirectoryRequest.findMany({
+        where: { schoolId, status: "PENDING" },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        take: 50,
+        select: {
+          id: true, studentNumber: true, firstName: true, middleName: true, lastName: true,
+          fullName: true, email: true, courseProgram: true, yearLevel: true, section: true, createdAt: true,
+        },
+      })
+    );
+    return reply({ requests });
+  } catch (error) {
+    if (error instanceof SchoolPrincipalContextError) {
+      return reply({ error: "Your administrator session or school access is no longer valid. Sign in again." }, 401);
     }
-  });
-  return NextResponse.json({ requests }, { headers: { "Cache-Control": "private, no-store" } });
+    throw error;
+  }
 }
 
 export async function PATCH(request: Request, { params }: Context) {
+  if (isCrossOriginMutation(request)) {
+    return reply({ error: "Cross-origin directory-request decisions are not allowed." }, 403);
+  }
   const { schoolId } = await params;
   const admin = await requireSchoolAdmin(schoolId);
-  if (!admin) return NextResponse.json({ error: "School administrator access is required." }, { status: 403 });
-  const parsed = decisionSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: "Select a valid student request and decision." }, { status: 400 });
+  if (!admin) return reply({ error: "School administrator access is required." }, 403);
+
+  let rawBody: unknown;
+  try {
+    rawBody = await readJsonBodyLimited(request, MAX_REQUEST_BYTES);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    return reply({ error: tooLarge ? "Request body is too large." : "Invalid request body." }, tooLarge ? 413 : 400);
+  }
+  const parsed = decisionSchema.safeParse(rawBody);
+  if (!parsed.success) return reply({ error: "Select a valid student request and decision." }, 400);
 
   try {
-    const result = await prisma.$transaction(async tx => {
+    const principal = authorityFor(admin);
+    const result = await withSchoolAdminAuthorityTransaction(principal, schoolId, async tx => {
       const studentRequest = await tx.studentDirectoryRequest.findFirst({
-        where: { id: parsed.data.requestId, schoolId, status: "PENDING" }
+        where: { id: parsed.data.requestId, schoolId, status: "PENDING" },
       });
-      if (!studentRequest) throw new DirectoryRequestError("This request has already been reviewed or is not part of this school.", 409);
+      if (!studentRequest) {
+        throw new DirectoryRequestError("This request has already been reviewed or is not part of this school.", 409);
+      }
 
       if (parsed.data.decision === "REJECT") {
         const updated = await tx.studentDirectoryRequest.updateMany({
           where: { id: studentRequest.id, schoolId, status: "PENDING" },
-          data: { status: "REJECTED", reviewedById: admin.id, reviewedAt: new Date() }
+          data: { status: "REJECTED", reviewedById: admin.id, reviewedAt: new Date() },
         });
-        if (updated.count !== 1) throw new DirectoryRequestError("This request has already been reviewed. Refresh the list.", 409);
+        if (updated.count !== 1) {
+          throw new DirectoryRequestError("This request has already been reviewed. Refresh the list.", 409);
+        }
         await tx.auditEvent.create({
-          data: { actorId: admin.id, action: "rejected student directory request", entity: "student-directory-request", entityId: studentRequest.id }
+          data: {
+            actorId: admin.id,
+            action: "rejected student directory request",
+            entity: "student-directory-request",
+            entityId: studentRequest.id,
+          },
         });
         return { decision: "REJECTED" as const, studentNumber: studentRequest.studentNumber };
       }
 
       const [directoryConflict, accountConflict] = await Promise.all([
         tx.studentDirectory.findFirst({
-          where: { schoolId, OR: [
-            { studentNumber: { equals: studentRequest.studentNumber, mode: "insensitive" } },
-            { email: { equals: studentRequest.email, mode: "insensitive" } }
-          ] }, select: { studentNumber: true }
+          where: {
+            schoolId,
+            OR: [
+              { studentNumber: { equals: studentRequest.studentNumber, mode: "insensitive" } },
+              { email: { equals: studentRequest.email, mode: "insensitive" } },
+            ],
+          },
+          select: { studentNumber: true },
         }),
         tx.user.findFirst({
-          where: { schoolId, role: "STUDENT", OR: [
-            { studentNumber: { equals: studentRequest.studentNumber, mode: "insensitive" } },
-            { email: { equals: studentRequest.email, mode: "insensitive" } }
-          ] }, select: { id: true }
-        })
+          where: {
+            schoolId, role: "STUDENT",
+            OR: [
+              { studentNumber: { equals: studentRequest.studentNumber, mode: "insensitive" } },
+              { email: { equals: studentRequest.email, mode: "insensitive" } },
+            ],
+          },
+          select: { id: true },
+        }),
       ]);
-      if (directoryConflict) throw new DirectoryRequestError("A directory entry already uses this Student ID or email. Reconcile the existing record before approving.", 409);
-      if (accountConflict) throw new DirectoryRequestError("A student account already uses this Student ID or email. Reconcile the existing account before approving.", 409);
+      if (directoryConflict) {
+        throw new DirectoryRequestError("A directory entry already uses this Student ID or email. Reconcile the existing record before approving.", 409);
+      }
+      if (accountConflict) {
+        throw new DirectoryRequestError("A student account already uses this Student ID or email. Reconcile the existing account before approving.", 409);
+      }
 
       const updated = await tx.studentDirectoryRequest.updateMany({
         where: { id: studentRequest.id, schoolId, status: "PENDING" },
-        data: { status: "APPROVED", reviewedById: admin.id, reviewedAt: new Date() }
+        data: { status: "APPROVED", reviewedById: admin.id, reviewedAt: new Date() },
       });
-      if (updated.count !== 1) throw new DirectoryRequestError("This request has already been reviewed. Refresh the list.", 409);
+      if (updated.count !== 1) {
+        throw new DirectoryRequestError("This request has already been reviewed. Refresh the list.", 409);
+      }
 
       await tx.studentDirectory.create({
         data: {
@@ -80,20 +157,28 @@ export async function PATCH(request: Request, { params }: Context) {
           firstName: studentRequest.firstName, middleName: studentRequest.middleName,
           lastName: studentRequest.lastName, fullName: studentRequest.fullName,
           email: studentRequest.email, courseProgram: studentRequest.courseProgram,
-          yearLevel: studentRequest.yearLevel, section: studentRequest.section
-        }
+          yearLevel: studentRequest.yearLevel, section: studentRequest.section,
+        },
       });
       await tx.auditEvent.create({
-        data: { actorId: admin.id, action: "approved student directory request and created directory record", entity: "student-directory-request", entityId: studentRequest.id }
+        data: {
+          actorId: admin.id,
+          action: "approved student directory request and created directory record",
+          entity: "student-directory-request",
+          entityId: studentRequest.id,
+        },
       });
       return { decision: "APPROVED" as const, studentNumber: studentRequest.studentNumber };
     });
-    return NextResponse.json({ ok: true, ...result }, { headers: { "Cache-Control": "private, no-store" } });
+    return reply({ ok: true, ...result });
   } catch (error) {
-    if (error instanceof DirectoryRequestError) return NextResponse.json({ error: error.message }, { status: error.status });
-    if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
-      return NextResponse.json({ error: "A matching student directory record already exists. Refresh the roster and review the existing record." }, { status: 409 });
+    if (error instanceof SchoolPrincipalContextError) {
+      return reply({ error: "Your administrator session or school access is no longer valid. Sign in again." }, 401);
     }
-    return NextResponse.json({ error: "Could not review this student request. Please refresh and try again." }, { status: 500 });
+    if (error instanceof DirectoryRequestError) return reply({ error: error.message }, error.status);
+    if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
+      return reply({ error: "A matching student directory record already exists. Refresh the roster and review the existing record." }, 409);
+    }
+    return reply({ error: "Could not review this student request. Please refresh and try again." }, 500);
   }
 }
