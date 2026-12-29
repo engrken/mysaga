@@ -1,6 +1,6 @@
 # SAGA incident response and recovery runbook
 
-**Version:** 2026-12-27  
+**Version:** 2026-12-29  
 **Scope:** SAGA Portal source, Vercel Production, Neon PostgreSQL, Cloudflare R2, Google OAuth/Drive/Chat and GitHub Actions. This is a response procedure, not evidence of a successful restore rehearsal.
 
 ## 1. Trigger and classify
@@ -60,15 +60,25 @@ Maintain a private incident timeline with decision owner, UTC/PHT timestamps, ex
 
 ### Controls still awaiting release or provider verification
 
-- **PR #416 — account-wide session revocation:** current-main source implementation remains Draft, untested and undeployed. Its additive `User.sessionVersion` migration is not applied to Production. Do not assume all-device revocation is available until the PR is reviewed, merged, migrated through an authorized release and verified. The new manual-only validation workflow has not been dispatched.
+- **PR #416 — account-wide session revocation:** the additive `User.sessionVersion` and password-confirmed self-service revocation source remains Draft, untested and undeployed. Its migration is not applied to Production. The branch also binds six private file/media retrieval paths to the same signed account generation using a query-only delegate projection and User/School `FOR SHARE` locks. Do not assume all-device revocation is available until the PR is reviewed, merged, migrated through an authorized release and verified. The branch-scoped manual-only validation workflow has not been dispatched.
 - **Tenant isolation:** selected routes use the merged transaction-context foundation, but the complete API/Server Action/page-local action/raw SQL/nested-write/callback/worker inventory and restricted-role negative tests remain open. Production RLS and least-privilege grants have not been enabled.
 - **R2 provider configuration:** application-side per-file caps are 3 MiB for ordinary attachments and 5 MiB for Content Canvas/Class Chat attachments. The six private presigned-PUT handlers bind the validated `Content-Length`; finalization performs provider object verification. These controls do not establish a cross-tenant monthly quota or finite bucket storage ceiling.
 - The last documented environment inventory (2026-12-26) did not expose `R2_BUCKET_NAME`. Current connected Vercel access did not resolve the SAGA project, and Cloudflare bucket/token settings are not available through the connected GitHub/Vercel view. Therefore the exact bucket name, token bucket scope, object permissions, public-access state, lifecycle, retention and versioning remain provider-side verification tasks. Do not infer them from the presence of secret variables.
 - Do not add expiry rules to active attachment prefixes: permanent and abandoned complete objects share those namespaces. Cloudflare's incomplete multipart cleanup must not be confused with an expiration policy for completed objects.
-- GitHub Actions review (see `docs/github-actions-security-review-2026-12-26.md`) records read-only permissions for ordinary CI workflows and a narrow `contents: write` exception for the dedicated security-remediation branch. Recheck new workflows and pin any remaining floating third-party action tags in a separately validated pass.
+- GitHub Actions review (see `docs/github-actions-security-review-2026-12-26.md`) now records explicit read-only permissions across all nine workflows, immutable SHA-pinned actions, no workflow-referenced GitHub secrets, and a branch-scoped, manual, typed-confirmation validator with no repository write permission. No workflow was dispatched.
 
 ### Recovery evidence still required
 
 - A successful restore rehearsal has not been recorded. Backup/snapshot existence alone is not proof that the data can be restored, decrypted and reconciled.
 - No SAGA Production database restore, catalog audit, Cloudflare object operation, credential rotation, deployment rollback or incident simulation was performed while preparing this runbook.
 - Routine development must not create or delete SAGA Neon resources, run a live catalog audit or query Production merely to complete this checklist. Any emergency Production recovery requires its own incident decision, verified recovery point, restricted access, maintenance window and evidence trail.
+
+
+## 2026-12-29 — account revocation, protected media and CI status
+
+- Draft PR #416 contains the account session-generation migration, issuance/revalidation changes and password-confirmed all-device revocation route. These changes are not on main or Production; no session was revoked and no migration was applied.
+- Six protected GET paths now perform the database authorization lookup under the same session-generation-bound school transaction: submission file, LMS lesson attachment, LMS quiz response, activity material, Content Canvas image, and activity submission/Vercel Blob file. The callback type exposes query methods only for the required Prisma delegates. Provider object reads occur after the authorization transaction. Source-contract coverage was added but not run.
+- Private R2 GET URLs remain short-lived (180 seconds); a URL issued before a later session revocation may remain usable until expiry. This is a residual capability window, not synchronous revocation of an already-issued URL.
+- Full 129-route method-by-method authorization and inline Server Action/page-local mutation census remain incomplete. No named action modules were present in the branch tree, but that is not a full negative finding.
+- All nine workflow files were reviewed. The validator is now manual, branch-scoped, typed-confirmation gated, read-only and non-mutating; previously floating Google Chat actions are pinned. No workflow was run.
+- Cloudflare R2 provider settings, SAGA Neon operations, tests, lint, type-check, builds, secrets, deployment and restore rehearsal remain intentionally untouched.
