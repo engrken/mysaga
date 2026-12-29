@@ -3676,3 +3676,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - A requested path must now exactly match the current User.profileImagePath or the current School.logoPath/departmentLogoPath for the authenticated school; old/stale objects under an otherwise valid prefix are no longer retrievable through this route.
 - Rejects traversal, backslash, control characters and overlong paths before provider access; allows only JPEG/PNG/WebP response content types and sends private no-store, nosniff and sandbox CSP headers.
 - Added source-contract coverage to the profile media security test file. The regression is wired to the tenant test script but was not run. No Blob settings, objects, database resources or deployments were changed.
+
+
+## 2026-12-30 — Google Drive attachment verification request and tenant boundary
+
+- Student and teacher Drive attachment verification endpoints now reject cross-origin mutations and parse JSON through the 4 KiB streamed request-body reader before schema validation.
+- Assignment/class ownership, publication/grade state, enrollment, offline submission state, and the exact school/user Drive connection are resolved using the session-generation-bound school transaction client.
+- Removed root-Prisma reads from both handlers. Google Drive provider verification remains after the scoped transaction; the returned Drive file's SAGA appProperties must still match the exact school, user/teacher, assignment/class and purpose.
+- Added source-contract assertions to the existing tenant test entry point. They were not executed. No Google Drive permission, OAuth grant, database, or deployment was changed.
