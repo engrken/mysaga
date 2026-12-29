@@ -301,3 +301,13 @@ Further inspection of account-management paths found several root-Prisma reads/w
 - `/api/lms/quizzes/[id]/answer-release`: the principal transaction and 2 KiB body cap described above are retained.
 
 Source-contract assertions now require no root-Prisma access in these three profile security routes and verify the intended transaction model. The full tests/builds remain deliberately deferred until all development edits are complete. Other unscoped profile reads and all remaining API/Server Action/page-local/raw-SQL/worker paths are still part of the open authorization inventory. Production RLS is not active.
+
+
+## 2026-12-29 — Registration-name lookup and exact security-OTP lifecycle
+
+- `/api/auth/student-registration-name` now performs its directory lookup through a dedicated read-only transaction with exact school ID, normalized student number and email selectors. The route no longer uses root Prisma for roster data. It still returns only the name after an exact registered-email match and retains its network/identity throttles plus 2 KiB request cap.
+- `/api/profile/security-otp` now rechecks the account row inside the OTP-issuance transaction using the same current user, school, role, session generation, email and password hash verified by the request. If the account changed between password verification and OTP creation, issuance aborts.
+- The issuance transaction returns the new OTP row ID. If mail delivery fails, cleanup now deletes only that exact ID for that user/purpose/target, rather than all matching unused OTP rows; this prevents a delayed failure from deleting a code issued by a concurrent request.
+- Source-contract tests cover the dedicated read-only route scope and exact-row cleanup; not run.
+
+The public identity surface has been further narrowed, but full route and Server Action inventory remains open. These transaction-local scope helpers are preparatory plumbing and explicit query scoping, not active Production RLS. No SAGA Neon access, migration, workflow, build or deployment was performed.
