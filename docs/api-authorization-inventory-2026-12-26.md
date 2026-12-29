@@ -328,3 +328,8 @@ POST /api/profile/media now checks same-origin mutation metadata, rejects demo-a
 ## 2026-12-30 — Private profile media read-path follow-through
 
 GET /api/media no longer authorizes a Blob merely because its pathname begins with the current user's or school's namespace. It now checks the exact requested path against the currently assigned profile image or school/department logo field inside the session-generation-bound school read transaction. The path is bounded and rejects traversal/control characters; response MIME is restricted to the accepted image types and the response is private/no-store with nosniff and sandbox CSP. This closes stale-object access within a valid prefix. Source-contract coverage was added but not executed.
+
+
+## 2026-12-30 — Google Drive attachment endpoint follow-through
+
+The student and teacher Drive attachment verification endpoints now enforce same-origin mutation metadata and a 4 KiB streamed JSON body limit before parsing. Assignment/class ownership, enrollment and grade-state checks, and Drive connection lookup run through the session-generation-bound school read transaction rather than root Prisma. Provider file verification remains outside the transaction and checks SAGA appProperties for the exact school, actor, resource and purpose. Source-contract coverage was added but not run; Drive permissions and provider configuration were not changed.
