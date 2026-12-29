@@ -392,3 +392,7 @@ The school-administration mutation/read tranche was moved onto `withSchoolAdminA
 - `[roster]`: roster GET and roster PATCH use the same locked authority helper. Manual student verification, directory operations, account email/verification changes, token invalidation and audit records use the callback transaction. Teacher tenant-manager protection is evaluated within the transaction, not via a separate root-Prisma helper. Email notification callbacks remain after commit.
 
 The source-contract suite covers root-Prisma absence, authority helper usage, session generation fields, mutation origin/body limits and post-commit provider work. The suite and all existing checks remain unexecuted by instruction. Source inspection does not prove production role grants or active RLS. Full route/action/job census remains incomplete, and no Neon/Production operation was performed.
+
+## 2026-12-30 — R2 upload issuance follow-up
+
+Upload URL issuance for all six private R2 namespaces now checks same-origin and uses streamed JSON body limits. Content Canvas pending-image deletion received matching origin/body protections. Existing session/role and tenant-specific resource checks remain in place; this tranche does not migrate those route database reads to the new locked authority helpers, so the API authorization inventory must continue to track them for tenant-context review. No R2 provider configuration or object deletion was performed.
