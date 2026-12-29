@@ -127,7 +127,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
             }
           });
 
-          if (lessonImage?.fileKey && !lessonImage.fileKey.includes("..") && !lessonImage.fileKey.includes("\\\\")) {
+          if (lessonImage?.fileKey && !lessonImage.fileKey.includes("..") && !lessonImage.fileKey.includes("\\")) {
             if (user.role === "TEACHER" && lessonImage.lesson.activity.module.subject.teacherId !== user.id) {
               return { kind: "missing" } as const;
             }
@@ -179,7 +179,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
             }
           });
 
-          if (activityImage?.fileKey && !activityImage.fileKey.includes("..") && !activityImage.fileKey.includes("\\\\")) {
+          if (activityImage?.fileKey && !activityImage.fileKey.includes("..") && !activityImage.fileKey.includes("\\")) {
             if (user.role === "TEACHER" && activityImage.activity.subject.teacherId !== user.id) {
               return { kind: "missing" } as const;
             }
