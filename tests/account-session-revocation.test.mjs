@@ -183,7 +183,7 @@ test("student and teacher mutations hold the account generation through their da
 });
 
 
-test("private R2 download authorization exposes only query delegates and binds the current session generation", () => {
+test("private media authorization exposes only query delegates and binds the current session generation", () => {
   const context = read("src/lib/tenant-context.ts");
   assert.match(context, /type SelectOnlyPrismaDelegate/);
   assert.match(context, /Extract<keyof T, "findFirst" \| "findUnique" \| "findMany" \| "count">/);
@@ -204,12 +204,14 @@ test("private R2 download authorization exposes only query delegates and binds t
     "src/app/api/submissions/download/route.ts",
     "src/app/api/lms/lesson-attachments/[id]/download/route.ts",
     "src/app/api/lms/quiz-responses/download/route.ts",
-    "src/app/api/activities/materials/download/route.ts"
+    "src/app/api/activities/materials/download/route.ts",
+    "src/app/api/content-images/[id]/route.ts",
+    "src/app/api/activities/files/route.ts"
   ];
   for (const file of routes) {
     const source = read(file);
     assert.match(source, /withSchoolSessionReadContextTransaction/);
     assert.match(source, /sessionVersion:\s*user\.sessionVersion/);
-    assert.doesNotMatch(source, /\bprisma\.(?:activitySubmissionFile|activitySubmission|lmsLessonAttachment|lmsLessonProgress|lmsQuizAttempt|classActivityAttachment|enrollment)\./);
+    assert.doesNotMatch(source, /\bprisma\./);
   }
 });
