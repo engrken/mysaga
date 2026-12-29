@@ -65,6 +65,7 @@ export async function GET(request: Request, context: Context) {
 }
 
 export async function POST(request: Request, context: Context) {
+  if (isCrossOriginMutation(request)) return reply({ error: "Cross-origin class-chat messages are not allowed." }, 403);
   const { subjectId } = await context.params;
   const access = await findClassChatAccess(subjectId);
   if (!access) return reply({ error: "This class conversation is not available to your account." }, 404);
@@ -106,6 +107,7 @@ export async function POST(request: Request, context: Context) {
     }
   }
 
+  const readBoundary = new Date();
   const created = await withClassChatAccessTransaction(subjectId, async tx => {
     const message = await tx.classChatMessage.create({
       data: {
