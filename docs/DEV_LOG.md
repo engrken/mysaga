@@ -3542,3 +3542,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Refactored tenant invitations so list, duplicate-account check, create/rotate and revoke use the authority transaction; invite creation/audit and revocation/audit are atomic.
 - Added same-origin checks and bounded request sizes to mutation handlers. Source-contract assertions were extended; not run.
 - No SAGA Neon, schema migration, DB role/grant, CI run, build or deployment action was performed.
+
+
+## 2026-12-29 — Session-revocation route inventory reconciliation
+
+- Reconciled the PR #416 source tree: 129 API Route Handler files on the review branch versus 128 on the recorded base snapshot; the new handler is `POST /api/profile/sessions/revoke`.
+- Recorded its self-service teacher/student principal, same-origin and 2 KiB body controls, identity throttle, current-password recheck, generation compare-and-increment, atomic audit event and post-commit cookie clearing in the authorization inventory.
+- Confirmed the branch tree has no dedicated `actions.ts` / `action.ts` modules. Inline Server Action and page-local mutation discovery remains explicitly open; no claim of a completed full authorization audit is made.
+- The session source-contract and guarded disposable-PostgreSQL migration tests are present but remain unrun until the consolidated validation phase. No SAGA Neon, tests, lint, type-check, build, GitHub Actions, R2/Cloudflare setting, Vercel environment, deployment or production data operation was performed.
