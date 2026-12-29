@@ -83,12 +83,19 @@ async function withReadOnlyTransaction(prisma, work) {
   }, { timeout: 60_000, maxWait: 10_000 });
 }
 
-async function readReferencedKeys(tx) {
-  const rows = await tx.$queryRawUnsafe(`
+async function readReferencedKeys(tx, candidateKeys = null) {
+  if (Array.isArray(candidateKeys) && candidateKeys.length === 0) return new Set();
+  const predicate = Array.isArray(candidateKeys)
+    ? 'WHERE refs."key" = ANY($1::text[])'
+    : 'WHERE refs."key" IS NOT NULL';
+  const query = `
     SELECT DISTINCT refs."key"
     FROM (${REFERENCES_SQL}) AS refs
-    WHERE refs."key" IS NOT NULL
-  `);
+    ${predicate}
+  `;
+  const rows = Array.isArray(candidateKeys)
+    ? await tx.$queryRawUnsafe(query, candidateKeys)
+    : await tx.$queryRawUnsafe(query);
   return new Set(rows.map(row => row.key).filter(key => typeof key === "string"));
 }
 
@@ -207,16 +214,7 @@ async function assertSafeReferenceReadRole(prisma) {
   }
 }
 
-async function isStillReferenced(prisma, key) {
-  const rows = await withReadOnlyTransaction(prisma, tx => tx.$queryRawUnsafe(`
-    SELECT EXISTS (
-      SELECT 1 FROM (${REFERENCES_SQL}) AS refs WHERE refs."key" = $1
-    ) AS "referenced"
-  `, key));
-  return rows[0]?.referenced === true;
-}
-
-async function scanEligibleObjects(client, bucket, now, minAgeHours, onEligibleObject) {
+async function scanEligibleObjects(client, bucket, now, minAgeHours, onEligibleObjects) {
   let scannedObjects = 0;
   let eligibleObjects = 0;
   for (const prefix of R2_ORPHAN_CLEANUP_PREFIXES) {
@@ -230,11 +228,11 @@ async function scanEligibleObjects(client, bucket, now, minAgeHours, onEligibleO
       }));
       const contents = page.Contents ?? [];
       scannedObjects += contents.length;
-      for (const object of contents) {
-        if (!isEligibleR2OrphanCandidate(object, now, minAgeHours)) continue;
-        eligibleObjects += 1;
-        await onEligibleObject(object);
-      }
+      const eligible = contents.filter(object =>
+        isEligibleR2OrphanCandidate(object, now, minAgeHours)
+      );
+      eligibleObjects += eligible.length;
+      if (eligible.length) await onEligibleObjects(eligible);
       continuationToken = page.IsTruncated ? page.NextContinuationToken : undefined;
       if (page.IsTruncated && !continuationToken) {
         throw new Error("R2 returned a truncated page without a continuation token.");
@@ -298,26 +296,30 @@ async function main() {
 
     // Process each aged object as it arrives. Never retain the full bucket's
     // eligible-object list in memory; the database reference set is read-only.
-    const inventory = await scanEligibleObjects(client, bucket, now, minAgeHours, async object => {
-      const key = object.Key;
-      if (referencedKeys.has(key)) {
-        report.referencedObjects += 1;
-        return;
-      }
+    const inventory = await scanEligibleObjects(client, bucket, now, minAgeHours, async objects => {
+      const candidates = objects.filter(object => !referencedKeys.has(object.Key));
+      report.referencedObjects += objects.length - candidates.length;
+      report.orphanCandidates += candidates.length;
+      if (!apply || applyAttempts >= maxDelete || candidates.length === 0) return;
 
-      report.orphanCandidates += 1;
-      if (!apply || applyAttempts >= maxDelete) return;
-      applyAttempts += 1;
-
-      if (await isStillReferenced(prisma, key)) {
-        report.skippedAfterRecheck += 1;
-        return;
-      }
-      try {
-        await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
-        report.deleted += 1;
-      } catch {
-        report.failed += 1;
+      // Recheck a bounded page batch in one fresh read-only transaction rather
+      // than opening one database transaction per object.
+      const toRecheck = candidates.slice(0, maxDelete - applyAttempts);
+      applyAttempts += toRecheck.length;
+      const freshReferences = await withReadOnlyTransaction(prisma, tx =>
+        readReferencedKeys(tx, toRecheck.map(object => object.Key))
+      );
+      for (const object of toRecheck) {
+        if (freshReferences.has(object.Key)) {
+          report.skippedAfterRecheck += 1;
+          continue;
+        }
+        try {
+          await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: object.Key }));
+          report.deleted += 1;
+        } catch {
+          report.failed += 1;
+        }
       }
     });
 
