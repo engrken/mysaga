@@ -1,12 +1,12 @@
 # SAGA API authorization inventory
 
-**Snapshot:** `main` at `4712d3043e25c03d0714bcfbe534eea0139285b8`  
-**Inventory date:** 2026-12-27  
+**Snapshot:** `main` at `3b716912775d56ea42337b41dd620ca928196cc5` (2026-12-29)  
+**Inventory date:** 2026-12-29  
 **Scope:** source-tree inventory of Next.js Route Handlers; this is not a claim that every branch has had live adversarial integration coverage.
 
 ## Size and route families
 
-The repository contains **128** API Route Handler files under `src/app/api` in this snapshot. A filename scan found no dedicated `actions.ts` / `action.ts` modules, and the earlier exact-string scan did not surface `"use server"` directives beneath `src/app`. Treat that as a bounded source-search result, not proof that inline Server Actions or page-local mutations do not exist; the complete Server Action and mutation-call-site scan remains open.
+The repository contains **128** API Route Handler files under `src/app/api` in this snapshot. A repository-wide exact-string search on current `main` commit `3b716912775d56ea42337b41dd620ca928196cc5` found no application-source `"use server"` directive. Dedicated `actions.ts` files were not found; the two `action.ts` filename matches are UI components, not Server Actions. This closes the Server Action module census for this snapshot only. Page-local mutations, direct server-side database writes, callbacks, workers, and nested writes remain in scope.
 
 | Route family | Handler files |
 |---|---:|
@@ -188,7 +188,7 @@ The route path is not itself authority. Each handler must derive the principal f
 - File-finalization/download handlers verify ownership/class enrollment and use HeadObject or a short-lived signed read path where applicable.
 - **PR #356 — read-only database posture audit: merged.** The catalog audit and 58-model ownership matrix are in `main`. The audit has not been run against SAGA Neon or Production; its existence is not evidence of live role, grant or RLS posture.
 - **PR #357 — transaction-local school-context foundation: merged.** Selected session/bootstrap, public identity, teacher score, student submission, legacy quiz, LMS quiz, Class Chat, Live Quiz and worker paths now use context-bearing transaction helpers. The GUC is transaction plumbing, not an isolation boundary; no Production RLS policy, FORCE RLS or runtime grant reduction was installed.
-- **PR #365 — account-wide session revocation: still Draft.** Six automatic Actions passed on its recorded head; the separate manual-only comprehensive session/auth/tenant validation has not been dispatched. Do not treat all-device revocation as a released Production capability. Google provider grants must still be separately revoked at Google.
+- **PR #416 — account-wide session revocation: Draft.** The additive generation migration and generation-aware auth/tenant transaction changes are not merged, validated on the exact current head, or deployed. Do not treat all-device revocation as a released Production capability. Google provider grants must still be separately revoked at Google.
 - **PR #360 — guarded R2 orphan cleanup: merged.** The script is manual and dry-run-first, but it has not been executed. It requires the dedicated restricted maintenance role, exact owner-confirmed bucket name, candidate review and a maintenance window with affected writes paused.
 
 ## Completion gates for a route-by-route security pass
@@ -200,4 +200,13 @@ Do not enable broad RLS policies, reduce Production grants, run a Production agg
 
 ## 2026-12-27 status clarification
 
-This inventory remains a path list and implementation checkpoint, not a completed authorization audit. PRs #356, #357 and #360 have merged, but their source/docs/CI changes do not establish live Production database posture or Cloudflare configuration. The 128 handlers still require individual method/principal/tenant/object/parent/raw-SQL/provider/transaction/test review. Re-run a recursive Server Action search and reconcile page-local actions and nested mutations before claiming the inventory complete.
+This inventory remains a path list and implementation checkpoint, not a completed authorization audit. PRs #356, #357 and #360 have merged, but their source/docs/CI changes do not establish live Production database posture or Cloudflare configuration. The 128 handlers still require individual method/principal/tenant/object/parent/raw-SQL/provider/transaction/test review. The Server Action module census is complete for the recorded snapshot; reconcile page-local mutations and nested writes before claiming the full server-side authorization inventory complete.
+
+
+## 2026-12-29 overnight closeout checkpoint
+
+- Current-main Server Action census: no application `"use server"` directive and no dedicated Server Action module found. This is a source snapshot result, not proof that no server-side mutations exist elsewhere.
+- SAGA account-wide session revocation is tracked by Draft PR #416 (not the superseded #365). The migration and code remain unreleased.
+- SAGA R2 cleanup remains manual, dry-run-first and not executed. Provider bucket/token/lifecycle/retention configuration is not verified.
+- The 128 Route Handler paths remain a route-by-route authorization backlog. Do not call the audit complete from path counts or helper presence.
+- Validation is intentionally held until implementation consolidation. No SAGA Neon, Production database, R2 object, or deployment action is permitted during this development pass.
