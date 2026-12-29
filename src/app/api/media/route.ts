@@ -17,7 +17,7 @@ export async function GET(request: Request) {
 
   const pathname = new URL(request.url).searchParams.get("pathname")?.trim() || "";
   if (!pathname || pathname.length > 512 || pathname.includes("..") || pathname.includes("\\") ||
-      /[\\u0000-\\u001f\\u007f]/.test(pathname)) {
+      /[\u0000-\u001f\u007f]/.test(pathname)) {
     return NextResponse.json({ error: "Image not found." }, { status: 404 });
   }
 
