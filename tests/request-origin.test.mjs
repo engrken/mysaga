@@ -57,6 +57,8 @@ test("sensitive JSON routes use explicit streamed byte caps", () => {
     ["../src/app/api/profile/password/route.ts", /readJsonBodyLimited\(request, MAX_REQUEST_BYTES\)/],
     ["../src/app/api/profile/email-change/route.ts", /readJsonBodyLimited\(request, MAX_REQUEST_BYTES\)/],
     ["../src/app/api/profile/security-otp/route.ts", /readJsonBodyLimited\(request, MAX_REQUEST_BYTES\)/],
+    ["../src/app/api/profile/route.ts", /readJsonBodyLimited\(request, MAX_PROFILE_REQUEST_BYTES\)/],
+    ["../src/app/api/school-announcements/route.ts", /readJsonBodyLimited\(request, MAX_ANNOUNCEMENT_REQUEST_BYTES\)/],
     ["../src/app/api/teacher/scores/route.ts", /readJsonBodyLimited\(request, 2048\)/],
     ["../src/app/api/lms/live-quiz/join/route.ts", /readJsonBodyLimited\(request, 2048\)/],
     ["../src/app/api/lms/lessons/[id]/progress/route.ts", /readJsonBodyLimited\(request, MAX_REQUEST_BYTES\)/],
@@ -155,4 +157,25 @@ test("security OTP issuance rechecks account credentials and removes only its ow
   assert.match(route, /select: \{ id: true \}/);
   assert.match(route, /id: issuedOtpId, userId: user\.id, purpose, target, usedAt: null/);
   assert.doesNotMatch(route, /prisma\./);
+});
+
+
+test("profile PATCH updates user and school metadata through a bounded principal transaction", () => {
+  const route = readFileSync(new URL("../src/app/api/profile/route.ts", import.meta.url), "utf8");
+  assert.match(route, /readJsonBodyLimited\(request, MAX_PROFILE_REQUEST_BYTES\)/);
+  assert.match(route, /withSchoolPrincipalContextTransaction/);
+  assert.match(route, /tx\.user\.updateMany/);
+  assert.match(route, /tx\.school\.update/);
+  assert.match(route, /tx\.auditEvent\.create/);
+  assert.doesNotMatch(route, /prisma\./);
+});
+
+test("school announcement publication is size-capped and atomically scoped with its audit", () => {
+  const route = readFileSync(new URL("../src/app/api/school-announcements/route.ts", import.meta.url), "utf8");
+  const post = route.slice(route.indexOf("export async function POST"));
+  assert.match(post, /readJsonBodyLimited\(request, MAX_ANNOUNCEMENT_REQUEST_BYTES\)/);
+  assert.match(post, /withSchoolPrincipalContextTransaction/);
+  assert.match(post, /tx\.schoolAnnouncement\.create/);
+  assert.match(post, /tx\.auditEvent\.create/);
+  assert.doesNotMatch(post, /prisma\./);
 });
