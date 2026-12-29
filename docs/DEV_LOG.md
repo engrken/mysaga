@@ -3494,3 +3494,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Mail-delivery failure cleanup now deletes only the exact OTP row ID issued by that request, preventing concurrent issuance cleanup from deleting a newer code.
 - Added source-contract assertions to `tests/request-origin.test.mjs`; tests remain deferred.
 - Updated the authorization inventory. No SAGA Neon, test, build, workflow or deployment operation occurred.
+
+
+## 2026-12-29 — Profile and announcement mutation hardening
+
+- Added a 1 MiB streamed request cap to `PATCH /api/profile` and moved profile/school/audit writes into the signed school-principal transaction.
+- Added a 96 KiB streamed request cap to school-announcement POST and made announcement creation plus its audit event atomic in the current teacher-principal transaction.
+- Added source-contract assertions to `tests/request-origin.test.mjs`; tests are still deferred until the development tranche is complete.
+- Updated the route inventory. No SAGA Neon, build, test, workflow or deployment operation was performed.
