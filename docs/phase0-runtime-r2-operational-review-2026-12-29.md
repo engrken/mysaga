@@ -1,0 +1,39 @@
+# Phase 0 runtime and R2 operational review
+
+**Reviewed:** 2026-12-29  
+**Scope:** source configuration and Vercel metadata only. No environment values were decrypted or printed; no environment variable, Cloudflare setting, secret, deployment, or database was changed.
+
+## Runtime and framework — source/configuration verified
+
+- SAGA `package.json` declares Node.js `24.x` and pins Next.js `16.5.3`.
+- Vercel project `faculty-grade-portal` reports Node.js `24.x`, function default region `sin1`, 300-second default function timeout, standard memory, fixed basic build machine, and Fluid Compute enabled.
+- `vercel.json` disables Git deployments for all branches. Releases remain deliberate/manual.
+- This closes the source and Vercel Node-runtime portion of Phase 0. It does not prove every deployed function's effective runtime or validate application behavior; the consolidated validation cycle remains pending.
+
+## R2 application controls — source reviewed
+
+- Ordinary assignment/activity/LMS attachments: 3 MiB per file.
+- Content Canvas images and Class Chat attachments: 5 MiB per file.
+- LMS essay attachments: 5 files and 10 MiB combined.
+- Six presigned PUT handlers bind validated Content-Length into the SigV4 signature; finalization checks provider object metadata before persisting references.
+- Manual orphan cleanup is dry-run-first, prefix-allowlisted, age-gated, bounded, rechecks references immediately before deletion, and requires a dedicated read-only cross-tenant maintenance DB role plus a maintenance window with writes paused.
+- No automatic cleanup or broad expiry rule is safe for active attachment prefixes.
+
+## R2 operational blockers — not verified through GitHub/Vercel
+
+- Current Vercel metadata shows production and preview R2 endpoint/access-key entries, but this is not proof of Cloudflare token scope or bucket policy.
+- The prior storage inventory recorded `R2_BUCKET_NAME` as absent. The current Vercel environment listing is truncated (101 returned entries), so its absence must not be reasserted from that response alone; obtain a targeted key-presence read-back without decrypting values.
+- Cloudflare-side read-only inspection is still required for the exact bucket, API-token bucket scope and least-privilege permissions, public access, lifecycle rules, retention/versioning, and any bucket-level controls. Do not print or retrieve credential values.
+- Do not run orphan cleanup in apply mode until the bucket, maintenance principal, candidate report, and no-active-writes window are independently confirmed.
+
+## OAuth origin follow-up
+
+The Vercel environment inventory shows `NEXT_PUBLIC_GOOGLE_OAUTH_CALLBACK_ORIGIN` targeted to Production and Preview with the legacy `https://mysaga.vercel.app` origin, while the canonical production portal is `https://my.sagaportal.online`. This value may be intentional for the popup callback flow; do not change it blindly. Confirm the actual callback/postMessage flow and Google OAuth authorized origins/redirect URIs before proposing a coordinated update.
+
+## Exit status
+
+- Framework/Node version alignment: **complete at source and Vercel project configuration level**.
+- R2 application-side size enforcement and guarded cleanup source: **implemented; final consolidated verification pending**.
+- R2 provider configuration and credential scope: **external operational verification pending**.
+- Bucket name presence and legacy OAuth origin: **targeted confirmation pending**.
+- No tests, lint, type-check, builds, workflows, Neon operations, object listing/deletion, or deployment were run as part of this review.
