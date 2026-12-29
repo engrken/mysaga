@@ -4,8 +4,10 @@ import { prisma } from "@/lib/prisma";
 import { createSession } from "@/lib/auth";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { DEMO_SCHOOL_ID, DEMO_SCHOOL_SLUG, DEMO_USER_IDS } from "@/lib/demo-access";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 
 const inputSchema = z.object({ role: z.enum(["TEACHER", "STUDENT"]) });
+const MAX_REQUEST_BYTES = 2048;
 export async function POST(request: Request) {
   try {
     const origin = request.headers.get("origin");
@@ -16,7 +18,14 @@ export async function POST(request: Request) {
       catch { allowed = false; }
       if (!allowed) return NextResponse.json({ error: "Cross-site demo sign-in is not allowed." }, { status: 403 });
     }
-    const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+    let rawBody: unknown;
+    try {
+      rawBody = await readJsonBodyLimited(request, MAX_REQUEST_BYTES);
+    } catch (cause) {
+      const tooLarge = cause instanceof RequestBodyTooLargeError;
+      return NextResponse.json({ error: tooLarge ? "The demo sign-in request is too large." : "Choose Teacher or Student." }, { status: tooLarge ? 413 : 400 });
+    }
+    const parsed = inputSchema.safeParse(rawBody);
     if (!parsed.success) return NextResponse.json({ error: "Choose Teacher or Student." }, { status: 400 });
 
     const throttle = await checkAuthThrottle(request, "public-demo-session", 30);
