@@ -181,3 +181,27 @@ test("student and teacher mutations hold the account generation through their da
     assert.match(route, write, file + " must write through the guarded transaction");
   }
 });
+
+
+test("private R2 download authorization uses a read-only transaction bound to the current account generation", () => {
+  const context = read("src/lib/tenant-context.ts");
+  const start = context.indexOf("export function withSchoolSessionReadContextTransaction");
+  assert.ok(start >= 0, "A dedicated session-bound read-only school transaction helper is required.");
+  const helper = context.slice(start);
+  assert.match(helper, /SET TRANSACTION READ ONLY/);
+  assert.match(helper, /runWithValidatedSchoolPrincipal/);
+  assert.match(helper, /sessionVersion/);
+
+  const routes = [
+    "src/app/api/submissions/download/route.ts",
+    "src/app/api/lms/lesson-attachments/[id]/download/route.ts",
+    "src/app/api/lms/quiz-responses/download/route.ts",
+    "src/app/api/activities/materials/download/route.ts"
+  ];
+  for (const file of routes) {
+    const source = read(file);
+    assert.match(source, /withSchoolSessionReadContextTransaction/);
+    assert.match(source, /sessionVersion:\s*user\.sessionVersion/);
+    assert.doesNotMatch(source, /\bprisma\.(?:activitySubmissionFile|activitySubmission|lmsLessonAttachment|lmsLessonProgress|lmsQuizAttempt|classActivityAttachment|enrollment)\./);
+  }
+});
