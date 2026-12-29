@@ -183,14 +183,19 @@ test("student and teacher mutations hold the account generation through their da
 });
 
 
-test("private R2 download authorization uses a read-only transaction bound to the current account generation", () => {
+test("private R2 download authorization uses a select-only session-bound transaction", () => {
   const context = read("src/lib/tenant-context.ts");
   const start = context.indexOf("export function withSchoolSessionReadContextTransaction");
-  assert.ok(start >= 0, "A dedicated session-bound read-only school transaction helper is required.");
-  const helper = context.slice(start);
-  assert.match(helper, /SET TRANSACTION READ ONLY/);
+  assert.ok(start >= 0, "A dedicated session-bound school read helper is required.");
+  const end = context.indexOf("\n\nexport type PublicStudentQuickCheckScope", start);
+  assert.ok(end > start, "The helper boundary must remain explicit.");
+  const helper = context.slice(start, end);
   assert.match(helper, /runWithValidatedSchoolPrincipal/);
   assert.match(helper, /sessionVersion/);
+  assert.doesNotMatch(helper, /SET TRANSACTION READ ONLY/);
+  const validatorStart = context.indexOf("async function runWithValidatedSchoolPrincipal");
+  assert.ok(validatorStart >= 0);
+  assert.match(context.slice(validatorStart, start), /FOR SHARE/);
 
   const routes = [
     "src/app/api/submissions/download/route.ts",
