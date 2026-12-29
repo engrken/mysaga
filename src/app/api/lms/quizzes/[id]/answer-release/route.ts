@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import { assertActivitiesWritable } from "@/lib/activity-feature-flags";
 
 export const dynamic = "force-dynamic";
@@ -20,14 +21,27 @@ export async function PATCH(
     return json({ error: "LMS settings are read-only right now." }, 423);
   }
 
-  const parsed = schema.safeParse(await request.json().catch(() => null));
+  let rawBody: unknown;
+  try {
+    rawBody = await readJsonBodyLimited(request, 2048);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    return json({ error: tooLarge ? "The answer-release request is too large." : "Choose whether answer-key review should be released." }, tooLarge ? 413 : 400);
+  }
+  const parsed = schema.safeParse(rawBody);
   if (!parsed.success) return json({ error: "Choose whether answer-key review should be released." }, 400);
 
   const { id } = await context.params;
   if (!id || id.length > 128) return json({ error: "Invalid quiz." }, 400);
 
   try {
-    const result = await prisma.$transaction(async tx => {
+    const result = await withSchoolPrincipalContextTransaction({
+      id: teacher.id,
+      schoolId: teacher.schoolId,
+      role: "TEACHER",
+      sessionVersion: teacher.sessionVersion,
+      isDemo: teacher.isDemo
+    }, async tx => {
       const quiz = await tx.lmsQuiz.findUnique({
         where: { id },
         select: {
@@ -72,6 +86,7 @@ export async function PATCH(
         : "Answer-key review is now hidden from student result pages."
     });
   } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return json({ error: "Unauthorized." }, 401);
     console.error("LMS quiz answer release update failed:", cause);
     return json({ error: "The answer-release setting could not be updated. Try again." }, 500);
   }
