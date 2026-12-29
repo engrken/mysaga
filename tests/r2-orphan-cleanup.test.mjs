@@ -95,7 +95,8 @@ test("cleanup uses the repository Prisma 7 PostgreSQL adapter and bounds listing
   assert.match(script, /from "\.\.\/src\/generated\/prisma\/client\.ts"/);
   assert.match(script, /new PrismaClient\(\{ adapter \}\)/);
   assert.match(script, /SET TRANSACTION READ ONLY/);
-  assert.match(script, /async function scanEligibleObjects/);
+  assert.match(script, /async function scanEligibleObjects\(client, bucket, now, minAgeHours, onEligibleObject\)/);
+  assert.match(script, /scanEligibleObjects\(client, bucket, now, minAgeHours,/);
   assert.match(script, /await onEligibleObject\(object\)/);
   assert.doesNotMatch(script, /eligible\.push\(object\)/);
   assert.doesNotMatch(script, /const candidates = inScope\.filter/);
