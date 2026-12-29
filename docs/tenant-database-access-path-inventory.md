@@ -332,3 +332,15 @@ The announcement GET is still a scoped read through the authenticated user's sch
 - Regression assertions were added to `tests/class-messenger.test.cjs`; not executed.
 
 The R2 HEAD verification and signed-upload/download calls remain outside database transactions by design; only provider operations occur there. A revocation after a presigned URL is issued cannot invalidate that already issued URL, so the upload-url remains short-lived (5 minutes), private and unusable as a posted message unless the account still passes the send-time transaction check. No R2 bucket/provider configuration was changed.
+
+
+## 2026-12-29 — Assignment upload and platform control-plane transaction boundaries
+
+- `POST /api/submissions/upload-url` now caps upload metadata at 4 KiB and verifies the current student principal, assignment publication/status, enrollment, grade lock and offline-submission flag inside one school-principal transaction before issuing the 15-minute signed R2 PUT URL.
+- `POST /api/submissions/drive-upload-session` now caps metadata at 4 KiB and performs assignment, exact enrollment choice, offline-submission and Drive connection checks inside one school-principal transaction. Google Drive token refresh and resumable upload-session initialization happen after the DB transaction; a stale/revoked student principal fails closed with 401.
+- The tenant-manager control-plane route `/api/tenant-management/schools` now uses a dedicated platform-identity context. It locks/revalidates the current teacher row against manager ID, school, current email, session generation and configured unique tenant-manager identity; the manager's own school lifecycle is also locked and checked. GET dashboard aggregation is read-only in that context; POST workspace/invitation/audit writes and PATCH tenant subscription/payment/audit writes use the contextual transaction client.
+- Tenant workspace POST/PATCH now enforce same-origin mutation checks and 4 KiB / 8 KiB request limits. No root-Prisma access remains in this control-plane route.
+- Class-chat attachment upload-url authorization now uses the transaction-bound class access helper; the helper rechecks the live principal and class ownership/enrollment in the transaction before signing the 5-minute R2 URL.
+- Source-contract assertions were added/extended for these paths; not run.
+
+Important boundary: transaction-local tenant settings and query predicates are explicit application controls, not active Production RLS. Production RLS remains disabled, and the current runtime credential model has not been changed. R2/Drive upload URLs are provider capabilities with short TTLs; issuing one cannot be retroactively revoked, but later database attachment/submission association still rechecks current authorization. The remaining full API/Server Action, worker, raw SQL and background access inventory is open. No SAGA Neon, provider bucket configuration, workflow, test, build, or deployment was accessed or changed.
