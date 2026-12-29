@@ -845,11 +845,13 @@ export function withSchoolPrincipalContextTransaction<TResult>(
 }
 
 /**
- * Runs authenticated school-scoped read work while holding the current User
- * and School rows shared-locked. Unlike the general principal transaction,
- * this helper permits demo sessions but makes the entire callback read-only.
- * The signed session generation is mandatory and is revalidated inside the
- * transaction so a concurrent account-wide revocation cannot race the lookup.
+ * Runs SELECT-only school-scoped work while holding the current User and
+ * School rows shared-locked. The signed session generation is mandatory and
+ * is revalidated inside the transaction so a concurrent account-wide
+ * revocation cannot race the lookup. Keep this callback SELECT-only:
+ * PostgreSQL cannot combine a READ ONLY transaction with the FOR SHARE
+ * locks required by the principal validator. Demo sessions are allowed here
+ * only for their existing read paths.
  */
 export function withSchoolSessionReadContextTransaction<TResult>(
   principal: SchoolTransactionPrincipal & { sessionVersion: number },
@@ -861,14 +863,10 @@ export function withSchoolSessionReadContextTransaction<TResult>(
 
   const runTransaction = <T>(
     callback: (transaction: Prisma.TransactionClient) => Promise<T>
-  ) => prisma.$transaction(async transaction => {
-    await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
-    return callback(transaction);
-  }, TENANT_TRANSACTION_OPTIONS);
+  ) => prisma.$transaction(callback, TENANT_TRANSACTION_OPTIONS);
 
-  // runWithValidatedSchoolPrincipal is shared with mutation-capable principals;
-  // this read-only wrapper bypasses only its outer demo write restriction.
-  // The database transaction itself rejects all writes from the callback.
+  // Use a normal transaction because runWithValidatedSchoolPrincipal issues
+  // SELECT ... FOR SHARE. Keep callers SELECT-only; do not add writes here.
   return withTransactionLocalTenantContext(
     runTransaction,
     principal.schoolId,
@@ -880,7 +878,6 @@ export function withSchoolSessionReadContextTransaction<TResult>(
     )
   );
 }
-
 
 export type PublicStudentQuickCheckScope = {
   schoolId: string;
