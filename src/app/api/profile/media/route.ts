@@ -3,7 +3,6 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { isCrossOriginMutation } from "@/lib/request-origin";
 import {
-  InvalidRequestBodyError,
   readFormDataBodyLimited,
   RequestBodyTooLargeError
 } from "@/lib/request-body";
