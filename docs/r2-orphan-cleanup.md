@@ -57,3 +57,8 @@ Official references (checked 2026-12-26):
 - The R2 credentials were configured as secrets. Do not retrieve or print their values. Confirm the Cloudflare API token is limited to the intended bucket and has only the required ListBucket access for the allowlisted prefixes and DeleteObject access for the manually approved cleanup task.
 - Cloudflare bucket-level size limits, lifecycle configuration, retention policy, public-access state, and token scope cannot be verified through the connected Vercel/GitHub integrations. They require a Cloudflare-side read-only review.
 - No automatic cron, scheduled workflow, or background cleanup is added. No object was listed or deleted during this source change.
+
+
+## 2026-12-30 — Inline preview memory bound
+
+Activity-material and LMS lesson-attachment inline previews now require a known provider response length no greater than 3 MiB before buffering and verify the final byte count. This protects the Node route from buffering oversized or unexpectedly unbounded R2 responses. The regular download route remains a short-lived private presigned redirect. This is an application-level guard; it does not establish a Cloudflare bucket quota or a monthly storage/egress limit.
