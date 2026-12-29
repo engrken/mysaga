@@ -852,6 +852,8 @@ type SelectOnlyPrismaDelegate<T> = Pick<
 export type SchoolSessionReadTransaction = {
   readonly activitySubmissionFile: SelectOnlyPrismaDelegate<Prisma.TransactionClient["activitySubmissionFile"]>;
   readonly activitySubmission: SelectOnlyPrismaDelegate<Prisma.TransactionClient["activitySubmission"]>;
+  readonly classActivity: SelectOnlyPrismaDelegate<Prisma.TransactionClient["classActivity"]>;
+  readonly subject: SelectOnlyPrismaDelegate<Prisma.TransactionClient["subject"]>;
   readonly lmsLessonAttachment: SelectOnlyPrismaDelegate<Prisma.TransactionClient["lmsLessonAttachment"]>;
   readonly lmsLessonProgress: SelectOnlyPrismaDelegate<Prisma.TransactionClient["lmsLessonProgress"]>;
   readonly lmsQuizAttempt: SelectOnlyPrismaDelegate<Prisma.TransactionClient["lmsQuizAttempt"]>;
