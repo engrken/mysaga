@@ -81,6 +81,18 @@ test("Portal Chat message and attachment APIs retain same-class authorization, t
   assert.match(download, /GetObjectCommand/);
   assert.match(download, /expiresIn: 180/);
   assert.match(download, /inlineSafe/);
+  assert.match(route, /withClassChatAccessTransaction/);
+  assert.match(route, /readJsonBodyLimited\(request, MAX_MESSAGE_REQUEST_BYTES\)/);
+  assert.match(route, /tx\.classChatMessage\.findMany/);
+  assert.match(route, /tx\.classChatMessage\.create/);
+  assert.doesNotMatch(route, /prisma\./);
+  assert.match(upload, /readJsonBodyLimited\(request, MAX_UPLOAD_URL_REQUEST_BYTES\)/);
+  assert.match(discard, /readJsonBodyLimited\(request, MAX_DISCARD_REQUEST_BYTES\)/);
+  assert.match(discard, /withClassChatAccessTransaction/);
+  assert.match(discard, /tx\.classChatMessage\.findFirst/);
+  assert.doesNotMatch(discard, /prisma\./);
+  assert.match(download, /withClassChatAccessTransaction/);
+  assert.doesNotMatch(download, /prisma\./);
 });
 
 test("Portal Chat and Google Chat are separate navigation destinations", () => {
