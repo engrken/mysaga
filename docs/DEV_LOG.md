@@ -3441,3 +3441,12 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Extended the tenant roster regression suite to assert the shared `StudentDirectory` then `User` lock ordering and the in-transaction removal recheck.
 - This is a targeted race fix only. The wider public registration transaction still needs a purpose-bound capability for invitation claim, school creation, User creation and student-directory/enrollment linking before Production RLS can be considered.
 - No schema/migration, SAGA Neon endpoint/compute/branch/query, Production data, role/grant, RLS policy, R2 object/bucket, Cloudflare setting, Vercel environment, secret, provider dispatch, manual workflow or deployment was changed.
+
+
+## 2026-12-29 — R2 aggregate quota and lifecycle design checkpoint
+
+- Reviewed all six current private R2 presigned-PUT handlers and the shared upload-size regression coverage. The handlers bind the approved `ContentLength` and sign `content-length`; the existing per-file caps remain 3 MiB ordinary and 5 MiB Content Canvas/Class Chat.
+- Confirmed that per-file limits do not create an aggregate school/account storage quota. No verified storage-byte ledger, rolling upload budget or aggregate attachment quota is present in the source search.
+- Added `docs/r2-quota-and-lifecycle-design-2026-12-29.md` with an atomic reservation/commit/release model, idempotency and reconciliation invariants, upload/download abuse controls, and safe lifecycle rules.
+- Deliberately did not invent quota numbers or add a migration. The school/subscription entitlement model must be confirmed first, and SAGA Neon remains unavailable for development while its CU limit is exhausted.
+- No R2 bucket, Cloudflare token, lifecycle setting, object, database, secret, workflow, test, build, merge or deployment was changed or run.
