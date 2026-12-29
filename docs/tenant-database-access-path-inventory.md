@@ -289,3 +289,15 @@ The same review added streamed JSON limits to the demo-session selector (2 KiB),
 The answer-release route also moved from a standalone root-Prisma transaction to `withSchoolPrincipalContextTransaction`. The signed teacher principal is revalidated and locked for the duration of the quiz lookup, class-ownership check and answer-release update; every query now uses the supplied transaction client. Invalid/revoked principal context fails closed as 401. Source-contract coverage was added, not executed.
 
 These fixes reduce request parsing exposure and make the mutation's authorization lifetime transaction-bound. They do not close the full 128-route authorization inventory; other unbounded JSON paths and page-local Server Actions remain under review. No test/build/workflow/Neon/deployment action was performed.
+
+
+## 2026-12-29 — Account security and LMS authorization follow-through
+
+Further inspection of account-management paths found several root-Prisma reads/writes that were outside the transaction-local principal boundary even though their final mutation already revalidated the session. The following paths now use the signed school principal for the complete database sequence:
+
+- `/api/profile/password`: account and latest eligible OTP reads, incorrect-attempt increments, password update, OTP claim/cleanup and audit event all use school-principal transactions. The six-digit OTP schema is also normalized to the intended six-digit regex.
+- `/api/profile/email-change`: current-account and duplicate-email preflight queries now run inside a locked school-principal transaction; confirmation already consumes the exact challenge and changes the email in the principal transaction.
+- `/api/profile/security-otp`: account verification, replacement OTP issuance and mail-failure cleanup now use school-principal transactions. If the principal is revoked while mail delivery is failing, cleanup can fail closed; the unconsumed OTP is short-lived (10 minutes) and the next issuance replaces outstanding codes.
+- `/api/lms/quizzes/[id]/answer-release`: the principal transaction and 2 KiB body cap described above are retained.
+
+Source-contract assertions now require no root-Prisma access in these three profile security routes and verify the intended transaction model. The full tests/builds remain deliberately deferred until all development edits are complete. Other unscoped profile reads and all remaining API/Server Action/page-local/raw-SQL/worker paths are still part of the open authorization inventory. Production RLS is not active.
