@@ -1,9 +1,11 @@
 import { after, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
-import { configuredTenantManagerEmail, requireSchoolAdmin, tenantManagerIdentity } from "@/lib/auth";
+import { configuredTenantManagerEmail, requireSchoolAdmin } from "@/lib/auth";
 import { sendPortalEmail } from "@/lib/mailer";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolAdminAuthorityTransaction, type SchoolAdminAuthorityPrincipal } from "@/lib/tenant-context";
+import { isCrossOriginMutation } from "@/lib/request-origin";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import { checkAuthThrottle, clearAuthThrottle } from "@/lib/rate-limit";
 import { parseStudentNameParts, sortRosterBySurname } from "@/lib/student-name-sort";
 
@@ -29,6 +31,13 @@ type RosterEntry = {
 };
 
 const pageSize = 25;
+const MAX_REQUEST_BYTES = 8192;
+type SchoolAdminSession = NonNullable<Awaited<ReturnType<typeof requireSchoolAdmin>>>;
+function authorityFor(admin: SchoolAdminSession): SchoolAdminAuthorityPrincipal {
+ if (admin.role !== "TEACHER" || !Number.isSafeInteger(admin.sessionVersion) || admin.sessionVersion < 0) throw new SchoolPrincipalContextError();
+ return { id:admin.id, schoolId:admin.schoolId, role:"TEACHER", sessionVersion:admin.sessionVersion, isDemo:admin.isDemo, email:admin.email, isTenantManager:admin.isTenantManager, configuredTenantManagerEmail:configuredTenantManagerEmail() };
+}
+function reply(body: unknown, status=200) { return NextResponse.json(body,{status,headers:{"Cache-Control":"private, no-store"}}); }
 const listSchema = z.object({
   page: z.coerce.number().int().min(1).max(10000).default(1),
   query: z.string().trim().max(100).default(""),
@@ -40,22 +49,24 @@ const listSchema = z.object({
 
 export async function GET(request: Request, { params }: Context) {
   const { schoolId, roster } = await params;
-  if (!(await requireSchoolAdmin(schoolId))) return NextResponse.json({ error: "School administrator access is required." }, { status: 403 });
+  const admin = await requireSchoolAdmin(schoolId);
+  if (!admin) return reply({ error: "School administrator access is required." }, 403);
   if (roster !== "students" && roster !== "teachers") return NextResponse.json({ error: "Roster not found." }, { status: 404 });
   const search = new URL(request.url).searchParams;
   const parsed = listSchema.safeParse(Object.fromEntries(search));
   if (!parsed.success) return NextResponse.json({ error: "Check your roster filters." }, { status: 400 });
   const { page, query, status, program, yearLevel, section } = parsed.data;
-  if (!(await prisma.school.findUnique({ where: { id: schoolId }, select: { id: true } }))) {
-    return NextResponse.json({ error: "School workspace not found." }, { status: 404 });
-  }
+  try {
+    const result = await withSchoolAdminAuthorityTransaction(authorityFor(admin), schoolId, async tx => {
+      const school = await tx.school.findUnique({ where: { id: schoolId }, select: { id: true } });
+      if (!school) throw new Error("SCHOOL_NOT_FOUND");
 
   if (roster === "teachers") {
     if (status === "NO_ACCOUNT" || status === "CLASS_ONLY" || status === "ARCHIVED") {
-      return NextResponse.json({ error: "Check your roster filters." }, { status: 400 });
+      throw new Error("INVALID_ROSTER_FILTER");
     }
 
-    const accounts = await prisma.user.findMany({
+    const accounts = await tx.user.findMany({
       where: {
         schoolId, role: "TEACHER",
         ...(status === "VERIFIED" ? { emailVerifiedAt: { not: null } } : status === "UNVERIFIED" ? { emailVerifiedAt: null } : {}),
@@ -69,7 +80,9 @@ export async function GET(request: Request, { params }: Context) {
       skip: (page - 1) * pageSize,
       take: pageSize + 1
     });
-    const teachers = await Promise.all(accounts.slice(0, pageSize).map(async account => ({
+    const configuredManager = configuredTenantManagerEmail();
+    const configuredManagerOwner = configuredManager ? await tx.user.findUnique({ where: { tenantManagerEmail: configuredManager }, select: { id: true } }) : null;
+    const teachers = accounts.slice(0, pageSize).map(account => ({
       key: `account:${account.id}`,
       accountId: account.id,
       studentNumber: null,
@@ -77,12 +90,12 @@ export async function GET(request: Request, { params }: Context) {
       email: account.email,
       status: account.emailVerifiedAt ? "VERIFIED" : "UNVERIFIED",
       updatedAt: account.updatedAt,
-      protected: (await tenantManagerIdentity({ ...account, role: "TEACHER" })) !== null
-    })));
-    return NextResponse.json({ teachers, hasMore: accounts.length > pageSize }, { headers: { "Cache-Control": "no-store" } });
+      protected: Boolean(configuredManager) && (account.tenantManagerEmail === configuredManager || (account.email.trim().toLowerCase() === configuredManager && !configuredManagerOwner))
+    }));
+    return { teachers, hasMore: accounts.length > pageSize };
   }
 
-  const filterOptionsRows = await prisma.$queryRaw<{ programs: string[]; yearLevels: string[]; sections: string[] }[]>`
+  const filterOptionsRows = await tx.$queryRaw<{ programs: string[]; yearLevels: string[]; sections: string[] }[]>`
     WITH cohort_values AS (
       SELECT u."courseProgram", u."yearLevel", COALESCE(u."section", 'A') AS "section"
       FROM "User" u
@@ -100,7 +113,7 @@ export async function GET(request: Request, { params }: Context) {
       ARRAY(SELECT DISTINCT "section" FROM cohort_values WHERE NULLIF(btrim("section"), '') IS NOT NULL ORDER BY "section") AS sections
   `;
   const filterOptions = filterOptionsRows[0] ?? { programs: [], yearLevels: [], sections: [] };
-  const rows = await prisma.$queryRaw<RosterEntry[]>`
+  const rows = await tx.$queryRaw<RosterEntry[]>`
     WITH removed AS (
       SELECT 'removed:' || r."studentNumber" AS "key", a."id" AS "accountId", r."studentNumber",
         COALESCE(a."fullName", d."fullName", r."fullName") AS "fullName",
@@ -195,11 +208,15 @@ export async function GET(request: Request, { params }: Context) {
     entry
   }))).map(entry => entry.entry);
   const startIndex = (page - 1) * pageSize;
-  return NextResponse.json({
-    students: sortedRows.slice(startIndex, startIndex + pageSize),
-    hasMore: sortedRows.length > startIndex + pageSize,
-    filterOptions
-  }, { headers: { "Cache-Control": "no-store" } });
+  return { students: sortedRows.slice(startIndex, startIndex + pageSize), hasMore: sortedRows.length > startIndex + pageSize, filterOptions };
+    });
+    return reply(result);
+  } catch (error) {
+    if (error instanceof SchoolPrincipalContextError) return reply({ error: "Your administrator session or school access is no longer valid. Sign in again." }, 401);
+    if (error instanceof Error && error.message === "SCHOOL_NOT_FOUND") return reply({ error: "School workspace not found." }, 404);
+    if (error instanceof Error && error.message === "INVALID_ROSTER_FILTER") return reply({ error: "Check your roster filters." }, 400);
+    throw error;
+  }
 }
 
 const changeDetails = z.object({
@@ -278,18 +295,25 @@ const changeSchema = z.discriminatedUnion("kind", [
 ]);
 
 export async function PATCH(request: Request, { params }: Context) {
+  if (isCrossOriginMutation(request)) return reply({ error: "Cross-origin roster changes are not allowed." }, 403);
   const { schoolId, roster } = await params;
   const manager = await requireSchoolAdmin(schoolId);
-  if (!manager) return NextResponse.json({ error: "School administrator access is required." }, { status: 403 });
-  const parsed = changeSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: "Check the email address, verification status, and your current password." }, { status: 400 });
-  if (roster !== "students" && roster !== "teachers") return NextResponse.json({ error: "Roster not found." }, { status: 404 });
+  if (!manager) return reply({ error: "School administrator access is required." }, 403);
+  let rawBody: unknown;
+  try { rawBody = await readJsonBodyLimited(request, MAX_REQUEST_BYTES); }
+  catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    return reply({ error: tooLarge ? "Roster request is too large." : "Invalid request body." }, tooLarge ? 413 : 400);
+  }
+  const parsed = changeSchema.safeParse(rawBody);
+  if (!parsed.success) return reply({ error: "Check the email address, verification status, and your current password." }, 400);
+  if (roster !== "students" && roster !== "teachers") return reply({ error: "Roster not found." }, 404);
   const input = parsed.data;
   if (roster === "teachers" && input.kind === "DIRECTORY") {
-    return NextResponse.json({ error: "Choose a teacher account to edit." }, { status: 400 });
+    return reply({ error: "Choose a teacher account to edit." }, 400);
   }
   if (input.kind === "VERIFY_MANUALLY" && roster !== "students") {
-    return NextResponse.json({ error: "Manual student verification is only available in the student roster." }, { status: 400 });
+    return reply({ error: "Manual student verification is only available in the student roster." }, 400);
   }
   const role = roster === "teachers" ? "TEACHER" : "STUDENT";
   const accountType = roster === "teachers" ? "teacher" : "student";
@@ -297,26 +321,28 @@ export async function PATCH(request: Request, { params }: Context) {
   const nameInput = input.kind === "VERIFY_MANUALLY" ? null : input;
   const hasStructuredName = Boolean(nameInput && (nameInput.firstName !== undefined || nameInput.middleName !== undefined || nameInput.lastName !== undefined));
   if (role === "STUDENT" && hasStructuredName && (!nameInput?.firstName?.trim() || !nameInput?.lastName?.trim())) {
-    return NextResponse.json({ error: "First Name and Last Name are required." }, { status: 400 });
+    return reply({ error: "First Name and Last Name are required." }, 400);
   }
   const nameData = role === "STUDENT" && nameInput ? buildStudentName(nameInput) : null;
   if (input.kind === "CLASS_ONLY" && !nameData) {
-    return NextResponse.json({ error: "Enter a valid First Name and Last Name." }, { status: 400 });
+    return reply({ error: "Enter a valid First Name and Last Name." }, 400);
   }
 
   const throttle = await checkAuthThrottle(request, `tenant-account-edit:${manager.id}`, 5, undefined, "identity");
-  if (!throttle.allowed) return NextResponse.json({ error: "Too many password attempts. Try again in 15 minutes." }, { status: 429 });
-  const credentials = await prisma.user.findUnique({
-    where: { id: manager.id, email: manager.email, role: "TEACHER" },
-    select: { passwordHash: true }
-  });
-  if (!credentials || !(await bcrypt.compare(input.currentPassword, credentials.passwordHash))) {
-    return NextResponse.json({ error: "Your current password is incorrect." }, { status: 401 });
-  }
-  await clearAuthThrottle(throttle.key);
+  if (!throttle.allowed) return reply({ error: "Too many password attempts. Try again in 15 minutes." }, 429);
+  const principal = authorityFor(manager);
 
   try {
-    const result = await prisma.$transaction(async tx => {
+    const outcome = await withSchoolAdminAuthorityTransaction(principal, schoolId, async tx => {
+      const credentials = await tx.user.findFirst({
+        where: { id: manager.id, schoolId: manager.schoolId, role: "TEACHER",
+          disabledAt: null, emailVerifiedAt: { not: null }, sessionVersion: manager.sessionVersion },
+        select: { passwordHash: true },
+      });
+      if (!credentials || !(await bcrypt.compare(input.currentPassword, credentials.passwordHash))) {
+        return { passwordValid: false as const };
+      }
+      const result = await (async () => {
       if (input.kind === "VERIFY_MANUALLY") {
         const account = await tx.user.findUnique({
           where: { id: input.accountId, schoolId, role: "STUDENT", updatedAt: new Date(input.updatedAt) },
@@ -406,8 +432,16 @@ export async function PATCH(request: Request, { params }: Context) {
       if (awaitingActivation && input.verified) throw new Error("PENDING_STUDENT_ACTIVATION");
       if (account.isSchoolAdmin && !manager.isTenantManager) throw new Error("SCHOOL_ADMIN_PROTECTED");
       if (role === "TEACHER") {
-        if (await tenantManagerIdentity({ ...account, role })) throw new Error("TENANT_MANAGER_PROTECTED");
-        if (email === configuredTenantManagerEmail() && email !== account.email) throw new Error("TENANT_MANAGER_EMAIL_RESERVED");
+        const configuredManager = configuredTenantManagerEmail();
+        const configuredManagerOwner = configuredManager
+          ? await tx.user.findUnique({ where: { tenantManagerEmail: configuredManager }, select: { id: true } })
+          : null;
+        const isTenantManager = Boolean(configuredManager) && (
+          account.tenantManagerEmail === configuredManager ||
+          (account.email.trim().toLowerCase() === configuredManager && !configuredManagerOwner)
+        );
+        if (isTenantManager) throw new Error("TENANT_MANAGER_PROTECTED");
+        if (email === configuredManager && email !== account.email) throw new Error("TENANT_MANAGER_EMAIL_RESERVED");
       }
       const emailChanged = account.email !== email;
       const verificationChanged = (account.emailVerifiedAt !== null) !== input.verified;
@@ -433,9 +467,14 @@ export async function PATCH(request: Request, { params }: Context) {
         : `marked ${accountType} email ${input.verified ? "verified" : "unverified"}`;
       await tx.auditEvent.create({ data: { actorId: manager.id, action, entity: "user", entityId: account.id } });
       return { changed: true, previousEmail: emailChanged ? account.email : undefined };
+      })();
+      return { passwordValid: true as const, result };
     });
 
-    if (!result) return NextResponse.json({ error: `The ${accountType} record changed or is unavailable. Refresh the roster and try again.` }, { status: 409 });
+    if (!outcome.passwordValid) return reply({ error: "Your current password is incorrect or your administrator session is no longer current." }, 401);
+    const result = outcome.result;
+    try { await clearAuthThrottle(throttle.key); } catch { /* best-effort throttle cleanup */ }
+    if (!result) return reply({ error: `The ${accountType} record changed or is unavailable. Refresh the roster and try again.` }, 409);
     if ("verifiedEmail" in result && result.verifiedEmail) {
       const verifiedEmail = result.verifiedEmail;
       after(async () => {
@@ -456,23 +495,24 @@ export async function PATCH(request: Request, { params }: Context) {
         }).catch(() => console.error("SECURITY_EVENT SAGA_ROSTER_EMAIL_NOTICE_FAILED"));
       });
     }
-    return NextResponse.json({ ok: true, changed: result.changed, manuallyVerified: input.kind === "VERIFY_MANUALLY" && result.changed });
+    return reply({ ok: true, changed: result.changed, manuallyVerified: input.kind === "VERIFY_MANUALLY" && result.changed });
   } catch (error) {
-    if (error instanceof Error && error.message === "RESTORE_REQUIRES_EMAIL_OTP") return NextResponse.json({ error: "After restoration, the student must verify their email through the normal OTP sign-in process. Manual verification is disabled for this restored account." }, { status: 409 });
+    if (error instanceof SchoolPrincipalContextError) return reply({ error: "Your administrator session or school access is no longer valid. Sign in again." }, 401);
+    if (error instanceof Error && error.message === "RESTORE_REQUIRES_EMAIL_OTP") return reply({ error: "After restoration, the student must verify their email through the normal OTP sign-in process. Manual verification is disabled for this restored account." }, 409);
     if (error instanceof Error && error.message === "PENDING_STUDENT_ACTIVATION") {
-      return NextResponse.json({ error: "This account is awaiting email activation. Resend its activation link instead of manually verifying it." }, { status: 409 });
+      return reply({ error: "This account is awaiting email activation. Resend its activation link instead of manually verifying it." }, 409);
     }
     if (error instanceof Error && error.message === "TENANT_MANAGER_PROTECTED") {
-      return NextResponse.json({ error: "Tenant-manager email changes must be verified through the account’s Profile." }, { status: 409 });
+      return reply({ error: "Tenant-manager email changes must be verified through the account’s Profile." }, 409);
     }
     if (error instanceof Error && error.message === "SCHOOL_ADMIN_PROTECTED") {
-      return NextResponse.json({ error: "Only the platform administrator can edit a school administrator account." }, { status: 409 });
+      return reply({ error: "Only the platform administrator can edit a school administrator account." }, 409);
     }
     if (error instanceof Error && error.message === "TENANT_MANAGER_EMAIL_RESERVED") {
-      return NextResponse.json({ error: "This address is reserved for tenant management." }, { status: 409 });
+      return reply({ error: "This address is reserved for tenant management." }, 409);
     }
     if ((error instanceof Error && error.message === "EMAIL_IN_USE") || (error && typeof error === "object" && "code" in error && error.code === "P2002")) {
-      return NextResponse.json({ error: "That email is already in use in this school." }, { status: 409 });
+      return reply({ error: "That email is already in use in this school." }, 409);
     }
     throw error;
   }
