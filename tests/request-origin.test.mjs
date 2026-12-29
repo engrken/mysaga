@@ -181,6 +181,27 @@ test("assignment upload endpoints cap JSON and verify assignment, enrollment and
   assert.doesNotMatch(driveSession, /prisma\./);
 });
 
+
+test("platform tenant-manager dashboard and mutations revalidate the unique manager identity", () => {
+  const route = readFileSync(new URL("../src/app/api/tenant-management/schools/route.ts", import.meta.url), "utf8");
+  const context = readFileSync(new URL("../src/lib/tenant-context.ts", import.meta.url), "utf8");
+  assert.match(route, /withTenantManagerPrincipalContextTransaction/);
+  assert.match(route, /readJsonBodyLimited\(request, 4096\)/);
+  assert.match(route, /readJsonBodyLimited\(request, 8192\)/);
+  assert.match(route, /isCrossOriginMutation\(request\)/);
+  assert.match(route, /tx\.school\.create/);
+  assert.match(route, /tx\.tenantInvitation\.create/);
+  assert.match(route, /tx\.tenantPayment\.create/);
+  assert.match(route, /tx\.auditEvent\.create/);
+  assert.doesNotMatch(route, /prisma\./);
+  assert.match(context, /export function withTenantManagerPrincipalContextTransaction/);
+  assert.match(context, /TENANT_CONTEXT_SETTING_NAMES\.tenantManagerIdentity/);
+  assert.match(context, /"tenantManagerEmail" = \$\{configuredEmail\}/);
+  assert.match(context, /"sessionVersion" = \$\{sessionVersion\}/);
+  assert.match(context, /FOR SHARE/);
+  assert.match(context, /SET TRANSACTION READ ONLY/);
+});
+
 test("LMS module rename is bounded and retains current teacher-principal context", () => {
   const route = readFileSync(new URL("../src/app/api/lms/classes/[classId]/modules/route.ts", import.meta.url), "utf8");
   assert.match(route, /readJsonBodyLimited\(request, MAX_MODULE_UPDATE_REQUEST_BYTES\)/);
