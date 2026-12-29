@@ -1096,3 +1096,52 @@ export function withTenantManagerPrincipalContextTransaction<TResult>(
     }
   );
 }
+
+
+export type PublicGoogleClassInvitationRosterScope = {
+  invitationHash: string;
+  schoolId: string;
+  studentNumber: string;
+};
+
+/**
+ * Pre-email roster capability for the first Google class-invitation step.
+ * The invitation digest, resolved school and student number are all required;
+ * all roster and enrollment-related checks must use the callback client.
+ */
+export function withPublicGoogleClassInvitationRosterContextTransaction<TResult>(
+  scope: PublicGoogleClassInvitationRosterScope,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  const invitationHash = typeof scope?.invitationHash === "string" ? scope.invitationHash.trim().toLowerCase() : "";
+  const schoolId = typeof scope?.schoolId === "string" ? scope.schoolId.trim() : "";
+  const studentNumber = typeof scope?.studentNumber === "string" ? scope.studentNumber.trim().toUpperCase() : "";
+  if (!/^[a-f0-9]{64}$/.test(invitationHash) || !schoolId || schoolId.length > 255 ||
+      !studentNumber || studentNumber.length > 40) {
+    throw new Error("A valid class-invitation roster scope is required.");
+  }
+
+  const runTransaction = <T>(
+    callback: (transaction: Prisma.TransactionClient) => Promise<T>
+  ) => prisma.$transaction(async transaction => {
+    await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+    return callback(transaction);
+  }, TENANT_TRANSACTION_OPTIONS);
+
+  return withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+    runTransaction,
+    invitationHash,
+    TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationHash,
+    async invitationTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+      async callback => callback(invitationTx),
+      schoolId,
+      TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationSchoolId,
+      async schoolTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+        async callback => callback(schoolTx),
+        studentNumber,
+        TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationStudentNumber,
+        operation
+      )
+    )
+  );
+}
