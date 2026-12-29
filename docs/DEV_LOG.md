@@ -3649,3 +3649,12 @@ The all-user rollout remains the release target: all regular authenticated teach
 
 - Tightened the quiz-response upload path again after reviewing the existing LMS access helper: published quiz availability, enrollment, active attempt, current response attachment limits and grade status now share `withPublishedStudentQuizTransaction` and the same locked student session generation. This avoids a point-in-time quiz access result being reused by a separate attempt transaction.
 - Updated the R2 upload source-contract test to require the single-transaction quiz helper. No validation command was run.
+
+
+## 2026-12-30 — R2 inline read memory bound
+
+- Capped buffered inline previews in activity-material and LMS lesson-attachment downloads: require a known provider ContentLength no greater than 3 MiB before `transformToByteArray()`, then verify actual bytes match the declared length.
+- The 3-MiB bound aligns with the current R2 class-material/lesson-attachment upload limit; ordinary attachment downloads remain short-lived presigned redirects.
+- Added source-contract assertions for both routes.
+- The content-image route retains its separate 5-MiB provider-object check.
+- No tests/build/typecheck/lint or external R2 settings were run/changed; validation remains deferred.
