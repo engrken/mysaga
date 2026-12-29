@@ -3634,3 +3634,14 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added source-contract regression assertions requiring same-origin and bounded-body handling across all six upload URL endpoints, and a specific assertion for Content Canvas image deletion.
 - Exact Content-Length remains included in the signed PutObject command and SigV4 signed headers for all six routes. Per-file caps remain 3 MiB for lesson/quiz/assignment/class materials, 5 MiB for Content Canvas and Class Chat, with existing aggregate essay attachment cap unchanged.
 - No R2 bucket configuration, token, lifecycle policy, object listing/deletion, database, tests, lint, typecheck, build, workflow or deployment was executed. R2 orphan cleanup remains a manually invoked, dry-run-first script requiring the dedicated cross-tenant read-only maintenance role, seven-day age floor, explicit bucket confirmation, paused upload writes, bounded deletes and fresh reference checks.
+
+## 2026-12-30 — R2 upload authorization transaction follow-through
+
+- Reviewed the six private R2 presigned-PUT issuance handlers beyond their request-size and signed Content-Length controls.
+- Migrated teacher activity attachment and LMS lesson upload class ownership lookups to `withSchoolPrincipalContextTransaction`, binding the signed teacher session generation.
+- Migrated LMS quiz-response attempt, response attachment aggregate and class grade-status reads to one student principal transaction bound to `sessionVersion`.
+- Migrated Content Canvas class ownership and pending-image attachment-existence checks to the locked teacher authority transaction.
+- Assignment upload already used the student principal transaction; Class Chat already used its dedicated class-chat access transaction.
+- Added source-contract assertions for the four newly migrated routes, requiring the principal transaction, signed generation and no root Prisma import.
+- Presigned URL creation/provider calls remain post-authorization and outside the database transaction. A later revocation does not cancel a URL already issued.
+- No tests, lint, typecheck, build, workflow, Neon, database, Cloudflare/R2 provider setting, secret or deployment was run. Validation remains deferred until the development tranche is complete.
