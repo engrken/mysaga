@@ -24,6 +24,9 @@ export const TENANT_CONTEXT_SETTING_NAMES = Object.freeze({
   publicStudentDirectoryRequestSchoolId: "app.current_public_student_directory_request_school_id",
   publicStudentDirectoryRequestNumber: "app.current_public_student_directory_request_number",
   publicStudentDirectoryRequestEmail: "app.current_public_student_directory_request_email",
+  publicStudentRegistrationNameSchoolId: "app.current_public_student_registration_name_school_id",
+  publicStudentRegistrationNameNumber: "app.current_public_student_registration_name_number",
+  publicStudentRegistrationNameEmail: "app.current_public_student_registration_name_email",
   publicEmailChallengeBindingHash: "app.current_public_email_challenge_binding_hash"
 } as const);
 
