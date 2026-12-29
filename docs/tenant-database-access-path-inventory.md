@@ -379,3 +379,16 @@ A source read-back identified doubled backslashes in the email-format regular ex
 - The current-password query and bcrypt comparison occur inside the transaction callback after the administrator session-generation lock is acquired. All archive/restore reads, writes and audit rows use that callback transaction client. No root Prisma client is imported by this route.
 - The POST/PATCH body is streamed under an 8 KiB cap and same-origin mutations are required. The external Drive permission reconciliation occurs only after the database transaction commits.
 - Added a source-contract suite to `test:tenant`; not executed. No SAGA Neon/Production, CI, build, external provider configuration or deployment was accessed.
+
+ 
+## 2026-12-29 — School-admin directory, roster and provisioning routes
+
+The school-administration mutation/read tranche was moved onto `withSchoolAdminAuthorityTransaction`:
+
+- `student-directory/import`: credential check, per-school advisory lock, scoped duplicate scans, inserts and audit write all use one transaction; origin and streamed 1 MiB cap added.
+- `student-directory-requests`: scoped GET and atomic approve/reject with audit; streamed 2 KiB PATCH and same-origin check.
+- `portal-account`: administrator password is revalidated inside the generation-bound transaction containing account, activation token, enrollment link and audit mutations. Email delivery happens after commit. Failure cleanup uses another authority-checked transaction.
+- `settings`: tenant-scoped GET; duplicate school-name lock/check plus profile update/audit in one transaction; bounded same-origin PATCH.
+- `[roster]`: roster GET and roster PATCH use the same locked authority helper. Manual student verification, directory operations, account email/verification changes, token invalidation and audit records use the callback transaction. Teacher tenant-manager protection is evaluated within the transaction, not via a separate root-Prisma helper. Email notification callbacks remain after commit.
+
+The source-contract suite covers root-Prisma absence, authority helper usage, session generation fields, mutation origin/body limits and post-commit provider work. The suite and all existing checks remain unexecuted by instruction. Source inspection does not prove production role grants or active RLS. Full route/action/job census remains incomplete, and no Neon/Production operation was performed.
