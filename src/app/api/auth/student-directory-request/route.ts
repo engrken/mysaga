@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { consumeEmailChallenge, emailVerificationFields, issueEmailChallenge } from "@/lib/email-verification";
@@ -51,7 +52,15 @@ async function validateRequestTarget(input: ReturnType<typeof normalizeStudentDi
 }
 
 export async function POST(request: Request) {
-  const parsed = requestSchema.safeParse(await request.json().catch(() => null));
+  let rawBody: unknown;
+  try {
+    rawBody = await readJsonBodyLimited(request, 4096);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    const message = tooLarge ? "The student request is too large." : "Check the school, Student ID, name, email, program, year level, and privacy acknowledgement.";
+    return responseError(message, tooLarge ? 413 : 400);
+  }
+  const parsed = requestSchema.safeParse(rawBody);
   if (!parsed.success) return responseError("Check the school, Student ID, name, email, program, year level, and privacy acknowledgement.", 400);
   const input = normalizeStudentDirectoryRequest(parsed.data);
   if (!input.studentNumber || input.studentNumber.length > 40 || input.fullName.length < 2 || !input.courseProgram || !input.yearLevel) {
