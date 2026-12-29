@@ -69,7 +69,7 @@ test("Portal Chat message and attachment APIs retain same-class authorization, t
   assert.match(route, /PAGE_SIZE = 50/);
   assert.match(route, /classChatReadReceipt\.upsert/);
   assert.match(route, /checkAuthThrottle/);
-  assert.match(upload, /findClassChatAccess\(subjectId\)/);
+  assert.match(upload, /withClassChatAccessTransaction/);
   assert.match(upload, /max\(5 \* 1024 \* 1024\)/);
   assert.match(upload, /getSignedUrl/);
   assert.match(upload, /ContentLength: prepared\.data\.fileSize/);
