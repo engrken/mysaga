@@ -36,6 +36,12 @@ This sample does not close the 128-handler review. Remaining high-priority group
 5. Keep orphan cleanup dry-run-first, age-gated, prefix-allowlisted and reference-aware. Execute only with an explicitly restricted maintenance identity, exact bucket confirmation and an approved maintenance window.
 6. Define and enforce aggregate tenant storage quotas and download budgets; per-file size limits do not establish a monthly or per-tenant quota.
 
+## Vercel runtime and R2 environment review
+
+- Read-only Vercel project metadata confirms the SAGA production project `faculty-grade-portal` uses Node `24.x`, matching SAGA `package.json`, and its configured default function region is `sin1`. The repository disables Git-triggered deployments; no deployment setting was changed.
+- The Vercel environment-variable inventory exposes `R2_ENDPOINT`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` for Production and Preview, but **`R2_BUCKET_NAME` is absent** (and there are no hidden Production environment entries). `src/lib/r2.ts` requires this variable. Treat R2 upload/download/cleanup operations as configuration-blocked until the owner confirms the exact bucket name and adds it through an approved configuration change. Do not infer the bucket from the endpoint or expose credential values.
+- Provider-side token scope, actual bucket public access, versioning, lifecycle rules, object lock/retention and multipart cleanup were not available through the inspected project metadata. These remain external release gates.
+
 ## Database and recovery boundary
 
 - SAGA Neon CU usage is exhausted; no Neon query, branch, compute, role or migration work is permitted for this development cycle.
