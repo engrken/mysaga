@@ -2,6 +2,7 @@ import { HeadObjectCommand } from "@aws-sdk/client-s3";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { LmsQuizEngineError, buildStudentQuestionPayload, makeAttemptChoiceOrders, makeAttemptQuestionOrder,
@@ -14,6 +15,7 @@ export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
 const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers });
 const error = (message: string, status = 400) => json({ error: message }, status);
+const MAX_QUIZ_ATTEMPT_REQUEST_BYTES = 256 * 1024;
 const idSchema = z.string().trim().min(1).max(128);
 const postSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("start") }),
@@ -132,7 +134,14 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return error("Quiz attempts are disabled while Activities are in exploration mode.", 423);
   }
 
-  const parsed = postSchema.safeParse(await request.json().catch(() => null));
+  let rawBody: unknown;
+  try {
+    rawBody = await readJsonBodyLimited(request, MAX_QUIZ_ATTEMPT_REQUEST_BYTES);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    return error(tooLarge ? "The quiz attempt request is too large." : "Check the quiz attempt request and try again.", tooLarge ? 413 : 400);
+  }
+  const parsed = postSchema.safeParse(rawBody);
   if (!parsed.success) return error("Check the quiz attempt request and try again.");
   const { id } = await context.params;
   const access = await findPublishedStudentQuiz(id, student);
