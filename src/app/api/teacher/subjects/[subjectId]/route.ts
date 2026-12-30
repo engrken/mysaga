@@ -565,100 +565,129 @@ export async function PATCH(request: Request, context: Context) {
       throw error;
     }
   }
+  if ("submitGrades" in input) {
+    if (input.submitGrades !== true) return NextResponse.json({ error: "Confirm grade submission." }, { status: 400 });
+    const now = new Date();
+    try {
+      const submitted = await withSchoolPrincipalContextTransaction({
+        id: teacher.id,
+        schoolId: teacher.schoolId,
+        role: "TEACHER",
+        sessionVersion: teacher.sessionVersion,
+        isDemo: teacher.isDemo
+      }, async tx => {
+        await tx.$queryRaw`SELECT id FROM "Subject" WHERE id = ${subjectId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId} FOR UPDATE`;
+        const subject = await tx.subject.findFirst({
+          where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
+          select: {
+            id: true,
+            gradeStatus: true,
+            categories: { select: { id: true, parentId: true, name: true, weight: true } },
+            assessments: { select: { id: true, categoryId: true, weight: true } },
+            enrollments: {
+              select: {
+                id: true,
+                remarks: true,
+                scores: { select: { assessmentId: true, points: true, remark: true } }
+              }
+            }
+          }
+        });
+        if (!subject) return { error: "Subject not found.", status: 404 as const };
+        if (subject.gradeStatus !== "DRAFT") {
+          return { error: "Only a Draft class record can be submitted. Recall the record to Draft before making further changes.", status: 409 as const };
+        }
+        if (!subject.categories.length || !subject.assessments.length || !subject.enrollments.length) {
+          return { error: "Add grading categories, assessment items, and students before submitting grades.", status: 400 as const };
+        }
+        const gradingCategories = subject.categories;
+        const parents = new Set(gradingCategories.map(category => category.parentId ?? "root"));
+        for (const parentKey of parents) {
+          const siblings = gradingCategories.filter(category => (category.parentId ?? "root") === parentKey);
+          const parentId = parentKey === "root" ? null : parentKey;
+          const expected = expectedChildAllocation(parentId, gradingCategories);
+          const total = siblings.reduce((sum, category) => sum + category.weight, 0);
+          if (Math.abs(total - expected) > 0.01) {
+            return {
+              error: parentId
+                ? `Subcategory allocations total ${total.toFixed(2)}%, but must equal the parent allocation of ${expected}% before submission.`
+                : `Top-level course groups total ${total.toFixed(2)}%, but must equal 100% before submission.`,
+              status: 400 as const
+            };
+          }
+        }
+        const leaves = gradingCategories.filter(category => !gradingCategories.some(child => child.parentId === category.id));
+        for (const category of leaves) {
+          const items = subject.assessments.filter(item => item.categoryId === category.id);
+          if (category.weight > 0 && !items.length) {
+            return { error: `Add at least one assessment item to ${category.name} before submission.`, status: 400 as const };
+          }
+          if (items.some(item => item.weight !== null) &&
+            (items.some(item => item.weight === null) ||
+              Math.abs(items.reduce((sum, item) => sum + (item.weight ?? 0), 0) - 100) > 0.01)) {
+            return { error: `Assessment item weights in ${category.name} must total exactly 100%.`, status: 400 as const };
+          }
+        }
+        const missingScores = subject.enrollments.filter(enrollment =>
+          !enrollment.remarks && subject.assessments.some(item =>
+            !enrollment.scores.some(score => score.assessmentId === item.id && (score.points !== null || !!score.remark))
+          )
+        ).length;
+        if (missingScores) {
+          return {
+            error: `${missingScores} student record(s) have missing assessment scores. Enter a score or set an item status such as Excused, Absent, or Did not submit.`,
+            status: 400 as const
+          };
+        }
+
+        const openActivities = await tx.classActivity.count({
+          where: { subjectId, practice: false, status: "OPEN" }
+        });
+        if (openActivities) return { error: "Close all graded activities and refresh the class record before submitting grades.", status: 409 as const };
+        const [pendingAssignments, pendingLegacyQuizAttempts, pendingLmsQuizAttempts] = await Promise.all([
+          tx.activitySubmission.count({
+            where: { gradedAt: null, offline: false, activity: { subjectId, kind: "ASSIGNMENT", practice: false } }
+          }),
+          tx.quizAttempt.count({
+            where: { submittedAt: { not: null }, gradedAt: null, activity: { subjectId, kind: "QUIZ", practice: false } }
+          }),
+          tx.lmsQuizAttempt.count({
+            where: { status: "NEEDS_MANUAL_GRADING", quiz: { activity: { practice: false, module: { classId: subjectId } } } }
+          })
+        ]);
+        const pendingReviewCount = pendingAssignments + pendingLegacyQuizAttempts + pendingLmsQuizAttempts;
+        if (pendingReviewCount) {
+          return { error: `${pendingReviewCount} non-practice assignment or quiz ${pendingReviewCount === 1 ? "submission is" : "submissions are"} awaiting teacher review. Complete grading before submitting the class grade record.`, status: 409 as const, pendingReviewCount };
+        }
+        const result = await tx.subject.updateMany({
+          where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId, gradeStatus: "DRAFT" },
+          data: { gradeStatus: "SUBMITTED", submittedAt: now, verifiedAt: null }
+        });
+        if (!result.count) return { error: "The class grade record changed while you were submitting. Refresh and review it again.", status: 409 as const };
+        await tx.auditEvent.create({
+          data: {
+            actorId: teacher.id,
+            action: "submitted class grade record; student visibility unchanged",
+            entity: "subject",
+            entityId: subjectId
+          }
+        });
+        return { ok: true as const };
+      });
+      if ("error" in submitted) {
+        return NextResponse.json({
+          error: submitted.error,
+          ...("pendingReviewCount" in submitted ? { pendingReviewCount: submitted.pendingReviewCount } : {})
+        }, { status: submitted.status });
+      }
+      return NextResponse.json({ ok: true, gradeStatus: "SUBMITTED", submittedAt: now, verifiedAt: null });
+    } catch (error) {
+      if (error instanceof SchoolPrincipalContextError) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      throw error;
+    }
+  }
   const subject = await ownedSubjectForMutation(subjectId, teacher.id, teacher.schoolId);
   if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
-  if ("submitGrades" in input) {
-    if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "Only a Draft class record can be submitted. Recall the record to Draft before making further changes." }, { status: 409 });
-    if (input.submitGrades !== true) return NextResponse.json({ error: "Confirm grade submission." }, { status: 400 });
-    if (!subject.categories.length || !subject.assessments.length || !subject.enrollments.length) return NextResponse.json({ error: "Add grading categories, assessment items, and students before submitting grades." }, { status: 400 });
-    const gradingCategories = subject.categories;
-    const parents = new Set(gradingCategories.map(category => category.parentId ?? "root"));
-    for (const parentKey of parents) {
-      const siblings = gradingCategories.filter(category => (category.parentId ?? "root") === parentKey);
-      const parentId = parentKey === "root" ? null : parentKey;
-      const expected = expectedChildAllocation(parentId, gradingCategories);
-      const total = siblings.reduce((sum, category) => sum + category.weight, 0);
-      if (Math.abs(total - expected) > 0.01) {
-        return NextResponse.json({ error: parentId
-          ? `Subcategory allocations total ${total.toFixed(2)}%, but must equal the parent allocation of ${expected}% before submission.`
-          : `Top-level course groups total ${total.toFixed(2)}%, but must equal 100% before submission.` }, { status: 400 });
-      }
-    }
-    const leaves = gradingCategories.filter(category => !gradingCategories.some(child => child.parentId === category.id));
-    for (const category of leaves) {
-      const items = subject.assessments.filter(item => item.categoryId === category.id);
-      if (category.weight > 0 && !items.length) return NextResponse.json({ error: `Add at least one assessment item to ${category.name} before submission.` }, { status: 400 });
-      if (items.some(item => item.weight !== null) && (items.some(item => item.weight === null) || Math.abs(items.reduce((sum, item) => sum + (item.weight ?? 0), 0) - 100) > 0.01)) return NextResponse.json({ error: `Assessment item weights in ${category.name} must total exactly 100%.` }, { status: 400 });
-    }
-    const missingScores = subject.enrollments.filter(enrollment => !enrollment.remarks && subject.assessments.some(item => !enrollment.scores.some(score => score.assessmentId === item.id && (score.points !== null || !!score.remark)))).length;
-    if (missingScores) return NextResponse.json({ error: `${missingScores} student record(s) have missing assessment scores. Enter a score or set an item status such as Excused, Absent, or Did not submit.` }, { status: 400 });
-    const now = new Date();
-    const submitted = await prisma.$transaction(async tx => {
-      if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return { ok: false as const, reason: "stale" as const };
-      const openActivities = await tx.classActivity.count({
-        where: { subjectId, practice: false, status: "OPEN" }
-      });
-      if (openActivities) return { ok: false as const, reason: "open-activities" as const };
-
-      // Do not finalize the official class record while any graded assignment
-      // or quiz still has submitted work waiting for teacher review.
-      const [pendingAssignments, pendingLegacyQuizAttempts, pendingLmsQuizAttempts] = await Promise.all([
-        tx.activitySubmission.count({
-          where: {
-            gradedAt: null,
-            offline: false,
-            activity: { subjectId, kind: "ASSIGNMENT", practice: false }
-          }
-        }),
-        tx.quizAttempt.count({
-          where: {
-            submittedAt: { not: null },
-            gradedAt: null,
-            activity: { subjectId, kind: "QUIZ", practice: false }
-          }
-        }),
-        tx.lmsQuizAttempt.count({
-          where: {
-            status: "NEEDS_MANUAL_GRADING",
-            quiz: { activity: { practice: false, module: { classId: subjectId } } }
-          }
-        })
-      ]);
-      const pendingReviewCount = pendingAssignments + pendingLegacyQuizAttempts + pendingLmsQuizAttempts;
-      if (pendingReviewCount) {
-        return { ok: false as const, reason: "pending-review" as const, pendingReviewCount };
-      }
-
-      const result = await tx.subject.updateMany({
-        where: { id: subjectId, gradeStatus: subject.gradeStatus },
-        data: { gradeStatus: "SUBMITTED", submittedAt: now, verifiedAt: null }
-      });
-      if (!result.count) return { ok: false as const, reason: "stale" as const };
-      await tx.auditEvent.create({
-        data: {
-          actorId: teacher.id,
-          action: "submitted class grade record; student visibility unchanged",
-          entity: "subject",
-          entityId: subjectId
-        }
-      });
-      return { ok: true as const };
-    });
-    if (!submitted.ok) {
-      if (submitted.reason === "pending-review") {
-        const countLabel = submitted.pendingReviewCount === 1 ? "submission is" : "submissions are";
-        return NextResponse.json({
-          error: `${submitted.pendingReviewCount} non-practice assignment or quiz ${countLabel} awaiting teacher review. Complete grading before submitting the class grade record.`,
-          pendingReviewCount: submitted.pendingReviewCount
-        }, { status: 409 });
-      }
-      if (submitted.reason === "open-activities") {
-        return NextResponse.json({ error: "Close all graded activities and refresh the class record before submitting grades." }, { status: 409 });
-      }
-      return NextResponse.json({ error: "The class grade record changed while you were submitting. Refresh and review it again." }, { status: 409 });
-    }
-    return NextResponse.json({ ok: true, gradeStatus: "SUBMITTED", submittedAt: now, verifiedAt: null });
-  }
   if ("verifyGrades" in input) {
     const parsed = verifyGradesSchema.safeParse(input);
     if (!parsed.success) {
