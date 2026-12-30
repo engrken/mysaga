@@ -126,20 +126,26 @@ test("public Quick Check reads roster data in an exact school and student transa
   assert.match(context, /scopedTx\.user\.findFirst/);
 });
 
-test("public Quick Check consumes the exact email challenge before transaction-bound grade reads", () => {
+test("public Quick Check revalidates identity, consumes the exact challenge and reads grades in one transaction", () => {
   const route = read("src/app/api/quick-check/route.ts");
   const context = read("src/lib/tenant-context.ts");
-  const consume = route.indexOf("consumeEmailChallenge(tx, binding, challengeId!, code!)");
-  const gradeScope = route.indexOf("withPublicQuickCheckContextInTransaction(");
+  const scope = route.indexOf("withPublicQuickCheckContextInTransaction(");
+  const identityRecheck = route.indexOf("const currentRemoval = await scopedTx.studentSchoolRemoval.findFirst(");
+  const consume = route.indexOf("consumeEmailChallenge(scopedTx, currentBinding, challengeId!, code!)");
+  const challengeRecheck = route.indexOf("const consumed = await scopedTx.emailVerificationChallenge.findFirst(");
   const enrollmentRead = route.indexOf("scopedTx.enrollment.findMany(");
-  assert.ok(consume >= 0 && gradeScope > consume && enrollmentRead > gradeScope,
-    "Grade records must be read only after the exact OTP succeeds inside the same transaction.");
-  assert.match(route, /emailChallengeBindingHash\(binding\)/);
+  assert.ok(scope >= 0 && identityRecheck > scope && consume > identityRecheck &&
+    challengeRecheck > consume && enrollmentRead > challengeRecheck,
+    "Fresh identity and exact OTP consumption must precede the grade query in the same transaction.");
+  assert.match(route, /emailChallengeBindingHash\(currentBinding\) !== bindingHash/);
+  assert.match(route, /usedAt: \{ not: null \}/);
+  assert.match(route, /currentAccount\?\.emailIdentityChangedAt/);
   assert.match(context, /export function withPublicQuickCheckContextInTransaction/);
+  assert.match(context, /TENANT_CONTEXT_SETTING_NAMES\.publicQuickCheckSchoolId/);
+  assert.match(context, /TENANT_CONTEXT_SETTING_NAMES\.publicQuickCheckStudentNumber/);
   assert.match(context, /TENANT_CONTEXT_SETTING_NAMES\.publicEmailChallengeId/);
   assert.match(context, /TENANT_CONTEXT_SETTING_NAMES\.publicEmailChallengeBindingHash/);
-  assert.match(context, /const consumed = await challengeTx\.emailVerificationChallenge\.findFirst/);
-  assert.match(context, /usedAt: \{ not: null \}/);
-  assert.match(context, /return operation\(challengeTx\)/);
   assert.doesNotMatch(route, /prisma\.enrollment\./);
 });
+
+
