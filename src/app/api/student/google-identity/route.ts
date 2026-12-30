@@ -43,7 +43,7 @@ export async function GET() {
 
     return NextResponse.json({
       linked,
-      googleEmail: linked ? maskEmail(identity.googleEmail) : null,
+      googleEmail: linked ? maskEmail(identity!.googleEmail) : null,
       canLink: Boolean(student.emailVerifiedAt),
       reason: !student.emailVerifiedAt ? "SAGA_EMAIL_NOT_VERIFIED" : null
     }, {
