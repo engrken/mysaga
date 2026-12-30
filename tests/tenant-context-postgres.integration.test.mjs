@@ -750,7 +750,8 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
       "INSERT INTO pg_temp.class_invitation_account_snapshot_probe (user_id, school_id, student_number, email, disabled, role) VALUES " +
       "('class-user-a', 'school-a', 'A-001', 'student@example.invalid', false, 'STUDENT'), " +
       "('class-user-b', 'school-b', 'A-001', 'student@example.invalid', false, 'STUDENT'), " +
-      "('class-user-c', 'school-a', 'A-003', 'other@example.invalid', false, 'STUDENT')"
+      "('class-user-c', 'school-a', 'A-003', 'other@example.invalid', false, 'STUDENT'), " +
+      "('class-user-d', 'school-a', 'A-004', 'disabled@example.invalid', true, 'STUDENT')"
     );
     await pool.query(
       "INSERT INTO pg_temp.class_invitation_challenge_probe (id, binding_hash, code_hash) VALUES ($1, $2, 'code-hash-a')",
@@ -806,8 +807,7 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
     await pool.query(
       "CREATE POLICY class_invitation_account_snapshot_probe_isolation ON class_invitation_account_snapshot_probe " +
       "USING (school_id = NULLIF(current_setting('app.current_public_class_invitation_school_id', true), '') " +
-      "AND student_number = NULLIF(current_setting('app.current_public_class_invitation_student_number', true), '') " +
-      "AND disabled = false)"
+      "AND student_number = NULLIF(current_setting('app.current_public_class_invitation_student_number', true), ''))"
     );
     await pool.query(
       "CREATE POLICY class_invitation_challenge_probe_isolation ON class_invitation_challenge_probe " +
@@ -889,6 +889,33 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
       directory: [{ school_id: "school-a", student_number: "A-001", email: "student@example.invalid" }],
       accounts: [{ user_id: "class-user-a", school_id: "school-a", student_number: "A-001", email: "student@example.invalid" }]
     }, "Invitation hash + school + student number must scope all pre-session snapshot reads.");
+
+    const disabledAccountSnapshot = await runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+      return withTransactionLocalTenantContext(
+        async callback => callback(transaction),
+        classInviteHash,
+        TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationHash,
+        async inviteTx => withTransactionLocalTenantContext(
+          async callback => callback(inviteTx),
+          "school-a",
+          TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationSchoolId,
+          async schoolTx => withTransactionLocalTenantContext(
+            async callback => callback(schoolTx),
+            "A-004",
+            TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationStudentNumber,
+            async studentTx => {
+              await studentTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+              return studentTx.$queryRawUnsafe(
+                "SELECT user_id, disabled FROM pg_temp.class_invitation_account_snapshot_probe"
+              );
+            }
+          )
+        )
+      );
+    });
+    assert.deepEqual(disabledAccountSnapshot, [{ user_id: "class-user-d", disabled: true }],
+      "The scoped snapshot must still see a disabled same-school account so the application can return its explicit disabled-account result.");
 
     const wrongSchoolClassSnapshot = await runTransaction(async transaction => {
       await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
