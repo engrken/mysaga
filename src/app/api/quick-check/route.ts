@@ -2,19 +2,34 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle } from "@/lib/rate-limit";
-import { consumeEmailChallenge, emailVerificationFields, issueEmailChallenge, opaqueChallengeId } from "@/lib/email-verification";
+import { consumeEmailChallenge, emailChallengeBindingHash, emailVerificationFields, issueEmailChallenge, opaqueChallengeId } from "@/lib/email-verification";
 import { emailDeliveryConfigured } from "@/lib/mailer";
 import { calculateCategoryPercent, calculateGradeBreakdown, equivalentFromBands } from "@/lib/grades";
+import { readPublicQuickCheckIdentitySnapshot, withPublicQuickCheckContextInTransaction } from "@/lib/tenant-context";
+import { InvalidRequestBodyError, readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
+
+const QUICK_CHECK_BODY_LIMIT = 4 * 1024;
 
 const schema = z.object({
-  schoolId: z.string().min(1),
+  schoolId: z.string().trim().min(1).max(255),
   studentNumber: z.string().trim().min(4).max(40),
   email: z.string().trim().email().max(200),
   ...emailVerificationFields
 });
 
 export async function POST(request: Request) {
-  const parsed = schema.safeParse(await request.json().catch(() => null));
+  let body: unknown;
+  try {
+    body = await readJsonBodyLimited(request, QUICK_CHECK_BODY_LIMIT);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    if (!tooLarge && !(cause instanceof InvalidRequestBodyError)) throw cause;
+    return NextResponse.json(
+      { error: tooLarge ? "The Quick Check request is too large." : "Enter a valid student ID and email address." },
+      { status: tooLarge ? 413 : 400, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+  const parsed = schema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "Enter a valid student ID and email address." }, { status: 400 });
   const schoolId = parsed.data.schoolId;
   const studentNumber = parsed.data.studentNumber.toUpperCase();
@@ -26,15 +41,7 @@ export async function POST(request: Request) {
   const networkThrottle = await checkAuthThrottle(request, `quick-check:${phase}:network`, 25);
   if (!throttle.allowed || !networkThrottle.allowed) return NextResponse.json({ error: "Too many quick-check attempts. Try again in 15 minutes." }, { status: 429 });
 
-  const removed = await prisma.studentSchoolRemoval.findFirst({
-    where: { schoolId, studentNumber, restoredAt: null },
-    select: { id: true }
-  });
-  const profile = removed ? null : await prisma.studentDirectory.findUnique({ where: { schoolId_studentNumber: { schoolId, studentNumber } } });
-  const existingAccount = profile ? await prisma.user.findFirst({
-    where: { schoolId, role: "STUDENT", studentNumber: profile.studentNumber },
-    select: { email: true, emailVerifiedAt: true, emailIdentityChangedAt: true }
-  }) : null;
+  const { removed, profile, existingAccount } = await readPublicQuickCheckIdentitySnapshot(schoolId, studentNumber);
   const binding = ["quick-check", schoolId, studentNumber, email];
   if (existingAccount?.emailIdentityChangedAt) binding.push(existingAccount.emailIdentityChangedAt.toISOString());
   const allowedEmail = existingAccount
@@ -53,21 +60,34 @@ export async function POST(request: Request) {
   if (!profile || !matches) {
     return NextResponse.json({ error: "The verification code is invalid, expired, or already used." }, { status: 400 });
   }
-  const challengeAccepted = await prisma.$transaction(
-    tx => consumeEmailChallenge(tx, binding, challengeId!, code!)
-  );
-  if (!challengeAccepted) {
+  const bindingHash = emailChallengeBindingHash(binding);
+  const verification = await prisma.$transaction(async tx => {
+    const accepted = await consumeEmailChallenge(tx, binding, challengeId!, code!);
+    if (!accepted) return { accepted: false as const, enrollments: [] };
+
+    const enrollments = await withPublicQuickCheckContextInTransaction(
+      tx,
+      {
+        schoolId,
+        studentNumber: profile.studentNumber,
+        challengeId: challengeId!,
+        bindingHash
+      },
+      scopedTx => scopedTx.enrollment.findMany({
+        where: { studentNumber: profile.studentNumber, subject: { schoolId, isPublished: true } },
+        include: { subject: { include: {
+          teacher: { select: { fullName: true } }, gradeBands: true,
+          categories: { orderBy: { sortOrder: "asc" }, include: { assessments: { orderBy: { createdAt: "asc" }, include: { scores: { where: { enrollment: { studentNumber: profile.studentNumber } }, select: { enrollmentId: true, points: true, remark: true } } } } } }
+        } } },
+        orderBy: [{ subject: { academicYear: "desc" } }, { subject: { code: "asc" } }]
+      })
+    );
+    return { accepted: true as const, enrollments };
+  });
+  if (!verification.accepted) {
     return NextResponse.json({ error: "The verification code is invalid, expired, or already used." }, { status: 400 });
   }
-
-  const enrollments = await prisma.enrollment.findMany({
-    where: { studentNumber: profile.studentNumber, subject: { schoolId, isPublished: true } },
-    include: { subject: { include: {
-      teacher: { select: { fullName: true } }, gradeBands: true,
-      categories: { orderBy: { sortOrder: "asc" }, include: { assessments: { orderBy: { createdAt: "asc" }, include: { scores: { where: { enrollment: { studentNumber: profile.studentNumber } }, select: { enrollmentId: true, points: true, remark: true } } } } } }
-    } } },
-    orderBy: [{ subject: { academicYear: "desc" } }, { subject: { code: "asc" } }]
-  });
+  const enrollments = verification.enrollments;
 
   const grades = enrollments.map(enrollment => {
     const { subject } = enrollment;
