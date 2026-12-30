@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
+import { isCrossOriginMutation } from "@/lib/request-origin";
 import {
   SchoolPrincipalContextError,
   withSchoolPrincipalContextTransaction
@@ -17,6 +18,9 @@ const schema = z.object({
 type ScoreResult = { ok: true } | { error: string; status: number };
 
 export async function PUT(request: Request) {
+  if (isCrossOriginMutation(request)) {
+    return NextResponse.json({ error: "Cross-origin request rejected." }, { status: 403 });
+  }
   const teacher = await requireRole("TEACHER");
   if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
