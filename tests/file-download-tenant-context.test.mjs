@@ -15,7 +15,7 @@ test("submission downloads revalidate the teacher or student inside one school-p
   assert.match(route, /canDownloadSubmissionFile/);
   assert.doesNotMatch(route, /import \{ prisma \} from/);
   assert.doesNotMatch(route, /prisma\.(activitySubmissionFile|activitySubmission)\./);
-  assert.ok(route.indexOf("withSchoolPrincipalContextTransaction") < route.indexOf("const signedUrl = await getSignedUrl"));
+  assert.ok(route.indexOf("const fileRecord = await withSchoolPrincipalContextTransaction") < route.indexOf("const signedUrl = await getSignedUrl"));
 });
 
 test("lesson attachment and prerequisite reads share one school-principal transaction before R2 access", () => {
