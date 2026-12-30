@@ -294,3 +294,8 @@ The earlier entries above describing quiz item analysis as an outstanding root-P
 
 - The unauthenticated `/api/auth/google/class-invitation` POST now enforces a streamed 4 KiB JSON cap before parsing and returns 413 for oversized input.
 - The subsequent pre-session Subject, StudentSchoolRemoval, StudentDirectory and User reads still use root Prisma queries. Although public invitation context helpers exist, this route is not yet wired to them. Keep this as an explicit open RLS/tenant-context finding; implement one invitation-hash + school + student-number transaction and cross-tenant synthetic tests before considering this path ready for Production RLS.
+
+
+### Lesson download union correction follow-up — 2026-12-30
+
+- Type-check found two remaining failure branches without `ok: false` (teacher ownership mismatch and incomplete prerequisite). Both now return the explicit failure discriminator. Re-run type-check on the updated head.
