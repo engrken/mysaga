@@ -3851,3 +3851,9 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Matching active student account lookup, enrollment identity/name update and audit event now share the same transaction. The previous root-Prisma student lookup and roster preflight were removed.
 - Old-student Drive entitlement reconciliation and new-student Drive permission sync remain post-commit provider operations. Roster display-name enrichment uses the select-only session-generation-bound read transaction.
 - Added source-contract coverage. No tests/typecheck/lint/build/workflows were run.
+
+## 2026-12-30 — Teacher roster removal moved into tenant principal transaction (source-only)
+
+- Reworked `PATCH deleteEnrollmentId` to remove the broad subject preflight. The signed principal transaction locks/rechecks the exact teacher-owned Subject in DRAFT, loads the exact enrollment, performs Google Chat membership removal while the cascade-linked enrollment still exists, then deletes the enrollment and writes the audit event.
+- If provider removal fails or the database transaction aborts after removal, the existing compensating Google Chat membership restoration is retained. Google Drive entitlement reconciliation remains post-commit, after the enrollment deletion succeeds.
+- Added source-contract coverage. Provider call remains inside the bounded tenant transaction to preserve serialization with grade submission; the helper transaction timeout is 30 seconds. No validation commands were run.
