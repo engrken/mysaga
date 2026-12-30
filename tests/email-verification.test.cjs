@@ -96,15 +96,21 @@ test("an email change challenge is removed when one address cannot receive the c
 });
 
 
-test("challenge create, consume, and failed-delivery cleanup always use the exact opaque ID and HMAC binding", async () => {
+test("challenge creation and failed-delivery cleanup use the exact opaque ID and HMAC binding", async () => {
   const { issueEmailChallenge, consumeEmailChallenge, emailChallengeBindingHash, scopeCalls, db, code, records } = setup();
   const binding = ["register", "school-1", "teacher@example.test", "faculty-9"];
   const id = await issueEmailChallenge(binding, binding[2]);
   const expected = { id, bindingHash: emailChallengeBindingHash(binding) };
   assert.deepEqual(scopeCalls[0], expected, "Challenge creation must use the exact ID and binding hash.");
 
+  // Consumption deliberately receives the already-scoped transaction client
+  // from its caller. The service does not open a second transaction or install
+  // a second challenge context around that same operation.
   assert.equal(await consumeEmailChallenge(db, binding, id, code()), true);
-  assert.deepEqual(scopeCalls[1], expected, "Challenge consumption must use the same exact capability.");
+  assert.equal(records.get(id).usedAt instanceof Date, true,
+    "The supplied transaction client must consume the exact ID/binding/code row.");
+  assert.equal(scopeCalls.length, 1,
+    "The caller, not consumeEmailChallenge, owns the surrounding exact-scope transaction.");
 
   const failing = setup({ failingAddress: "fail@example.test" });
   await assert.rejects(failing.issueEmailChallenge(["register", "school-2", "fail@example.test"], "fail@example.test"));
@@ -121,9 +127,13 @@ test("email challenge issuance no longer performs global expired-row deletion", 
   assert.match(source, /withPublicEmailChallengeContextInTransaction/);
 });
 
-test("public quick-check consumes its challenge inside a transaction rather than through the root Prisma client", () => {
+test("public quick-check binds identity and consumes the exact OTP in one school-scoped transaction", () => {
   const source = fs.readFileSync(path.join(__dirname, "../src/app/api/quick-check/route.ts"), "utf8");
-  assert.ok(source.includes("prisma.$transaction("));
-  assert.ok(source.includes("consumeEmailChallenge(tx, binding, challengeId!, code!)"));
+  assert.match(source, /withPublicStudentQuickCheckContextTransaction\(scope, async tx =>/);
+  assert.match(source, /withPublicEmailChallengeContextInTransaction\(/);
+  assert.match(source, /\{ id: challengeId, bindingHash: emailChallengeBindingHash\(binding\) \}/);
+  assert.match(source, /challengeTx => consumeEmailChallenge\(challengeTx, binding, challengeId, code\)/);
+  assert.match(source, /tx\.enrollment\.findMany/);
   assert.doesNotMatch(source, /consumeEmailChallenge\(prisma,/);
+  assert.doesNotMatch(source, /prisma\.enrollment\./);
 });
