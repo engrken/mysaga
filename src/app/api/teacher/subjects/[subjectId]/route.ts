@@ -503,24 +503,70 @@ export async function PATCH(request: Request, context: Context) {
       throw error;
     }
   }
-  const subject = await ownedSubjectForMutation(subjectId, teacher.id, teacher.schoolId);
-  if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
   if ("deleteSubject" in input) {
     if (input.deleteSubject !== true) return NextResponse.json({ error: "Confirm class deletion." }, { status: 400 });
-    if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "Recall submitted grades before deleting this class." }, { status: 409 });
-    const driveCleanup = await reconcileGoogleDrivePermissionEntitlements({ schoolId: teacher.schoolId, subjectId });
-    if (driveCleanup.pending) return NextResponse.json({ error: "Reconnect the original Google Drive account(s) before deleting this class so SAGA can safely reconcile all tracked file permissions.", driveAccessCleanupPending: driveCleanup.pending }, { status: 502 });
-    const chatCleanup = await removeGoogleChatSubjectMembers(subjectId, teacher.schoolId);
-    if (!chatCleanup.ok) return NextResponse.json({ error: "Could not remove all students from the linked Google Chat Space. Reconnect Google Chat and retry." }, { status: 502 });
-    const deleted = await prisma.$transaction(async tx => {
-      if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return false;
-      await tx.auditEvent.create({ data: { actorId: teacher.id, action: `deleted draft class ${subject.classId || subject.code}`, entity: "subject", entityId: subjectId } });
-      const result = await tx.subject.deleteMany({ where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId } });
-      return result.count > 0;
+    const subject = await withSchoolSessionReadContextTransaction({
+      id: teacher.id,
+      schoolId: teacher.schoolId,
+      role: "TEACHER",
+      sessionVersion: teacher.sessionVersion,
+      isDemo: teacher.isDemo
+    }, tx => tx.subject.findFirst({
+      where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
+      select: { id: true, gradeStatus: true, classId: true, code: true }
+    })).catch(error => {
+      if (error instanceof SchoolPrincipalContextError) return null;
+      throw error;
     });
-    if (!deleted) return NextResponse.json({ error: "The class was submitted before it could be deleted. Refresh the record; recall it to Draft before deleting." }, { status: 409 });
-    return NextResponse.json({ ok: true, deleted: true });
+    if (!subject) return NextResponse.json({ error: "Subject not found." }, { status: 404 });
+    if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "Recall submitted grades before deleting this class." }, { status: 409 });
+
+    // Reconcile external permissions while the entitlement rows still exist;
+    // cascading the class first would discard the ownership evidence needed
+    // to revoke provider-side grants safely.
+    const driveCleanup = await reconcileGoogleDrivePermissionEntitlements({ schoolId: teacher.schoolId, subjectId });
+    if (driveCleanup.pending) return NextResponse.json({
+      error: "Reconnect the original Google Drive account(s) before deleting this class so SAGA can safely reconcile all tracked file permissions.",
+      driveAccessCleanupPending: driveCleanup.pending
+    }, { status: 502 });
+    const chatCleanup = await removeGoogleChatSubjectMembers(subjectId, teacher.schoolId);
+    if (!chatCleanup.ok) return NextResponse.json({
+      error: "Could not remove all students from the linked Google Chat Space. Reconnect Google Chat and retry."
+    }, { status: 502 });
+
+    try {
+      const deleted = await withSchoolPrincipalContextTransaction({
+        id: teacher.id,
+        schoolId: teacher.schoolId,
+        role: "TEACHER",
+        sessionVersion: teacher.sessionVersion,
+        isDemo: teacher.isDemo
+      }, async tx => {
+        if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return false;
+        await tx.auditEvent.create({
+          data: {
+            actorId: teacher.id,
+            action: `deleted draft class ${subject.classId || subject.code}`,
+            entity: "subject",
+            entityId: subjectId
+          }
+        });
+        const result = await tx.subject.deleteMany({
+          where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId, gradeStatus: "DRAFT" }
+        });
+        return result.count > 0;
+      });
+      if (!deleted) return NextResponse.json({
+        error: "The class was submitted before it could be deleted. Refresh the record; recall it to Draft before deleting."
+      }, { status: 409 });
+      return NextResponse.json({ ok: true, deleted: true });
+    } catch (error) {
+      if (error instanceof SchoolPrincipalContextError) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      throw error;
+    }
   }
+  const subject = await ownedSubjectForMutation(subjectId, teacher.id, teacher.schoolId);
+  if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
   if ("submitGrades" in input) {
     if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "Only a Draft class record can be submitted. Recall the record to Draft before making further changes." }, { status: 409 });
     if (input.submitGrades !== true) return NextResponse.json({ error: "Confirm grade submission." }, { status: 400 });
