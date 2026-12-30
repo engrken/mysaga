@@ -3644,3 +3644,9 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added a streamed 4 KiB JSON request limit to the unauthenticated Google class-invitation initiation endpoint. Oversized streams return 413 before JSON parsing; malformed bodies return 400.
 - Added a regression assertion to `tests/auth-hardening.test.cjs`.
 - Remaining explicit gap: the endpoint's subsequent pre-session Subject, StudentSchoolRemoval, StudentDirectory and User reads still use root Prisma queries. The new public invitation context helpers are not yet wired into this route. Do not treat this endpoint's tenant-context/RLS readiness as complete; refactor and add synthetic negative tests before any Production RLS activation.
+
+
+## 2026-12-30 — complete lesson download discriminant correction
+
+- The latest type-check showed two lesson-download failure returns still lacked the explicit `ok: false` discriminator. Both teacher-ownership failure and incomplete-prerequisite failure now return the discriminated shape.
+- This closes the remaining TypeScript union mismatch in the route result. Fresh CI on the next head is required.
