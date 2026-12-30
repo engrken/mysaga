@@ -538,3 +538,23 @@ test("school principal authorization locks the user and school rows through the 
     "Principal lock order must remain User then School.");
   assert.ok(validation.includes("return operation(transaction)"));
 });
+
+
+test("public Quick Check identity selectors have dedicated transaction-local settings", () => {
+  assert.equal(
+    TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckSchoolId,
+    "app.current_public_quick_check_school_id"
+  );
+  assert.equal(
+    TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckStudentNumber,
+    "app.current_public_quick_check_student_number"
+  );
+  assert.notEqual(
+    TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckSchoolId,
+    TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationSchoolId
+  );
+  assert.notEqual(
+    TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckStudentNumber,
+    TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationStudentNumber
+  );
+});
