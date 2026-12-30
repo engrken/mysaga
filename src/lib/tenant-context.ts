@@ -863,6 +863,7 @@ export type SchoolSessionReadTransaction = {
   readonly bankQuestion: SelectOnlyPrismaDelegate<Prisma.TransactionClient["bankQuestion"]>;
   readonly score: SelectOnlyPrismaDelegate<Prisma.TransactionClient["score"]>;
   readonly googleDriveConnection: SelectOnlyPrismaDelegate<Prisma.TransactionClient["googleDriveConnection"]>;
+  readonly announcement: SelectOnlyPrismaDelegate<Prisma.TransactionClient["announcement"]>;
 };
 
 /**
