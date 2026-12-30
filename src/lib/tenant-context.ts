@@ -502,14 +502,7 @@ export function withPublicQuickCheckContextInTransaction<TResult>(
           async callback => callback(challengeIdTx),
           bindingHash,
           TENANT_CONTEXT_SETTING_NAMES.publicEmailChallengeBindingHash,
-          async challengeTx => {
-            const consumed = await challengeTx.emailVerificationChallenge.findFirst({
-              where: { id: challengeId, bindingHash, usedAt: { not: null } },
-              select: { id: true }
-            });
-            if (!consumed) throw new Error("The public Quick Check email challenge was not consumed.");
-            return operation(challengeTx);
-          }
+          async challengeTx => operation(challengeTx)
         )
       )
     )
