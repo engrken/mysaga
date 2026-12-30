@@ -3868,3 +3868,8 @@ The all-user rollout remains the release target: all regular authenticated teach
 
 - `PATCH remark` now validates the enrollment and updates its class remark inside the signed session-generation-bound principal transaction after locking/rechecking the exact teacher-owned Subject in DRAFT.
 - The enrollment lookup, remark update and audit event are atomic; the broad root-Prisma subject preflight was deferred until after this operation. Added source-contract coverage; validation remains deferred.
+
+## 2026-12-30 — Grading category deletion moved into tenant principal transaction (source-only)
+
+- `PATCH deleteCategoryId` no longer depends on the broad subject preflight. After the exact teacher-owned Subject lock and DRAFT recheck, the transaction reads the exact category and its assessment/child references, refuses deletion while either exists, then deletes the category and writes the audit event atomically.
+- Added source-contract coverage. Remaining assessment/category bulk editing operations still require separate review; no validation commands were run.
