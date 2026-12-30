@@ -117,3 +117,16 @@ test("teacher subject route uses scoped reads and preserves demo write rejection
   assert.doesNotMatch(route, /isDemo:\s*false/);
   assert.doesNotMatch(route, /\bprisma\./);
 });
+
+
+test("teacher Drive resumable upload session is same-origin, bounded and tenant-session scoped", () => {
+  const route = readFileSync("src/app/api/teacher/activities/drive-upload-session/route.ts", "utf8");
+  assert.match(route, /isCrossOriginMutation\(request\)/);
+  assert.match(route, /readJsonBodyLimited\(request, MAX_DRIVE_UPLOAD_SESSION_REQUEST_BYTES\)/);
+  assert.match(route, /MAX_DRIVE_UPLOAD_SESSION_REQUEST_BYTES = 4 \* 1024/);
+  assert.match(route, /withSchoolSessionReadContextTransaction\(/);
+  assert.match(route, /tx\.googleDriveConnection\.findUnique/);
+  assert.match(route, /sessionVersion: teacher\.sessionVersion/);
+  assert.doesNotMatch(route, /request\.json\(\)/);
+  assert.doesNotMatch(route, /\bprisma\./);
+});
