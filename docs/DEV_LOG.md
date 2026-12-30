@@ -3721,3 +3721,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Corrected POST/PATCH principal construction to pass the signed session's actual `teacher.isDemo` value. The prior hardcoded `isDemo: false` could incorrectly bypass the principal helper's demo write rejection; the helper now receives the true demo state and rejects those mutations.
 - Removed the unused root Prisma import and added source-contract assertions for the scoped read, both mutation wrappers and absence of a hardcoded false demo flag.
 - No tests, lint, typecheck, build, Actions, CircleCI, Neon, external providers, secrets, merge or deployment were run/changed.
+
+
+## 2026-12-30 — Teacher Google Drive resumable upload session
+
+- Added same-origin mutation enforcement and a 4 KiB streamed JSON cap to POST /api/teacher/activities/drive-upload-session.
+- Migrated exact class ownership/grade-state and teacher Google Drive connection reads into the select-only school transaction bound to the signed session generation. Google token retrieval and resumable upload-session creation remain outside the DB transaction.
+- Extended the read-only transaction type with the Google Drive connection delegate and added source-contract assertions for origin, body size, session scope and no root-Prisma reads.
+- No tests, lint, typecheck, build, Actions, CircleCI, Neon, Drive permissions, secrets, merge or deployment were run/changed.
