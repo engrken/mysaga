@@ -61,6 +61,7 @@ The route path is not itself authority. Each handler must derive the principal f
 - `GET /api/teacher/subjects` now uses the select-only session-generation-bound read transaction. The POST/PATCH subject mutations now pass the actual signed `teacher.isDemo` state to the principal helper instead of hardcoding `false`; demo teachers are therefore rejected by the helper rather than accidentally being treated as non-demo principals. Removed the unused root Prisma import.
 - R2 and Google Drive provider verification and permission operations remain outside database transactions; the final write transaction revalidates the teacher session generation. Source review found no direct root-Prisma tenant query left in this handler. These are source-level findings, not executed test or live integration results.
 - `POST /api/teacher/activities/drive-upload-session` now rejects cross-origin requests, caps the streamed JSON request at 4 KiB, and resolves the exact teacher-owned class plus Google Drive connection inside the session-generation-bound select-only read transaction. OAuth token retrieval and Google resumable-session creation remain after that read transaction; no provider grants are changed.
+- `PATCH` and `DELETE /api/teacher/announcements/[announcementId]` now reject cross-origin requests, PATCH uses a 16 KiB streamed body cap, and both operations perform the author/school/subject ownership lookup and mutation inside the same signed session-generation-bound principal transaction.
 
 ## Source inventory (all 129 handlers on PR #416 review branch)
 
