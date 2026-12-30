@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
 import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
-import { prisma } from "@/lib/prisma";
 import { buildLmsQuizItemAnalysis } from "@/lib/lms-quiz-item-analysis";
 
 export const dynamic = "force-dynamic";
