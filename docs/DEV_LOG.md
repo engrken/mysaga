@@ -3785,3 +3785,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 
 - Added same-origin mutation rejection to `PUT /api/teacher/scores` before authentication and its existing 2 KiB streamed body parser.
 - Its existing exact enrollment/assessment ownership, subject row lock, score upsert and audit write remain in the session-generation-bound teacher-principal transaction. Added source-contract coverage; validation remains deferred.
+
+## 2026-12-30 — Teacher subject identity, grading-sheet and visibility mutations (source-only)
+
+- Converted the `updateSubject` PATCH operation to `withSchoolPrincipalContextTransaction`. The school row is locked to serialize same-school Class ID uniqueness checks; the exact teacher-owned Subject is then locked and re-read, draft state and duplicate Class ID are checked inside the transaction, and the update plus audit event commit together.
+- Converted `saveGradeSheetComponents` to a signed session-generation-bound principal transaction with demo-write rejection, subject row lock, current draft-state recheck, optional teacher-default update and audit event.
+- Converted `setStudentVisibility` to the same principal transaction pattern, with current visibility re-read after locking and update/audit in one transaction.
+- Deferred the legacy broad `ownedSubjectForMutation` preflight until after these three operation branches, so these operations no longer perform that root-Prisma tenant preflight.
+- Added source-contract coverage. The remaining grade-correction and other PATCH/POST operation branches still need separate transaction conversion; no validation commands were run.
