@@ -3825,3 +3825,10 @@ The all-user rollout remains the release target: all regular authenticated teach
 
 - `PATCH recallGrades` no longer relies on the broad subject preflight. It now validates the explicit confirmation, locks and re-reads the exact teacher/school Subject through the signed session-generation-bound principal transaction, and atomically resets grade status/public visibility/submission timestamps with the audit event.
 - Demo writes are rejected by the principal helper. Added source-contract coverage; validation remains deferred.
+
+## 2026-12-30 — Teacher subject deletion scoped and transaction-bound (source-only)
+
+- Replaced the broad root-Prisma subject preflight with a select-only session-generation-bound read of only the class metadata required for the deletion confirmation/audit record.
+- Preserved the required external cleanup ordering: Drive permission entitlement reconciliation and Google Chat member removal occur before the subject cascade so the provider entitlement evidence is still available.
+- Final deletion re-locks and rechecks the exact teacher-owned Subject in the signed principal transaction, requires DRAFT state, and writes the audit event plus exact tenant-scoped delete atomically. Demo deletion is rejected by the helper.
+- Added source-contract coverage. External cleanup may already have succeeded if the final DB transaction later fails; the class remains present and retry/reconciliation is required. No validation commands were run.
