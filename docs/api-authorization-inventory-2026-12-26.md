@@ -268,3 +268,10 @@ The earlier entries above describing quiz item analysis as an outstanding root-P
 - Lesson attachment download now performs attachment authorization and student prerequisite-progress lookup through the same school-principal transaction. R2 preview retrieval or signed URL creation follows commit.
 - The two handlers no longer import/use root Prisma for these protected reads. Principal revalidation failures return 401.
 - Added `tests/file-download-tenant-context.test.mjs` for the transaction boundary and provider-order contracts. These are source-contract tests; cross-tenant negative integration coverage remains open.
+
+
+### File download test and CI correction — 2026-12-30
+
+- Added source-contract checks for both file download routes, including transaction-bound reads, absence of root Prisma reads and provider access after authorization.
+- Corrected the quiz-attempt body-cap assertion to match the route's `error(message, 413)` helper signature. The initial test failure was an assertion-shape mismatch, not a route runtime failure.
+- Fresh CI on the updated head remains required; cross-tenant negative integration tests remain open.
