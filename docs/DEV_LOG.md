@@ -3793,3 +3793,10 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Converted `setStudentVisibility` to the same principal transaction pattern, with current visibility re-read after locking and update/audit in one transaction.
 - Deferred the legacy broad `ownedSubjectForMutation` preflight until after these three operation branches, so these operations no longer perform that root-Prisma tenant preflight.
 - Added source-contract coverage. The remaining grade-correction and other PATCH/POST operation branches still need separate transaction conversion; no validation commands were run.
+
+## 2026-12-30 — Teacher grading-category creation moved into tenant principal transaction (source-only)
+
+- Reworked `POST /api/teacher/subjects/[subjectId]` category creation so the branch no longer depends on the root-Prisma subject preflight.
+- After streamed request parsing and schema validation, the signed teacher-principal transaction locks the exact Subject row, re-reads the current grade state, categories and assessment/category links, and performs all category-parent, assessment-child, count, duplicate-name, allocation and weight checks against that locked snapshot.
+- Pending category edits, child creation and audit event now commit atomically. Demo writes are rejected by the principal helper; stale/missing/locked cases return explicit errors.
+- The broader subject read is now delayed until the separate student-roster import branch. Added source-contract coverage; no tests/typecheck/lint/build/workflows were run.
