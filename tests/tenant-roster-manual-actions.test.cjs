@@ -64,6 +64,12 @@ test("tenant managers can create a student portal account and send a secure acti
   assert.match(action, /currentPassword: password/);
   assert.match(action, /confirmedSchoolRecord: true/);
   assert.match(provisionRoute, /requireSchoolAdmin/);
+  assert.match(provisionRoute, /PORTAL_ACCOUNT_REQUEST_BODY_LIMIT = 2_048/);
+  assert.match(provisionRoute, /readJsonBodyLimited\(request, PORTAL_ACCOUNT_REQUEST_BODY_LIMIT\)/);
+  assert.match(provisionRoute, /RequestBodyTooLargeError/);
+  assert.match(provisionRoute, /InvalidRequestBodyError/);
+  assert.match(provisionRoute, /status: 413/);
+  assert.doesNotMatch(provisionRoute, /request\.json\(\)/);
   assert.match(provisionRoute, /bcrypt\.compare/);
   assert.match(provisionRoute, /emailDeliveryConfigured/);
   assert.match(provisionRoute, /temporaryPasswordHash/);
