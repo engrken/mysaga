@@ -392,6 +392,130 @@ export function withPublicEmailChallengeContextInTransaction<TResult>(
     )
   );
 }
+export type PublicQuickCheckIdentitySnapshot = {
+  removed: { id: string } | null;
+  profile: { studentNumber: string; fullName: string; email: string } | null;
+  existingAccount: {
+    email: string;
+    emailVerifiedAt: Date | null;
+    emailIdentityChangedAt: Date | null;
+  } | null;
+};
+
+/**
+ * Public Quick Check bootstrap is read-only and scoped to one school and
+ * normalized student number. Removal, directory and account records are
+ * resolved on the same transaction client before any grade data is eligible.
+ */
+export async function readPublicQuickCheckIdentitySnapshot(
+  schoolId: string,
+  studentNumber: string
+): Promise<PublicQuickCheckIdentitySnapshot> {
+  const normalizedSchoolId = typeof schoolId === "string" ? schoolId.trim() : "";
+  const normalizedStudentNumber = typeof studentNumber === "string" ? studentNumber.trim().toUpperCase() : "";
+  if (!normalizedSchoolId || normalizedSchoolId.length > 255 ||
+      !normalizedStudentNumber || normalizedStudentNumber.length < 4 || normalizedStudentNumber.length > 40) {
+    throw new Error("A valid public Quick Check identity scope is required.");
+  }
+
+  return prisma.$transaction(async transaction => {
+    await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+    return withTransactionLocalTenantContext<Prisma.TransactionClient, PublicQuickCheckIdentitySnapshot>(
+      async callback => callback(transaction),
+      normalizedSchoolId,
+      TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckSchoolId,
+      async schoolTx => withTransactionLocalTenantContext<Prisma.TransactionClient, PublicQuickCheckIdentitySnapshot>(
+        async callback => callback(schoolTx),
+        normalizedStudentNumber,
+        TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckStudentNumber,
+        async scopedTx => {
+          const removed = await scopedTx.studentSchoolRemoval.findFirst({
+            where: { schoolId: normalizedSchoolId, studentNumber: normalizedStudentNumber, restoredAt: null },
+            select: { id: true }
+          });
+          if (removed) return { removed, profile: null, existingAccount: null };
+
+          const profile = await scopedTx.studentDirectory.findUnique({
+            where: {
+              schoolId_studentNumber: {
+                schoolId: normalizedSchoolId,
+                studentNumber: normalizedStudentNumber
+              }
+            },
+            select: { studentNumber: true, fullName: true, email: true }
+          });
+          if (!profile) return { removed: null, profile: null, existingAccount: null };
+
+          const existingAccount = await scopedTx.user.findFirst({
+            where: {
+              schoolId: normalizedSchoolId,
+              role: "STUDENT",
+              studentNumber: profile.studentNumber
+            },
+            select: { email: true, emailVerifiedAt: true, emailIdentityChangedAt: true }
+          });
+          return { removed: null, profile, existingAccount };
+        }
+      )
+    );
+  }, TENANT_TRANSACTION_OPTIONS);
+}
+
+/**
+ * Reuses the caller's OTP-consumption transaction to authorize the subsequent
+ * public grade lookup. The exact consumed challenge is rechecked after binding
+ * its opaque ID and keyed hash together with the school/student selectors.
+ */
+export function withPublicQuickCheckContextInTransaction<TResult>(
+  transaction: Prisma.TransactionClient,
+  input: {
+    schoolId: string;
+    studentNumber: string;
+    challengeId: string;
+    bindingHash: string;
+  },
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  const schoolId = typeof input?.schoolId === "string" ? input.schoolId.trim() : "";
+  const studentNumber = typeof input?.studentNumber === "string" ? input.studentNumber.trim().toUpperCase() : "";
+  const challengeId = typeof input?.challengeId === "string" ? input.challengeId.trim().toLowerCase() : "";
+  const bindingHash = typeof input?.bindingHash === "string" ? input.bindingHash.trim().toLowerCase() : "";
+  if (!schoolId || schoolId.length > 255 ||
+      !studentNumber || studentNumber.length < 4 || studentNumber.length > 40 ||
+      !/^[a-f0-9]{48}$/.test(challengeId) || !/^[a-f0-9]{64}$/.test(bindingHash)) {
+    throw new Error("A verified public Quick Check challenge scope is required.");
+  }
+
+  return withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+    async callback => callback(transaction),
+    schoolId,
+    TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckSchoolId,
+    async schoolTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+      async callback => callback(schoolTx),
+      studentNumber,
+      TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckStudentNumber,
+      async studentTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+        async callback => callback(studentTx),
+        challengeId,
+        TENANT_CONTEXT_SETTING_NAMES.publicEmailChallengeId,
+        async challengeIdTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+          async callback => callback(challengeIdTx),
+          bindingHash,
+          TENANT_CONTEXT_SETTING_NAMES.publicEmailChallengeBindingHash,
+          async challengeTx => {
+            const consumed = await challengeTx.emailVerificationChallenge.findFirst({
+              where: { id: challengeId, bindingHash, usedAt: { not: null } },
+              select: { id: true }
+            });
+            if (!consumed) throw new Error("The public Quick Check email challenge was not consumed.");
+            return operation(challengeTx);
+          }
+        )
+      )
+    )
+  );
+}
+
 export type PublicPasswordRecoveryScope = {
   schoolId: string;
   email: string;
