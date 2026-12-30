@@ -275,3 +275,10 @@ The earlier entries above describing quiz item analysis as an outstanding root-P
 - Added source-contract checks for both file download routes, including transaction-bound reads, absence of root Prisma reads and provider access after authorization.
 - Corrected the quiz-attempt body-cap assertion to match the route's `error(message, 413)` helper signature. The initial test failure was an assertion-shape mismatch, not a route runtime failure.
 - Fresh CI on the updated head remains required; cross-tenant negative integration tests remain open.
+
+
+### Profile OTP delivery cleanup and file-download typing — 2026-12-30
+
+- Failed profile security-OTP email delivery now deletes only the OTP row created by that request, using its exact ID. This avoids broad cleanup racing with a newer code.
+- Added a source regression assertion for the exact row predicate.
+- CI identified a TypeScript union issue in the new lesson download transaction result; the access union now explicitly distinguishes the success and failure shapes and narrows the guarded non-null file key. Revalidate the updated head.
