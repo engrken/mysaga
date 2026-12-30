@@ -7,7 +7,7 @@ import {
   activityRubricSchema, createActivityRubricEvaluation, stableActivityRubricString, validateActivityRubric
 } from "@/lib/activity-rubric";
 import { requireRole } from "@/lib/auth";
-import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction, withSchoolSessionReadContextTransaction } from "@/lib/tenant-context";
 import { prisma } from "@/lib/prisma";
 import { activityTopicSchema, activityHeaders, questionSchema, quizSnapshotSchema, lessonPagesSchema, sanitizeLessonHtml, gradeQuizAnswers, QuizAnswer } from "@/lib/class-activities";
 import { CONTENT_IMAGE_MIME_TYPES, extractContentImageIds, normalizeContentImageUrls } from "@/lib/content-images";
@@ -209,7 +209,7 @@ export async function GET(request: Request) {
   const teacher = await requireRole("TEACHER");
   if (!teacher) return error("Unauthorized.", 401);
   try {
-    return await withSchoolPrincipalContextTransaction({ id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER", sessionVersion: teacher.sessionVersion, isDemo: teacher.isDemo }, async tx => {
+    return await withSchoolSessionReadContextTransaction({ id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER", sessionVersion: teacher.sessionVersion, isDemo: teacher.isDemo }, async tx => {
       const subjectScope = { teacherId: teacher.id, schoolId: teacher.schoolId };
   const { searchParams } = new URL(request.url);
   const subjectId = searchParams.get("subjectId");
