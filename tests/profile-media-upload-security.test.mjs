@@ -173,6 +173,10 @@ test("teacher attendance reads and mutations are session-generation scoped, boun
   assert.match(route, /tx\.\$executeRaw\(Prisma\.sql/);
   assert.match(route, /tx\.auditEvent\.createMany/);
   assert.match(route, /tx\.studentDirectory\.findMany/);
+  const postStart = route.indexOf("export async function POST");
+  const putStart = route.indexOf("export async function PUT");
+  assert.ok(route.indexOf("FOR UPDATE", postStart) < route.indexOf("tx.subject.findFirst", postStart));
+  assert.ok(route.indexOf("FOR UPDATE", putStart) < route.indexOf("tx.subject.findFirst", putStart));
 });
 
 test("tenant session read transaction exposes only attendance lookup delegates", () => {
