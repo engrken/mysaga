@@ -3873,3 +3873,8 @@ The all-user rollout remains the release target: all regular authenticated teach
 
 - `PATCH deleteCategoryId` no longer depends on the broad subject preflight. After the exact teacher-owned Subject lock and DRAFT recheck, the transaction reads the exact category and its assessment/child references, refuses deletion while either exists, then deletes the category and writes the audit event atomically.
 - Added source-contract coverage. Remaining assessment/category bulk editing operations still require separate review; no validation commands were run.
+
+## 2026-12-30 — Assessment deletion moved into tenant principal transaction (source-only)
+
+- `PATCH deleteAssessmentId` no longer relies on the broad subject snapshot. It locks/rechecks the exact teacher-owned Subject in DRAFT, reads the exact assessment and its Class Activity/LMS Activity links inside the signed principal transaction, rejects linked items, then deletes the assessment/associated score rows and writes the audit event atomically.
+- Added source-contract coverage; assessment bulk editing and grading-template branches remain open. No validation commands were run.
