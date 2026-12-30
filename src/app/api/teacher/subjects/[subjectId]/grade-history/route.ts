@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import {
+  SchoolPrincipalContextError,
+  withSchoolSessionReadContextTransaction
+} from "@/lib/tenant-context";
 
 type Context = { params: Promise<{ subjectId: string }> };
 
@@ -19,31 +22,44 @@ export async function GET(request: Request, context: Context) {
     return NextResponse.json({ error: "Choose a student to view their grade-change history." }, { status: 400 });
   }
 
-  const enrollment = await prisma.enrollment.findFirst({
-    where: {
-      id: enrollmentId,
-      subjectId,
-      subject: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId }
-    },
-    select: {
-      id: true,
-      gradeChangeHistory: {
-        orderBy: { createdAt: "desc" },
-        select: {
-          id: true,
-          previousFinalGrade: true,
-          previousRemarks: true,
-          newFinalGrade: true,
-          newRemarks: true,
-          reason: true,
-          createdAt: true,
-          actor: { select: { fullName: true } }
+  try {
+    const enrollment = await withSchoolSessionReadContextTransaction({
+      id: teacher.id,
+      schoolId: teacher.schoolId,
+      role: "TEACHER",
+      sessionVersion: teacher.sessionVersion,
+      isDemo: teacher.isDemo
+    }, tx => tx.enrollment.findFirst({
+      where: {
+        id: enrollmentId,
+        subjectId,
+        subject: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId }
+      },
+      select: {
+        id: true,
+        gradeChangeHistory: {
+          orderBy: { createdAt: "desc" },
+          select: {
+            id: true,
+            previousFinalGrade: true,
+            previousRemarks: true,
+            newFinalGrade: true,
+            newRemarks: true,
+            reason: true,
+            createdAt: true,
+            actor: { select: { fullName: true } }
+          }
         }
       }
+    }));
+    if (!enrollment) return NextResponse.json({ error: "Student record not found in your class." }, { status: 404 });
+    return NextResponse.json({ history: enrollment.gradeChangeHistory }, {
+      headers: { "Cache-Control": "private, no-store" }
+    });
+  } catch (error) {
+    if (error instanceof SchoolPrincipalContextError) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-  });
-  if (!enrollment) return NextResponse.json({ error: "Student record not found in your class." }, { status: 404 });
-  return NextResponse.json({ history: enrollment.gradeChangeHistory }, {
-    headers: { "Cache-Control": "private, no-store" }
-  });
+    throw error;
+  }
 }
