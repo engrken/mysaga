@@ -324,3 +324,5 @@ Extended the disposable tests/tenant-context-postgres.integration.test.mjs fixtu
 - Added an after-commit assertion that the new student-number selector is cleared on the same pooled backend.
 
 This is disposable PostgreSQL test source only; the test has not been executed. It does not enable Production RLS or prove any Production role/grant. The invitation snapshot helper remains read-only and every sensitive read still uses the same nested transaction client.
+
+The account snapshot policy intentionally does not hide disabled accounts. The scoped User read must be able to return the disabled flag so the initiation route can provide its explicit `account-disabled` denial; tenant selectors restrict which record may be read, while account lifecycle state is validated by the application. The synthetic fixture now includes a disabled, same-school account and asserts it remains visible only under its exact student-number selector.
