@@ -253,3 +253,10 @@ The profile media hardening gap identified in the first pass has now been addres
 ### Corrected completion notes
 
 The earlier entries above describing quiz item analysis as an outstanding root-Prisma read-path issue and profile media as lacking a pre-parse multipart cap are superseded by the 2026-12-30 updates: item analysis now uses a single school-principal context transaction, and profile media now uses a streamed multipart total-body cap before parsing. Fresh CI on the latest head remains the validation gate.
+
+
+### Additional profile and quiz request-body limits — 2026-12-30
+
+- `/api/profile/security-otp` now uses a streamed 2 KiB JSON cap.
+- `/api/lms/quizzes/[id]/attempt` now uses a streamed 64 KiB JSON cap to accommodate bounded free-text answer payloads while rejecting oversized chunked requests before JSON parsing.
+- Both routes have regression assertions. These are focused source-level hardening changes, not completion of the full 128-handler audit.
