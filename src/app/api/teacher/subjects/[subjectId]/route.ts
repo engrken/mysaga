@@ -229,8 +229,6 @@ export async function PATCH(request: Request, context: Context) {
     }
     return NextResponse.json({ ok: true });
   }
-  const subject = await ownedSubjectForMutation(subjectId, teacher.id, teacher.schoolId);
-  if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
   if ("saveGradeSheetComponents" in input) {
     const parsed = z.object({
       saveGradeSheetComponents: z.array(z.object({
@@ -290,6 +288,8 @@ export async function PATCH(request: Request, context: Context) {
       ...(parsed.data.saveAsDefault ? { defaultGradeSheetComponents: components } : {})
     }, { headers: { "Cache-Control": "no-store" } });
   }
+  const subject = await ownedSubjectForMutation(subjectId, teacher.id, teacher.schoolId);
+  if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
   if ("setStudentVisibility" in input) {
     const parsed = z.object({ setStudentVisibility: z.boolean() }).safeParse(input);
     if (!parsed.success) return NextResponse.json({ error: "Choose visible or hidden." }, { status: 400 });
