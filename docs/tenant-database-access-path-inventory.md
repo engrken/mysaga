@@ -472,3 +472,7 @@ Upload URL issuance for all six private R2 namespaces now checks same-origin and
 ## 2026-12-30 — Student remark database access-path update
 
 - Enrollment ownership, remark update and audit event now use the signed teacher-principal transaction with the Subject row lock and current DRAFT-state validation.
+
+## 2026-12-30 — Grading category deletion access-path update
+
+- Category ownership, child/assessment reference checks, deletion and audit now share the signed teacher-principal transaction with Subject row lock and DRAFT-state validation.
