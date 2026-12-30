@@ -57,3 +57,10 @@ test("teacher Drive attachment verification is bounded, same-origin and session 
   assert.match(route, /tx\.googleDriveConnection\.findUnique/);
   assert.doesNotMatch(route, /\bprisma\s*\./);
 });
+
+
+test("assignment submission mutation rejects cross-origin requests before body parsing", () => {
+  const route = readFileSync("src/app/api/submissions/route.ts", "utf8");
+  assert.match(route, /isCrossOriginMutation\(request\)/);
+  assert.ok(route.indexOf("isCrossOriginMutation(request)") < route.indexOf("readJsonBodyLimited(request, MAX_SUBMISSION_REQUEST_BYTES)"));
+});
