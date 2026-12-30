@@ -35,7 +35,7 @@ type LessonAttachmentDownloadRecord = {
     activity: { module: { subject: { id: string; schoolId: string; teacherId: string } } };
   };
 };
-type LessonAttachmentAccess = { attachment: LessonAttachmentDownloadRecord; failure?: undefined } | { failure: "not-found" | "locked"; attachment?: undefined };
+type LessonAttachmentAccess = { ok: true; attachment: LessonAttachmentDownloadRecord } | { ok: false; failure: "not-found" | "locked" };
 
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
   return withPortalFileDeliveryTelemetry("lms-lesson-attachment-download", async telemetry => {
@@ -99,28 +99,28 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
           }
         });
         if (!attachment?.fileKey || attachment.fileKey.includes("..") || attachment.fileKey.includes("\\")) {
-          return { failure: "not-found" as const };
+          return { ok: false as const, failure: "not-found" as const };
         }
         if (user.role === "TEACHER" && attachment.lesson.activity.module.subject.teacherId !== user.id) {
           return { failure: "not-found" as const };
         }
         if (user.role === "STUDENT" && attachment.lesson.isLocked && !attachment.lesson.isPreview) {
           const prerequisiteId = attachment.lesson.prerequisiteId;
-          if (!prerequisiteId) return { failure: "locked" as const };
+          if (!prerequisiteId) return { ok: false as const, failure: "locked" as const };
           const progress = await tx.lmsLessonProgress.findUnique({
             where: { studentId_lessonId: { studentId: user.id, lessonId: prerequisiteId } },
             select: { isCompleted: true }
           });
           if (!progress?.isCompleted) return { failure: "locked" as const };
         }
-        return { attachment: { ...attachment, fileKey: attachment.fileKey as string } };
+        return { ok: true as const, attachment: { ...attachment, fileKey: attachment.fileKey as string } };
       }
     ));
   } catch (cause) {
     if (cause instanceof SchoolPrincipalContextError) return reply("Sign in to access this lesson attachment.", 401);
     throw cause;
   }
-  if ("failure" in access) {
+  if (!access.ok) {
     return access.failure === "locked"
       ? reply("Complete the prerequisite lesson before viewing or downloading this file.", 403)
       : reply("File not found.", 404);
