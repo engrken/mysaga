@@ -451,3 +451,7 @@ The student and teacher Drive attachment verification endpoints now enforce same
 ## Teacher grading category deletion — source checkpoint
 
 - `PATCH deleteCategoryId` uses the signed principal transaction to lock/recheck the teacher-owned DRAFT Subject, read the exact category and its assessment/child references, reject non-empty categories, then delete and audit atomically. No root-Prisma tenant access remains in this operation.
+
+## Teacher assessment deletion — source checkpoint
+
+- `PATCH deleteAssessmentId` locks/rechecks the exact teacher-owned DRAFT Subject, reads the exact assessment and both legacy/LMS activity links, rejects linked records, then deletes the assessment and writes audit atomically in the signed principal transaction. No root-Prisma tenant access remains in this operation.
