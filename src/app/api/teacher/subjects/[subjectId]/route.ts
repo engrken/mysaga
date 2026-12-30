@@ -1100,6 +1100,8 @@ export async function PATCH(request: Request, context: Context) {
     }
   }
   if (["LECTURE_ONLY", "LABORATORY_ONLY", "LECTURE_LAB", "LECTURE_LAB_60_40"].includes(input.gradingTemplate)) {
+  const subject = await ownedSubjectForMutation(subjectId, teacher.id, teacher.schoolId);
+  if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
     if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "Recall this class to draft before changing its grading structure." }, { status: 409 });
     if (subject.assessments.some(item => item.activity)) return NextResponse.json({ error: "The grading template cannot be replaced after graded activities are opened." }, { status: 409 });
     const lectureOnly = input.gradingTemplate === "LECTURE_ONLY";
@@ -1301,9 +1303,9 @@ export async function PATCH(request: Request, context: Context) {
       throw error;
     }
   }
+  if ("assessmentItems" in input) {
   const subject = await ownedSubjectForMutation(subjectId, teacher.id, teacher.schoolId);
   if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
-  if ("assessmentItems" in input) {
     const parsed = assessmentUpdatesSchema.safeParse(input); if (!parsed.success) return NextResponse.json({ error: "Check assessment names, maximum points, and item weights." }, { status: 400 });
     const items = parsed.data.assessmentItems;
     if (items.length !== subject.assessments.length || new Set(items.map(item => item.id)).size !== items.length || items.some(item => !subject.assessments.some(existing => existing.id === item.id))) return NextResponse.json({ error: "The assessment list changed. Refresh and try again." }, { status: 409 });
@@ -1523,6 +1525,8 @@ export async function PATCH(request: Request, context: Context) {
     }
   }
   if ("categories" in input) {
+  const subject = await ownedSubjectForMutation(subjectId, teacher.id, teacher.schoolId);
+  if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
     const parsed = categorySchema.safeParse(input); if (!parsed.success) return NextResponse.json({ error: "Invalid grading categories." }, { status: 400 });
     const values = parsed.data.categories;
     if (new Set(values.map(category => category.id)).size !== values.length) {
