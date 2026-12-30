@@ -397,3 +397,23 @@ test("teacher grade recall uses the session-generation-bound principal transacti
   assert.match(recall, /tx\.auditEvent\.create/);
   assert.doesNotMatch(recall, /\bprisma\./);
 });
+
+
+test("teacher subject deletion reads scoped metadata and deletes under principal lock after provider cleanup", () => {
+  const route = readFileSync("src/app/api/teacher/subjects/[subjectId]/route.ts", "utf8");
+  const patchStart = route.indexOf("export async function PATCH");
+  const deleteStart = route.indexOf('if ("deleteSubject" in input)', patchStart);
+  const submitStart = route.indexOf('if ("submitGrades" in input)', deleteStart);
+  const deletion = route.slice(deleteStart, submitStart);
+  assert.ok(deleteStart >= 0 && submitStart > deleteStart);
+  assert.match(deletion, /withSchoolSessionReadContextTransaction\(/);
+  assert.match(deletion, /withSchoolPrincipalContextTransaction\(/);
+  assert.match(deletion, /sessionVersion: teacher\.sessionVersion/);
+  assert.match(deletion, /reconcileGoogleDrivePermissionEntitlements/);
+  assert.match(deletion, /removeGoogleChatSubjectMembers/);
+  assert.match(deletion, /lockDraftSubject\(tx/);
+  assert.match(deletion, /tx\.subject\.deleteMany/);
+  assert.match(deletion, /tx\.auditEvent\.create/);
+  assert.doesNotMatch(deletion, /\bprisma\./);
+  assert.ok(deletion.indexOf("reconcileGoogleDrivePermissionEntitlements") < deletion.indexOf("tx.subject.deleteMany"));
+});
