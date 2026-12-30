@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
 import { SAMPLE_GRADE_BANDS } from "@/lib/grades";
 import { SCHOOL_PLAN_LIMITS } from "@/lib/plans";
 import { provisionGoogleChatSpaceForSubject } from "@/lib/google-chat-provisioning";
