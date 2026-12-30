@@ -358,3 +358,8 @@ The student and teacher Drive attachment verification endpoints now enforce same
 - `POST /api/teacher/subjects/[subjectId]/bulk-scores`: same-origin mutation; 2 MiB streamed JSON cap; schema maximum 5,000 cells; duplicate pair rejection; lock exact teacher/school Subject before loading enrollments and assessments; validate exact class membership, linked-activity and attendance exclusions, score maxima and score/status exclusivity; chunked parameterized upserts and audit event share one signed session-generation-bound teacher-principal transaction. Demo writes are rejected by the principal helper.
 - `GET /api/teacher/subjects/[subjectId]/grade-history`: exact enrollment + subject + teacher + school predicate; history read now uses the select-only generation-bound school transaction; private no-store response.
 - Neither handler uses the root Prisma client for tenant operations. Static regression assertions were added but not executed.
+
+## Teacher ISO workbook export — source review checkpoint
+
+- `POST /api/teacher/subjects/[subjectId]/iso-export`: same-origin guard; 600,000-byte streamed JSON ceiling (not Content-Length-only); bounded Zod schema; exact teacher/school Subject lookup and associated categories, bands, assessments, enrollments, scores and student-directory enrichment through the select-only session-generation-bound school transaction.
+- The signed Python export call occurs after the database read transaction; no database mutation is performed by this handler. The provider call and HMAC payload remain server-side. Static assertions were added but not executed.
