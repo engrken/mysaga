@@ -299,3 +299,8 @@ The earlier entries above describing quiz item analysis as an outstanding root-P
 ### Lesson download union correction follow-up — 2026-12-30
 
 - Type-check found two remaining failure branches without `ok: false` (teacher ownership mismatch and incomplete prerequisite). Both now return the explicit failure discriminator. Re-run type-check on the updated head.
+
+
+### Submission download lint correction — 2026-12-30
+
+- Replaced never-reassigned fileKey/fileName `let` declarations with `const` after CI's focused ESLint job reported `prefer-const`. No authorization or runtime behavior changed. Revalidate the new head.
