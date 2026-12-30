@@ -326,8 +326,6 @@ export async function PATCH(request: Request, context: Context) {
     }
     return NextResponse.json({ ok: true, isPublished: visible }, { headers: { "Cache-Control": "no-store" } });
   }
-  const subject = await ownedSubjectForMutation(subjectId, teacher.id, teacher.schoolId);
-  if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
   if ("gradeChange" in input) {
     const parsed = gradeChangeSchema.safeParse(input);
     if (!parsed.success) {
@@ -472,6 +470,8 @@ export async function PATCH(request: Request, context: Context) {
       throw error;
     }
   }
+  const subject = await ownedSubjectForMutation(subjectId, teacher.id, teacher.schoolId);
+  if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
   if ("recallGrades" in input) {
     if (input.recallGrades !== true) return NextResponse.json({ error: "Confirm recall of the submitted grades." }, { status: 400 });
     if (subject.gradeStatus === "DRAFT") return NextResponse.json({ error: "This class has no submitted grades to recall." }, { status: 409 });
