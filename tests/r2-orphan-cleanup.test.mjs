@@ -64,6 +64,9 @@ test("cleanup implementation defaults to dry-run and requires explicit bounded a
   assert.match(script, /NO_ACTIVE_UPLOAD_WRITES/);
   assert.match(script, /--max-delete must be an integer from 1 to 1000/);
   assert.match(script, /SET TRANSACTION READ ONLY/);
+  assert.match(script, /R2_CLEANUP_DATABASE_URL/);
+  assert.doesNotMatch(script, /process\\.env\\.DATABASE_URL/);
+  assert.match(script, /databaseUrl\\.searchParams\\.set\\("sslmode", "verify-full"\\)/);
   assert.match(script, /R2_CLEANUP_DATABASE_ROLE/);
   assert.match(script, /async function assertSafeReferenceReadRole/);
   assert.match(script, /rolsuper/);
@@ -152,4 +155,15 @@ test("R2 cleanup accepts only the explicitly named, cross-tenant read-only maint
   const duplicateTableRows = validRows.map(row => ({ ...row }));
   duplicateTableRows[0].tableName = duplicateTableRows[1].tableName;
   assert.equal(isSafeR2CleanupDatabaseRole(expectedRole, duplicateTableRows), false);
+});
+
+test("orphan scan batches database reference checks per S3 page and caps retained apply candidates", () => {
+  const script = readFileSync(new URL("../scripts/cleanup-r2-orphan-objects.mjs", import.meta.url), "utf8");
+  assert.match(script, /async function readReferencedKeysForKeys/);
+  assert.match(script, /refs\."key" = ANY\(\$1::text\[\]\)/);
+  assert.match(script, /async function scanEligibleObjects/);
+  assert.match(script, /MaxKeys: 1000/);
+  assert.match(script, /inventory\.candidates\.length < candidateLimit/);
+  assert.doesNotMatch(script, /const referencedKeys = await withReadOnlyTransaction\(prisma, readReferencedKeys\)/);
+  assert.doesNotMatch(script, /const eligible = \[\]/);
 });
