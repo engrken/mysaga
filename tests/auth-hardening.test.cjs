@@ -63,6 +63,24 @@ test("failed profile OTP delivery only cleans up the OTP created by that request
 });
 
 
+test("Google class invitation initiation revalidates and reads candidate records in one scoped transaction", () => {
+  const route = read("src/app/api/auth/google/class-invitation/route.ts");
+  const context = read("src/lib/tenant-context.ts");
+  assert.match(route, /findPublicClassInvitation\(inviteHash\)/);
+  assert.match(route, /readPublicGoogleClassInvitationInitiationSnapshot\([\s\S]*?inviteHash,[\s\S]*?invitation\.schoolId,[\s\S]*?studentNumber/);
+  assert.doesNotMatch(route, /prisma\.(?:subject|studentSchoolRemoval|studentDirectory|user)\./);
+  assert.match(context, /export async function readPublicGoogleClassInvitationInitiationSnapshot/);
+  assert.match(context, /SET TRANSACTION READ ONLY/);
+  assert.match(context, /TENANT_CONTEXT_SETTING_NAMES\.publicClassInvitationHash/);
+  assert.match(context, /TENANT_CONTEXT_SETTING_NAMES\.publicClassInvitationSchoolId/);
+  assert.match(context, /TENANT_CONTEXT_SETTING_NAMES\.publicClassInvitationStudentNumber/);
+  assert.match(context, /schoolId: normalizedSchoolId,[\s\S]*?joinCodeHash: normalizedHash/);
+  assert.match(context, /scopedTx\.studentSchoolRemoval\.findFirst/);
+  assert.match(context, /scopedTx\.studentDirectory\.findUnique/);
+  assert.match(context, /scopedTx\.user\.findFirst/);
+  assert.doesNotMatch(context, /prisma\.(?:studentSchoolRemoval|studentDirectory|user)\.(?:findFirst|findUnique)/);
+});
+
 test("Google class invitation initiation rejects oversized streamed JSON before parsing", () => {
   const route = read("src/app/api/auth/google/class-invitation/route.ts");
   assert.match(route, /readJsonBodyLimited\(request, GOOGLE_CLASS_INVITATION_BODY_LIMIT\)/);
