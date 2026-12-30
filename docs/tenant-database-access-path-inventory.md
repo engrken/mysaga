@@ -410,3 +410,7 @@ Upload URL issuance for all six private R2 namespaces now checks same-origin and
 ## 2026-12-30 — ISO export database access-path update
 
 - ISO grading export subject/gradebook and student-directory reads now use the select-only school-session transaction with the signed session generation. The external workbook generator is invoked only after the database transaction has completed.
+
+## 2026-12-30 — Teacher gradebook GET database path update
+
+- The main teacher gradebook GET now performs subject and student-directory reads through the session-generation-bound select-only transaction. PATCH/POST remain unreviewed for this change and continue as separate open paths.
