@@ -388,10 +388,12 @@ export async function POST(request: Request) {
 
   let previousR2KeysToDelete: string[] = [];
   let unusedInlineImageKeys: string[] = [];
-  const response = await withSchoolPrincipalContextTransaction({
-    id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER",
-    sessionVersion: teacher.sessionVersion, isDemo: teacher.isDemo
-  }, async tx => {
+  let response: NextResponse;
+  try {
+    response = await withSchoolPrincipalContextTransaction({
+      id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER",
+      sessionVersion: teacher.sessionVersion, isDemo: teacher.isDemo
+    }, async tx => {
     const locked = await tx.$queryRaw<Array<{ gradeStatus: string }>>`
       SELECT "gradeStatus" FROM "Subject"
       WHERE id = ${input.subjectId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId}
@@ -866,7 +868,11 @@ export async function POST(request: Request) {
       return reply({ ok: true, submissionId: submission.id, points: evaluation.totalPoints }, 201);
     }
     return error("Unsupported activity change.");
-  });
+    });
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return error("Your school session changed. Sign in again.", 401);
+    throw cause;
+  }
 
   // A saved edit returns an activity to Draft; retire its previous class-material grants.
   if (input.action === "draft" && input.activityId && response.status < 400) {
@@ -970,10 +976,12 @@ export async function DELETE(request: Request) {
 
   const { subjectId, activityId } = parsed.data;
   let deletedR2Keys: string[] = [];
-  const response = await withSchoolPrincipalContextTransaction({
-    id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER",
-    sessionVersion: teacher.sessionVersion, isDemo: teacher.isDemo
-  }, async tx => {
+  let response: NextResponse;
+  try {
+    response = await withSchoolPrincipalContextTransaction({
+      id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER",
+      sessionVersion: teacher.sessionVersion, isDemo: teacher.isDemo
+    }, async tx => {
     const locked = await tx.$queryRaw<Array<{ gradeStatus: string }>>`
       SELECT "gradeStatus" FROM "Subject"
       WHERE id = ${subjectId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId}
@@ -1030,7 +1038,11 @@ export async function DELETE(request: Request) {
       }
     });
     return reply({ ok: true });
-  });
+    });
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return error("Your school session changed. Sign in again.", 401);
+    throw cause;
+  }
 
   if (response.status < 400) {
     try {
