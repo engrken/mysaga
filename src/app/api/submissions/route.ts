@@ -10,6 +10,7 @@ import { activityEnrollmentIdentity, activityHeaders, isPublicationDue, isAssign
 import { validDriveLink, validExternalStorageLink } from "@/lib/drive-link";
 import { getGoogleDriveStudentFile, googleDriveStudentAccessToken } from "@/lib/google-drive-student";
 import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
+import { isCrossOriginMutation } from "@/lib/request-origin";
 import { grantStudentSubmissionFilesToTeacher } from "@/lib/google-drive-permissions";
 import { reconcileGoogleDrivePermissionEntitlements } from "@/lib/google-drive-permission-lifecycle";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
@@ -84,6 +85,7 @@ async function withStudentSchoolContext<TResult>(
 
 
 export async function POST(request: Request) {
+  if (isCrossOriginMutation(request)) return error("Cross-origin assignment submissions are not allowed.", 403);
   const student = await requireRole("STUDENT");
   if (!student) return error("Unauthorized.", 401);
   if (student.isDemo) return error("Demo student accounts cannot submit assignments.", 423);
