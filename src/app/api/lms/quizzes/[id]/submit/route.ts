@@ -6,6 +6,7 @@ import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activ
 import { aggregateLmsQuizGradebookPoints, gradeLmsQuiz, isQuizTimeLimitExpired, LmsQuizEngineError, resolveLmsQuizRuntimeSettings, type LmsQuestionRecord } from "@/lib/lms-quiz-engine";
 import { withPublishedStudentQuizTransaction } from "@/lib/lms-quiz-access";
 import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
+import { isCrossOriginMutation } from "@/lib/request-origin";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
@@ -27,6 +28,7 @@ function questionOrder(value: unknown, questions: LmsQuestionRecord[]) {
 }
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
+  if (isCrossOriginMutation(request)) return error("Cross-origin quiz submissions are not allowed.", 403);
   const student = await requireRole("STUDENT");
   if (!student) return error("Unauthorized.", 401);
   if (student.isDemo) return error("Demo student accounts cannot submit quiz attempts.", 423);
