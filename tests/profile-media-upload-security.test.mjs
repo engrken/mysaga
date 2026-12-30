@@ -96,7 +96,7 @@ test("teacher activity route binds reads and writes to the signed tenant session
   assert.match(route, /tx\.bankQuestion\.updateMany/);
   assert.match(route, /tx\.bankQuestion\.create/);
   assert.match(route, /tx\.googleDriveConnection\.findUnique/);
-  assert.doesNotMatch(route, /\bprisma\.(?:activitySubmission|subject|classActivity|quizAttempt|bankQuestion|score|googleDriveConnection)\./);
+  assert.doesNotMatch(route, /await\s+prisma\./);
   assert.match(route, /withSchoolPrincipalContextTransaction\([\s\S]*?async tx => \{[\s\S]*?tx\.classActivity\.delete/);
 });
 
