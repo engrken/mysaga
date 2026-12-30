@@ -686,8 +686,6 @@ export async function PATCH(request: Request, context: Context) {
       throw error;
     }
   }
-  const subject = await ownedSubjectForMutation(subjectId, teacher.id, teacher.schoolId);
-  if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
   if ("verifyGrades" in input) {
     const parsed = verifyGradesSchema.safeParse(input);
     if (!parsed.success) {
@@ -695,92 +693,111 @@ export async function PATCH(request: Request, context: Context) {
         error: "Confirm the latest submitted grade sheet and choose whether to email eligible students automatically."
       }, { status: 400 });
     }
-    if (subject.gradeStatus !== "SUBMITTED") {
-      return NextResponse.json({ error: "Submit these grades to students before marking them verified with the Registrar." }, { status: 409 });
-    }
-    const expectedSubmittedAt = parsed.data.expectedSubmittedAt
-      ? new Date(parsed.data.expectedSubmittedAt)
-      : null;
+    const expectedSubmittedAt = parsed.data.expectedSubmittedAt ? new Date(parsed.data.expectedSubmittedAt) : null;
     const now = new Date();
-    const verified = await prisma.$transaction(async tx => {
-      // Grade correction and Registrar verification must serialize on the same
-      // class row. The client timestamp prevents an already-open verification
-      // confirmation from finalizing a grade sheet amended while it was in flight.
-      await tx.$queryRaw`SELECT id FROM "Subject" WHERE id = ${subjectId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId} FOR UPDATE`;
-      const currentSubject = await tx.subject.findFirst({
-        where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
-        select: { gradeStatus: true, submittedAt: true }
-      });
-      if (!currentSubject || currentSubject.gradeStatus !== "SUBMITTED") {
-        return { ok: false as const, reason: "state" as const };
-      }
-      if ((currentSubject.submittedAt?.getTime() ?? null) !== (expectedSubmittedAt?.getTime() ?? null)) {
-        return { ok: false as const, reason: "stale" as const };
-      }
-
-      const result = await tx.subject.updateMany({
-        where: {
-          id: subjectId,
-          teacherId: teacher.id,
-          schoolId: teacher.schoolId,
-          gradeStatus: "SUBMITTED",
-          submittedAt: currentSubject.submittedAt
-        },
-        data: { gradeStatus: "VERIFIED", verifiedAt: now }
-      });
-      if (!result.count) return { ok: false as const, reason: "state" as const };
-      await tx.auditEvent.create({
-        data: {
-          actorId: teacher.id,
-          action: "teacher confirmed official grades submitted to Registrar",
-          entity: "subject",
-          entityId: subjectId
+    try {
+      const verified = await withSchoolPrincipalContextTransaction({
+        id: teacher.id,
+        schoolId: teacher.schoolId,
+        role: "TEACHER",
+        sessionVersion: teacher.sessionVersion,
+        isDemo: teacher.isDemo
+      }, async tx => {
+        await tx.$queryRaw`SELECT id FROM "Subject" WHERE id = ${subjectId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId} FOR UPDATE`;
+        const currentSubject = await tx.subject.findFirst({
+          where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
+          select: {
+            id: true,
+            gradeStatus: true,
+            submittedAt: true,
+            enrollments: { select: { id: true } }
+          }
+        });
+        if (!currentSubject || currentSubject.gradeStatus !== "SUBMITTED") {
+          return { ok: false as const, reason: "state" as const };
         }
+        if ((currentSubject.submittedAt?.getTime() ?? null) !== (expectedSubmittedAt?.getTime() ?? null)) {
+          return { ok: false as const, reason: "stale" as const };
+        }
+        const result = await tx.subject.updateMany({
+          where: {
+            id: subjectId,
+            teacherId: teacher.id,
+            schoolId: teacher.schoolId,
+            gradeStatus: "SUBMITTED",
+            submittedAt: currentSubject.submittedAt
+          },
+          data: { gradeStatus: "VERIFIED", verifiedAt: now }
+        });
+        if (!result.count) return { ok: false as const, reason: "state" as const };
+        await tx.auditEvent.create({
+          data: {
+            actorId: teacher.id,
+            action: "teacher confirmed official grades submitted to Registrar",
+            entity: "subject",
+            entityId: subjectId
+          }
+        });
+        await tx.gradeVerificationEmailDelivery.createMany({
+          data: currentSubject.enrollments.map(enrollment => ({
+            subjectId,
+            enrollmentId: enrollment.id,
+            verificationAt: now
+          })),
+          skipDuplicates: true
+        });
+        return {
+          ok: true as const,
+          submittedAt: currentSubject.submittedAt,
+          enrollmentCount: currentSubject.enrollments.length
+        };
       });
-      await tx.gradeVerificationEmailDelivery.createMany({
-        data: subject.enrollments.map(enrollment => ({
-          subjectId,
-          enrollmentId: enrollment.id,
-          verificationAt: now
-        })),
-        skipDuplicates: true
-      });
-      return { ok: true as const, submittedAt: currentSubject.submittedAt };
-    });
-    if (!verified.ok) {
-      if (verified.reason === "stale") {
+      if (!verified.ok) {
+        if (verified.reason === "stale") {
+          return NextResponse.json({
+            error: "This grade sheet was amended after the verification prompt opened. Refresh the class record, resubmit the corrected sheet through the Registrar, and confirm again."
+          }, { status: 409 });
+        }
         return NextResponse.json({
-          error: "This grade sheet was amended after the verification prompt opened. Refresh the class record, resubmit the corrected sheet through the Registrar, and confirm again."
+          error: "This class is no longer awaiting Registrar verification. Refresh the class record and try again."
         }, { status: 409 });
       }
-      return NextResponse.json({
-        error: "This class is no longer awaiting Registrar verification. Refresh the class record and try again."
-      }, { status: 409 });
-    }
 
-    // Verification is final even if email delivery is temporarily unavailable.
-    // The teacher may retain automatic delivery or defer to the manual recipient selector.
-    let emailSummary = { sent: 0, skipped: 0, failed: 0, pending: subject.enrollments.length, configured: true, error: false, deferred: true };
-    if (parsed.data.sendEmailNotifications !== false) {
-      emailSummary = { ...emailSummary, deferred: false };
-      try {
-        const result = await emailVerifiedGradeNotifications({
-          subjectId, teacherId: teacher.id, schoolId: teacher.schoolId, actorId: teacher.id
-        });
-        emailSummary = { sent: result.sent, skipped: result.skipped, failed: result.failed, pending: result.pending, configured: result.configured, error: false, deferred: false };
-      } catch {
-        // Verification and the outbox are committed. A later retry can safely resume unsent notices.
-        emailSummary = { sent: 0, skipped: 0, failed: 0, pending: subject.enrollments.length, configured: false, error: true, deferred: false };
+      let emailSummary = {
+        sent: 0, skipped: 0, failed: 0, pending: verified.enrollmentCount,
+        configured: true, error: false, deferred: true
+      };
+      if (parsed.data.sendEmailNotifications !== false) {
+        emailSummary = { ...emailSummary, deferred: false };
+        try {
+          const result = await emailVerifiedGradeNotifications({
+            subjectId, teacherId: teacher.id, schoolId: teacher.schoolId, actorId: teacher.id
+          });
+          emailSummary = {
+            sent: result.sent, skipped: result.skipped, failed: result.failed,
+            pending: result.pending, configured: result.configured, error: false, deferred: false
+          };
+        } catch {
+          emailSummary = {
+            sent: 0, skipped: 0, failed: 0, pending: verified.enrollmentCount,
+            configured: false, error: true, deferred: false
+          };
+        }
       }
+      return NextResponse.json({
+        ok: true,
+        gradeStatus: "VERIFIED",
+        submittedAt: verified.submittedAt,
+        verifiedAt: now,
+        emailNotifications: emailSummary
+      });
+    } catch (error) {
+      if (error instanceof SchoolPrincipalContextError) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      throw error;
     }
-    return NextResponse.json({
-      ok: true,
-      gradeStatus: "VERIFIED",
-      submittedAt: verified.submittedAt,
-      verifiedAt: now,
-      emailNotifications: emailSummary
-    });
   }
+  const subject = await ownedSubjectForMutation(subjectId, teacher.id, teacher.schoolId);
+  if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
   if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "This class record is locked after grade submission. Recall it to Draft before editing scores, remarks, assessment items, or grading setup." }, { status: 409 });
   if ("updateEnrollment" in input) {
     const parsed = enrollmentUpdateSchema.safeParse(input); if (!parsed.success) return NextResponse.json({ error: "Enter a valid student name and number." }, { status: 400 });
