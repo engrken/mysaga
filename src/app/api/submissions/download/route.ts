@@ -2,11 +2,11 @@ import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
 import { activityHeaders } from "@/lib/class-activities";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
 import { canDownloadSubmissionFile } from "@/lib/submission-download-access";
 import { createPortalFileDeliveryTelemetry } from "@/lib/portal-performance";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 
 export const runtime = "nodejs";
 
@@ -65,71 +65,68 @@ export async function GET(request: Request) {
     let fileName: string | null | undefined;
     const lookupStartedAt = telemetry.startStage();
 
-    if (attachmentId) {
-      const attachment = await prisma.activitySubmissionFile.findFirst({
-        where: {
-          id: attachmentId,
-          storageProvider: "CLOUDFLARE_R2",
-          fileKey: { not: null },
-          submission: {
-            activity: whereActivity,
-            ...whereEnrollment
-          }
-        },
-        select: {
-          fileKey: true,
-          fileName: true,
-          submission: {
+    const fileRecord = await withSchoolPrincipalContextTransaction(
+      { id: user.id, schoolId: user.schoolId, role: user.role },
+      async tx => {
+        if (attachmentId) {
+          const attachment = await tx.activitySubmissionFile.findFirst({
+            where: {
+              id: attachmentId,
+              storageProvider: "CLOUDFLARE_R2",
+              fileKey: { not: null },
+              submission: { activity: whereActivity, ...whereEnrollment }
+            },
             select: {
+              fileKey: true,
+              fileName: true,
+              submission: {
+                select: {
+                  enrollment: { select: { studentUserId: true, studentNumber: true } },
+                  activity: { select: { subject: { select: { schoolId: true, teacherId: true } } } }
+                }
+              }
+            }
+          });
+          if (!attachment?.fileKey || !canDownloadSubmissionFile({
+            id: user.id, role: user.role, schoolId: user.schoolId, studentNumber: user.studentNumber
+          }, {
+            schoolId: attachment.submission.activity.subject.schoolId,
+            teacherId: attachment.submission.activity.subject.teacherId,
+            enrollment: attachment.submission.enrollment
+          })) return null;
+          return { fileKey: attachment.fileKey, fileName: attachment.fileName };
+        }
+        if (submissionId) {
+          const submission = await tx.activitySubmission.findFirst({
+            where: {
+              id: submissionId,
+              storageProvider: "CLOUDFLARE_R2",
+              fileKey: { not: null },
+              activity: whereActivity,
+              ...whereEnrollment
+            },
+            select: {
+              fileKey: true,
+              fileName: true,
               enrollment: { select: { studentUserId: true, studentNumber: true } },
               activity: { select: { subject: { select: { schoolId: true, teacherId: true } } } }
             }
-          }
+          });
+          if (!submission?.fileKey || !canDownloadSubmissionFile({
+            id: user.id, role: user.role, schoolId: user.schoolId, studentNumber: user.studentNumber
+          }, {
+            schoolId: submission.activity.subject.schoolId,
+            teacherId: submission.activity.subject.teacherId,
+            enrollment: submission.enrollment
+          })) return null;
+          return { fileKey: submission.fileKey, fileName: submission.fileName };
         }
-      });
-      telemetry.recordStage("lookup", lookupStartedAt);
-      if (!attachment?.fileKey || !canDownloadSubmissionFile({
-        id: user.id, role: user.role, schoolId: user.schoolId, studentNumber: user.studentNumber
-      }, {
-        schoolId: attachment.submission.activity.subject.schoolId,
-        teacherId: attachment.submission.activity.subject.teacherId,
-        enrollment: attachment.submission.enrollment
-      })) {
-        return respond("File not found.", 404);
+        return null;
       }
-      fileKey = attachment.fileKey;
-      fileName = attachment.fileName;
-    } else if (submissionId) {
-      const submission = await prisma.activitySubmission.findFirst({
-        where: {
-          id: submissionId,
-          storageProvider: "CLOUDFLARE_R2",
-          fileKey: { not: null },
-          activity: whereActivity,
-          ...whereEnrollment
-        },
-        select: {
-          fileKey: true,
-          fileName: true,
-          enrollment: { select: { studentUserId: true, studentNumber: true } },
-          activity: { select: { subject: { select: { schoolId: true, teacherId: true } } } }
-        }
-      });
-      telemetry.recordStage("lookup", lookupStartedAt);
-      if (!submission?.fileKey || !canDownloadSubmissionFile({
-        id: user.id, role: user.role, schoolId: user.schoolId, studentNumber: user.studentNumber
-      }, {
-        schoolId: submission.activity.subject.schoolId,
-        teacherId: submission.activity.subject.teacherId,
-        enrollment: submission.enrollment
-      })) {
-        return respond("File not found.", 404);
-      }
-      fileKey = submission.fileKey;
-      fileName = submission.fileName;
-    } else {
-      telemetry.recordStage("lookup", lookupStartedAt);
-    }
+    );
+    telemetry.recordStage("lookup", lookupStartedAt);
+    fileKey = fileRecord?.fileKey;
+    fileName = fileRecord?.fileName;
 
     if (!fileKey || !fileName || fileKey.includes("..") || fileKey.includes("\\")) {
       return respond("File not found.", 404);
@@ -153,7 +150,8 @@ export async function GET(request: Request) {
         "Referrer-Policy": "no-referrer"
       }
     });
-  } catch {
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return respond("Sign in to access this file.", 401);
     // The telemetry event records only a safe failure category and duration;
     // provider errors, object keys, and signed URLs are intentionally omitted.
     return respond("The file is temporarily unavailable. Please try again.", 503);
