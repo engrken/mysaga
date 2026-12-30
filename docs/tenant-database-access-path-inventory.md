@@ -420,3 +420,8 @@ Upload URL issuance for all six private R2 namespaces now checks same-origin and
 - Class identity/schedule changes, grading-sheet component updates and student grade visibility changes now use the signed session-generation-bound principal transaction; each rechecks exact teacher/school ownership after acquiring the Subject lock.
 - Same-school Class ID duplicate validation is serialized by locking the School row before the Subject row.
 - These three PATCH operations no longer depend on the legacy root-Prisma subject preflight. Other PATCH/POST operations are tracked separately.
+
+## 2026-12-30 — Teacher grading-category transaction access-path update
+
+- Category hierarchy validation now reads the locked subject, category rows and assessment/category links through the signed teacher-principal transaction; category edits/create and audit event commit together.
+- The root-Prisma subject snapshot was removed from the category-creation branch and retained only for the roster-import path pending its own refactor.
