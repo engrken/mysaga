@@ -86,3 +86,24 @@ test("profile PATCH and LMS quiz submission reject cross-origin mutations before
   assert.ok(profile.indexOf("isCrossOriginMutation(request)") < profile.indexOf("readJsonBodyLimited(request, MAX_PROFILE_REQUEST_BYTES)"));
   assert.ok(quiz.indexOf("isCrossOriginMutation(request)") < quiz.indexOf("readJsonBodyLimited(request, 4 * 1024)"));
 });
+
+
+test("teacher activity route binds reads and writes to the signed tenant session", () => {
+  const route = readFileSync("src/app/api/teacher/activities/route.ts", "utf8");
+  assert.match(route, /withSchoolSessionReadContextTransaction\(/);
+  assert.match(route, /withSchoolPrincipalContextTransaction\(/);
+  assert.match(route, /sessionVersion: teacher\.sessionVersion/);
+  assert.match(route, /tx\.bankQuestion\.updateMany/);
+  assert.match(route, /tx\.bankQuestion\.create/);
+  assert.match(route, /tx\.googleDriveConnection\.findUnique/);
+  assert.doesNotMatch(route, /\bprisma\.(?:activitySubmission|subject|classActivity|quizAttempt|bankQuestion|score|googleDriveConnection)\./);
+  assert.match(route, /withSchoolPrincipalContextTransaction\([\s\S]*?async tx => \{[\s\S]*?tx\.classActivity\.delete/);
+});
+
+test("tenant session read transaction exposes only read methods needed by teacher activities", () => {
+  const tenant = readFileSync("src/lib/tenant-context.ts", "utf8");
+  assert.match(tenant, /Extract<keyof T, "findFirst" \| "findUnique" \| "findMany" \| "count" \| "groupBy">/);
+  assert.match(tenant, /readonly quizAttempt: SelectOnlyPrismaDelegate/);
+  assert.match(tenant, /readonly bankQuestion: SelectOnlyPrismaDelegate/);
+  assert.match(tenant, /readonly score: SelectOnlyPrismaDelegate/);
+});
