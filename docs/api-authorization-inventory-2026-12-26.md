@@ -345,3 +345,10 @@ GET /api/media no longer authorizes a Blob merely because its pathname begins wi
 ## 2026-12-30 — Google Drive attachment endpoint follow-through
 
 The student and teacher Drive attachment verification endpoints now enforce same-origin mutation metadata and a 4 KiB streamed JSON body limit before parsing. Assignment/class ownership, enrollment and grade-state checks, and Drive connection lookup run through the session-generation-bound school read transaction rather than root Prisma. Provider file verification remains outside the transaction and checks SAGA appProperties for the exact school, actor, resource and purpose. Source-contract coverage was added but not run; Drive permissions and provider configuration were not changed.
+
+## Teacher attendance route — source review checkpoint
+
+- `GET`: authenticated teacher; exact teacher + school + subject selector; all subject/roster/score/directory reads use the generation-validated select-only school transaction; private no-store response.
+- `POST`: same-origin mutation; 4 KiB streamed JSON ceiling; signed teacher principal with session generation and demo-write rejection; subject/category/schedule/grade-state validation, subject row lock, assessment + initial attendance scores + audit event in one transaction.
+- `PUT`: same-origin mutation; 16 KiB streamed JSON ceiling; maximum 50 unique enrollment/assessment pairs; exact subject ownership and attendance-only assessment validation in the same principal transaction as the row lock, parameterized score upsert and audit writes.
+- No root Prisma client access remains in this handler. No external provider call is made. Source-contract tests were added but intentionally not executed in this development pass.
