@@ -406,3 +406,7 @@ Upload URL issuance for all six private R2 namespaces now checks same-origin and
 
 - Bulk score import now locks the teacher-owned Subject before its enrollment/assessment preflight and performs validation, parameterized chunked upserts and audit writes in the session-generation-validated principal transaction.
 - Grade-change history reads now use the select-only school-session transaction. Both handlers no longer use the root Prisma client for tenant-scoped operations.
+
+## 2026-12-30 — ISO export database access-path update
+
+- ISO grading export subject/gradebook and student-directory reads now use the select-only school-session transaction with the signed session generation. The external workbook generator is invoked only after the database transaction has completed.
