@@ -9,9 +9,11 @@ import { LmsQuizEngineError, buildStudentQuestionPayload, makeAttemptChoiceOrder
   resolveLmsQuizRuntimeSettings, validateQuizQuestion, type LmsQuestionRecord, type LmsQuizRuntimeSettings } from "@/lib/lms-quiz-engine";
 import { findPublishedStudentQuiz } from "@/lib/lms-quiz-access";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
+import { InvalidRequestBodyError, readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
+const QUIZ_ATTEMPT_BODY_LIMIT = 64 * 1024;
 const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers });
 const error = (message: string, status = 400) => json({ error: message }, status);
 const idSchema = z.string().trim().min(1).max(128);
@@ -131,7 +133,15 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return error("Quiz attempts are disabled while Activities are in exploration mode.", 423);
   }
 
-  const parsed = postSchema.safeParse(await request.json().catch(() => null));
+  let body: unknown;
+  try {
+    body = await readJsonBodyLimited(request, QUIZ_ATTEMPT_BODY_LIMIT);
+  } catch (cause) {
+    if (cause instanceof RequestBodyTooLargeError) return error("The quiz attempt payload is too large.", 413);
+    if (cause instanceof InvalidRequestBodyError) return error("Check the quiz attempt request and try again.");
+    throw cause;
+  }
+  const parsed = postSchema.safeParse(body);
   if (!parsed.success) return error("Check the quiz attempt request and try again.");
   const { id } = await context.params;
   const access = await findPublishedStudentQuiz(id, student);
