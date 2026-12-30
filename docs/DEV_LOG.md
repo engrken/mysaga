@@ -3674,3 +3674,12 @@ Updated the auth-hardening source contract to require these integration probes. 
 A final review of the synthetic account policy preserved a critical application contract: the User snapshot must still be able to read a disabled same-school account so the route can return its explicit account-disabled denial. The synthetic policy therefore scopes by school and student number without filtering disabled state, and an additional fixture asserts that disabled account remains visible only when its exact selectors are supplied.
 
 The synthetic Google class-invitation RLS fixture now binds invitation hash + school + normalized student number for all Subject/StudentSchoolRemoval/StudentDirectory/User-like snapshot reads. A deliberately wrong invite hash with matching school and student number returns no sensitive roster/account records. A disabled same-school account is still visible under the exact selectors so the route can return its distinct disabled-account denial rather than incorrectly treating the record as absent. Test source remains unexecuted.
+
+
+## 2026-12-30 — student Google identity status tenant context
+
+- Replaced the student Google-identity status endpoint's root-Prisma lookup with `withSchoolPrincipalContextTransaction`.
+- The status lookup now revalidates the ordinary student principal and active school lifecycle in the same transaction as the `GoogleIdentity` read, with both `userId` and `schoolId` selectors.
+- Demo and invalidated principals remain denied; the endpoint preserves its masked-email response and private no-store headers.
+- Added a source-contract regression requiring transaction context, exact tenant selectors, and no root-Prisma access.
+- No tests, type-check, lint, build, workflow, SAGA Neon access, Production database operation, migration, RLS/grant change, provider permission change, merge or deployment was performed. The related student Google Drive connection endpoint still requires separate review for its demo/disconnect semantics.
