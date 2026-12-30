@@ -86,11 +86,13 @@ test("first verified Google sign-in links a stable tenant-scoped subject to the 
 
 test("student Google identity status is read in a revalidated school-principal transaction", () => {
   const route = read("../src/app/api/student/google-identity/route.ts");
-  assert.match(route, /withSchoolPrincipalContextTransaction/);
-  assert.match(route, /id: student\\.id,[\\s\\S]*?schoolId: student\\.schoolId,[\\s\\S]*?role: "STUDENT"/);
-  assert.match(route, /tx\\.googleIdentity\\.findFirst/);
-  assert.match(route, /userId: student\\.id,[\\s\\S]*?schoolId: student\\.schoolId/);
-  assert.match(route, /SchoolPrincipalContextError/);
-  assert.doesNotMatch(route, /prisma\\./);
+  assert.ok(route.includes("withSchoolPrincipalContextTransaction"));
+  assert.ok(route.includes("id: student.id"));
+  assert.ok(route.includes("schoolId: student.schoolId"));
+  assert.ok(route.includes('role: "STUDENT"'));
+  assert.ok(route.includes("tx.googleIdentity.findFirst"));
+  assert.ok(route.includes("userId: student.id"));
+  assert.ok(route.includes("SchoolPrincipalContextError"));
+  assert.doesNotMatch(route, /prisma\./);
   assert.match(route, /Cache-Control": "private, no-store, max-age=0"/);
 });
