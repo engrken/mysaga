@@ -4,6 +4,7 @@ import { getSession } from "@/lib/auth";
 import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import { normalizeFacultyId } from "@/lib/account-identifiers";
+import { isCrossOriginMutation } from "@/lib/request-origin";
 
 const MAX_PROFILE_REQUEST_BYTES = 1024 * 1024;
 const schema = z.object({
@@ -30,6 +31,7 @@ const schema = z.object({
 });
 
 export async function PATCH(request: Request) {
+  if (isCrossOriginMutation(request)) return NextResponse.json({ error: "Cross-origin account changes are not allowed." }, { status: 403 });
   const user = await getSession();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   let rawBody: unknown;
