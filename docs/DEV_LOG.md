@@ -3838,3 +3838,9 @@ The all-user rollout remains the release target: all regular authenticated teach
 - `PATCH submitGrades` now locks the exact teacher-owned Subject and reads the current grade status, categories, assessments, enrollment score completeness, open graded activities and pending assignment/quiz review counts inside the signed session-generation-bound principal transaction.
 - Allocation/leaf-category/item-weight/missing-score checks and pending-work gates are evaluated against that locked snapshot. Subject submission state and audit event commit atomically.
 - The broad root-Prisma subject read is deferred until the separate Registrar verification operation. Added source-contract coverage; validation remains deferred.
+
+## 2026-12-30 — Registrar verification moved into tenant principal transaction (source-only)
+
+- Reworked `PATCH verifyGrades` to lock and re-read the exact teacher-owned Subject, current SUBMITTED state, submitted timestamp and enrollment IDs inside the signed principal transaction.
+- The expected-submission timestamp stale-prompt check, VERIFIED transition, audit event and verification-email outbox creation now commit atomically. Email dispatch remains post-commit and uses the existing retryable outbox workflow.
+- Removed the broad root-Prisma subject preflight from this operation; the next legacy draft-edit operations retain a separate preflight pending review. Added source-contract coverage; no validation commands were run.
