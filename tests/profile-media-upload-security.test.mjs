@@ -215,3 +215,17 @@ test("teacher grade history is a session-generation scoped read", () => {
   assert.doesNotMatch(route, /from ["']@\/lib\/prisma["']/);
   assert.doesNotMatch(route, /\bprisma\s*\./);
 });
+
+
+test("teacher ISO export is same-origin, streamed-bounded and tenant-session scoped", () => {
+  const route = readFileSync("src/app/api/teacher/subjects/[subjectId]/iso-export/route.ts", "utf8");
+  assert.match(route, /isCrossOriginMutation\(request\)/);
+  assert.match(route, /readJsonBodyLimited\(request, 600_000\)/);
+  assert.match(route, /withSchoolSessionReadContextTransaction\(/);
+  assert.match(route, /sessionVersion: teacher\.sessionVersion/);
+  assert.match(route, /tx\.subject\.findFirst/);
+  assert.match(route, /tx\.studentDirectory\.findMany/);
+  assert.doesNotMatch(route, /request\.json\(\)/);
+  assert.doesNotMatch(route, /from ["']@\/lib\/prisma["']/);
+  assert.doesNotMatch(route, /\bprisma\s*\./);
+});
