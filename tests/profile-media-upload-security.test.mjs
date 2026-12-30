@@ -342,3 +342,20 @@ test("teacher roster import uses school and subject locks with atomic tenant-sco
   assert.match(roster, /tx\.studentDirectory\.findMany/);
   assert.doesNotMatch(roster, /\bprisma\./);
 });
+
+
+test("teacher assessment creation validates and writes from a locked tenant snapshot", () => {
+  const route = readFileSync("src/app/api/teacher/subjects/[subjectId]/route.ts", "utf8");
+  const start = route.indexOf("export async function POST");
+  const post = route.slice(start);
+  assert.match(post, /withSchoolPrincipalContextTransaction\(/);
+  assert.match(post, /sessionVersion: teacher\.sessionVersion/);
+  assert.match(post, /isDemo: teacher\.isDemo/);
+  assert.match(post, /tx\.subject\.findFirst/);
+  assert.match(post, /tx\.assessment\.create/);
+  assert.match(post, /tx\.score\.createMany/);
+  assert.match(post, /tx\.auditEvent\.create/);
+  assert.match(post, /FOR UPDATE/);
+  assert.doesNotMatch(post, /\bprisma\./);
+  assert.doesNotMatch(post, /request\.json\(\)/);
+});
