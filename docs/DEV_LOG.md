@@ -3755,3 +3755,10 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Follow-up concurrency review: attendance POST/PUT now acquire the exact teacher-owned Subject row lock before reading category, schedule, enrollment, assessment and grade state. This serializes the preflight checks with the writes and prevents concurrent meeting creation or grade-state transitions from slipping between preflight and mutation.
 - Extended the select-only transaction surface with category, grade-band, assessment and student-directory read delegates. Added source-contract assertions for the route's origin/body/session/tenant/transaction boundaries.
 - Validation remains deferred as requested: no tests, lint, type-check, build, workflow, SAGA Neon/Production access, provider changes, merge or deployment was performed. These source assertions are not yet executed evidence.
+
+## 2026-12-30 — Teacher bulk score import and grade-history scope (source-only)
+
+- Reworked `POST /api/teacher/subjects/[subjectId]/bulk-scores`: cross-origin requests are rejected before authentication/body parsing; the existing 2 MiB streamed body cap and 5,000-cell ceiling remain.
+- Moved the exact teacher/school Subject row lock ahead of the ownership/grade-state preflight. Enrollment and assessment membership, activity/attendance exclusions, max-score/status validation, chunked parameterized score upserts and audit writes now run in one signed teacher-principal transaction with session-generation validation and demo-write rejection.
+- Reworked `GET /api/teacher/subjects/[subjectId]/grade-history` to use the select-only session-generation-bound school transaction, removing the root Prisma tenant read.
+- Added source-contract assertions for both endpoints. Tests remain intentionally unexecuted until the development pass is complete; no Neon/Production access, workflow, deployment or merge occurred.
