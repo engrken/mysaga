@@ -7,7 +7,7 @@ import { SCHOOL_PLAN_LIMITS } from "@/lib/plans";
 import { provisionGoogleChatSpaceForSubject } from "@/lib/google-chat-provisioning";
 import { isCrossOriginMutation } from "@/lib/request-origin";
 import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
-import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction, withSchoolSessionReadContextTransaction } from "@/lib/tenant-context";
 
 const MAX_SUBJECT_REQUEST_BYTES = 32 * 1024;
 const schema = z.object({ classId: z.string().trim().max(40).optional().transform(value => value || null), code: z.string().trim().min(1).max(30), title: z.string().trim().min(2).max(160), term: z.string().trim().min(1).max(40), academicYear: z.string().trim().min(4).max(20), schedule: z.string().trim().max(4000).optional(), courseYear: z.string().trim().max(80).optional(), courseProgram: z.string().trim().max(120).optional(), yearLevel: z.string().trim().max(40).optional(), section: z.string().trim().max(40).optional() });
@@ -30,17 +30,25 @@ async function boundedJson(request: Request) {
 export async function GET(request: Request) {
   const teacher = await requireRole("TEACHER");
   if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const params = new URL(request.url).searchParams;
-  const academicYear = params.get("academicYear")?.trim();
-  const term = params.get("term")?.trim();
-  const subjects = await prisma.subject.findMany({
+  try {
+    const params = new URL(request.url).searchParams;
+    const academicYear = params.get("academicYear")?.trim();
+    const term = params.get("term")?.trim();
+    const subjects = await withSchoolSessionReadContextTransaction({
+      id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER",
+      sessionVersion: teacher.sessionVersion, isDemo: teacher.isDemo
+    }, tx => tx.subject.findMany({
     where: { teacherId: teacher.id, schoolId: teacher.schoolId,
       ...(academicYear && /^\d{4}-\d{4}$/.test(academicYear) ? { academicYear } : {}),
       ...(term ? { term: term === "3rd Trimester" ? { in: ["3rd Trimester", "3rd Semester"] } : term } : {}) },
     orderBy: [{ academicYear: "desc" }, { code: "asc" }],
     include: { _count: { select: { enrollments: true } } }
-  });
-  return NextResponse.json({ subjects });
+    }));
+    return NextResponse.json({ subjects });
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return NextResponse.json({ error: "Your school account is no longer active. Sign in again." }, { status: 401 });
+    throw cause;
+  }
 }
 
 export async function POST(request: Request) {
@@ -55,7 +63,7 @@ export async function POST(request: Request) {
   try {
     const result = await withSchoolPrincipalContextTransaction({
       id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER",
-      sessionVersion: teacher.sessionVersion, isDemo: false
+      sessionVersion: teacher.sessionVersion, isDemo: teacher.isDemo
     }, async tx => {
       if (parsed.data.classId && await tx.subject.findFirst({
         where: { schoolId: teacher.schoolId, classId: { equals: parsed.data.classId, mode: "insensitive" } },
@@ -117,7 +125,7 @@ export async function PATCH(request: Request) {
   try {
     const outcome = await withSchoolPrincipalContextTransaction({
       id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER",
-      sessionVersion: teacher.sessionVersion, isDemo: false
+      sessionVersion: teacher.sessionVersion, isDemo: teacher.isDemo
     }, async tx => {
       const owned = await tx.subject.findMany({
         where: { id: { in: ids }, teacherId: teacher.id, schoolId: teacher.schoolId },
