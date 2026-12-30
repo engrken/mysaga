@@ -3883,3 +3883,9 @@ The all-user rollout remains the release target: all regular authenticated teach
 
 - `PATCH gradeBands` now locks/rechecks the exact teacher-owned Subject in DRAFT, reads current grade-band IDs within the signed principal transaction, rejects foreign IDs, then applies update/create/delete and audit atomically.
 - Existing unique grade/threshold and exactly-one-zero-threshold validation is retained. Added source-contract coverage; no validation commands were run.
+
+## 2026-12-30 — PATCH legacy gradebook reads made branch-local (source-only)
+
+- Removed the unconditional broad `ownedSubjectForMutation` read from the teacher subject PATCH handler. It is now loaded only inside the three remaining operations that still depend on the legacy snapshot: grading-template replacement, assessment bulk edits, and category-tree edits.
+- All previously converted PATCH operations (identity, grading-sheet display, visibility, grade correction/recall, deletion, submission/verification, roster edits, remark, category/assessment deletion, grading setup copy and grade bands) no longer pay for or depend on that broad preflight.
+- Added a source assertion to preserve this lazy boundary. The three remaining branches still require transaction-bound read/validation/write refactoring. No validation commands were run.
