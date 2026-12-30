@@ -1438,9 +1438,6 @@ export async function POST(request: Request, context: Context) {
     if (!parsed.data.attendanceType) return NextResponse.json({ error: "Choose Face-to-Face or Online for this attendance day." }, { status: 400 });
     const weekday = parsed.data.dueDate ? weekdayFromDate(parsed.data.dueDate.slice(0, 10)) : null;
     if (weekday === null) return NextResponse.json({ error: "Choose a valid date for this attendance day." }, { status: 400 });
-    if ((parsed.data.scheduleOverrideReason || "").trim().length < 4 && weekday === null) {
-      return NextResponse.json({ error: "Choose a valid date for this attendance day." }, { status: 400 });
-    }
   }
 
   try {
