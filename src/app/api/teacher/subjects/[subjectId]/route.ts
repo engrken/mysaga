@@ -4,6 +4,10 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import {
+  SchoolPrincipalContextError,
+  withSchoolSessionReadContextTransaction
+} from "@/lib/tenant-context";
 import type { Prisma } from "@/generated/prisma/client";
 import { calculateCategoryPercent, calculateFinal, calculateGradeBreakdown, equivalentFromBands, LECTURE_LAB_GRADING_TEMPLATE, LECTURE_ONLY_GRADING_TEMPLATE, LABORATORY_ONLY_GRADING_TEMPLATE, scaleGradingTemplateWeights, expectedChildAllocation, remainingChildAllocation, firstOverallocatedCategoryGroup, CLASS_REMARK_OPTIONS, normalizeRemark, isClassRemark } from "@/lib/grades";
 import { scheduleWeekdays, weekdayFromDate } from "@/lib/schedule-days";
@@ -26,12 +30,6 @@ async function lockSubjectAndReadGradeStatus(tx: Prisma.TransactionClient, subje
 async function lockDraftSubject(tx: Prisma.TransactionClient, subjectId: string, teacherId: string, schoolId: string): Promise<boolean> {
   return (await lockSubjectAndReadGradeStatus(tx, subjectId, teacherId, schoolId)) === "DRAFT";
 }
-async function ownedSubject(subjectId: string, teacherId: string, schoolId: string) {
-  return prisma.subject.findFirst({ where: { id: subjectId, teacherId, schoolId }, include: { categories: { orderBy: { sortOrder: "asc" } }, gradeBands: { orderBy: { sortOrder: "asc" } }, assessments: { orderBy: [{ categoryId: "asc" }, { sortOrder: "asc" }, { createdAt: "asc" }], include: {
-      activity: { select: { kind: true, topic: true, status: true, dueAt: true } },
-      lmsActivity: { select: { type: true, isPublished: true, dueAt: true, module: { select: { title: true } } } }
-    } }, enrollments: { orderBy: { studentName: "asc" }, include: { scores: { select: { assessmentId: true, points: true, remark: true } }, _count: { select: { gradeChangeHistory: true } } } } } });
-}
 async function ownedSubjectForMutation(subjectId: string, teacherId: string, schoolId: string) {
   return prisma.subject.findFirst({
     where: { id: subjectId, teacherId, schoolId },
@@ -47,9 +45,59 @@ async function ownedSubjectForMutation(subjectId: string, teacherId: string, sch
   });
 }
 export async function GET(_request: Request, context: Context) {
-  const teacher = await requireRole("TEACHER"); if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const { subjectId } = await context.params; const subject = await ownedSubject(subjectId, teacher.id, teacher.schoolId);
+  const teacher = await requireRole("TEACHER");
+  if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { subjectId } = await context.params;
+
+  let subjectAndDirectory;
+  try {
+    subjectAndDirectory = await withSchoolSessionReadContextTransaction({
+      id: teacher.id,
+      schoolId: teacher.schoolId,
+      role: "TEACHER",
+      sessionVersion: teacher.sessionVersion,
+      isDemo: teacher.isDemo
+    }, async tx => {
+      const subject = await tx.subject.findFirst({
+        where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
+        include: {
+          categories: { orderBy: { sortOrder: "asc" } },
+          gradeBands: { orderBy: { sortOrder: "asc" } },
+          assessments: {
+            orderBy: [{ categoryId: "asc" }, { sortOrder: "asc" }, { createdAt: "asc" }],
+            include: {
+              activity: { select: { kind: true, topic: true, status: true, dueAt: true } },
+              lmsActivity: { select: { type: true, isPublished: true, dueAt: true, module: { select: { title: true } } } }
+            }
+          },
+          enrollments: {
+            orderBy: { studentName: "asc" },
+            include: {
+              scores: { select: { assessmentId: true, points: true, remark: true } },
+              _count: { select: { gradeChangeHistory: true } }
+            }
+          }
+        }
+      });
+      if (!subject) return { subject: null, directoryNames: [] };
+      const studentNumbers = [...new Set(subject.enrollments.flatMap(enrollment =>
+        enrollment.studentNumber?.trim() ? [enrollment.studentNumber.trim()] : []
+      ))];
+      const directoryNames = studentNumbers.length ? await tx.studentDirectory.findMany({
+        where: { schoolId: subject.schoolId, studentNumber: { in: studentNumbers, mode: "insensitive" } },
+        select: { studentNumber: true, firstName: true, middleName: true, lastName: true }
+      }) : [];
+      return { subject, directoryNames };
+    });
+  } catch (error) {
+    if (error instanceof SchoolPrincipalContextError) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    throw error;
+  }
+  const { subject, directoryNames } = subjectAndDirectory;
   if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
+
   // Return teacher-entered allocations unchanged; validation is parent-budget aware.
   const categories = subject.categories;
   // Build the category tree once, then do O(1) score lookup by assessment.
@@ -76,16 +124,9 @@ export async function GET(_request: Request, context: Context) {
     })));
     return { ...enrollment, gradeChangeCount: enrollment._count.gradeChangeHistory, finalPercent };
   });
-  const studentNumbers = [...new Set(details.flatMap(enrollment =>
-    enrollment.studentNumber?.trim() ? [enrollment.studentNumber.trim()] : []
-  ))];
-  const directoryNames = studentNumbers.length ? await prisma.studentDirectory.findMany({
-    where: { schoolId: subject.schoolId, studentNumber: { in: studentNumbers, mode: "insensitive" } },
-    select: { studentNumber: true, firstName: true, middleName: true, lastName: true }
-  }) : [];
   return NextResponse.json({
     subject: { ...subject, categories, enrollments: addStudentDisplayNames(sortRosterBySurname(details, directoryNames), directoryNames) }
-  });
+  }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 const categoryValuesSchema = z.array(z.object({ id: z.string(), parentId: z.string().nullable().optional(), name: z.string().trim().min(1).max(80), weight: z.number().min(0).max(100), conversionBase: z.number().min(1).max(100), sortOrder: z.number().int().min(0).max(1000).optional() })).max(40);
