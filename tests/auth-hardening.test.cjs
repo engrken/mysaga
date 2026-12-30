@@ -140,6 +140,7 @@ test("public Quick Check revalidates identity, consumes the exact challenge and 
   assert.match(route, /emailChallengeBindingHash\(currentBinding\) !== bindingHash/);
   assert.match(route, /usedAt: \{ not: null \}/);
   assert.match(route, /currentAccount\?\.emailIdentityChangedAt/);
+  assert.match(route, /Prisma\.TransactionIsolationLevel\.Serializable/);
   assert.match(context, /export function withPublicQuickCheckContextInTransaction/);
   assert.match(context, /TENANT_CONTEXT_SETTING_NAMES\.publicQuickCheckSchoolId/);
   assert.match(context, /TENANT_CONTEXT_SETTING_NAMES\.publicQuickCheckStudentNumber/);
@@ -147,5 +148,3 @@ test("public Quick Check revalidates identity, consumes the exact challenge and 
   assert.match(context, /TENANT_CONTEXT_SETTING_NAMES\.publicEmailChallengeBindingHash/);
   assert.doesNotMatch(route, /prisma\.enrollment\./);
 });
-
-
