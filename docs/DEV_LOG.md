@@ -3605,3 +3605,12 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added a streamed 64 KiB JSON cap to `/api/lms/quizzes/[id]/attempt`; this retains room for student answer payloads while bounding the request stream and returns 413 when exceeded.
 - Added source regression tests in `tests/auth-hardening.test.cjs` and `tests/lms-quiz-result-review-api.test.mjs`.
 - Fresh automatic CI on the updated main-targeted validation head remains required; no manual workflow was dispatched.
+
+
+## 2026-12-30 — tenant-bound file download authorization
+
+- Refactored `/api/submissions/download` so attachment/submission ownership lookup and the final school/teacher/enrollment authorization check run through one `withSchoolPrincipalContextTransaction` client. R2 signing remains after the DB transaction commits.
+- Refactored `/api/lms/lesson-attachments/[id]/download` so attachment access and student prerequisite-progress lookup share one revalidated school-principal transaction. R2 object retrieval/signing remains outside the transaction.
+- Both routes now map a failed principal revalidation to 401 and no longer import/use the root Prisma client for these protected reads.
+- Added `tests/file-download-tenant-context.test.mjs` to assert transaction-bound reads, no root Prisma access and provider access after authorization.
+- Fresh GitHub Actions validation on the updated main-targeted head is required; no SAGA Neon or R2 provider operation was used.
