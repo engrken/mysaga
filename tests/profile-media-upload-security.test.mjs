@@ -186,3 +186,32 @@ test("tenant session read transaction exposes only attendance lookup delegates",
   assert.match(tenant, /readonly assessment: SelectOnlyPrismaDelegate/);
   assert.match(tenant, /readonly studentDirectory: SelectOnlyPrismaDelegate/);
 });
+
+
+test("teacher bulk score import is same-origin, bounded and generation-locked", () => {
+  const route = readFileSync("src/app/api/teacher/subjects/[subjectId]/bulk-scores/route.ts", "utf8");
+  assert.match(route, /isCrossOriginMutation\(request\)/);
+  assert.match(route, /MAX_SCORE_IMPORT_BYTES = 2 \* 1024 \* 1024/);
+  assert.match(route, /readJsonBodyLimited\(request, MAX_SCORE_IMPORT_BYTES\)/);
+  assert.match(route, /withSchoolPrincipalContextTransaction\(/);
+  assert.match(route, /sessionVersion: teacher\.sessionVersion/);
+  assert.match(route, /isDemo: teacher\.isDemo/);
+  assert.match(route, /FOR UPDATE/);
+  assert.match(route, /tx\.\$executeRaw\(Prisma\.sql/);
+  assert.match(route, /tx\.auditEvent\.create/);
+  assert.doesNotMatch(route, /request\.json\(\)/);
+  assert.doesNotMatch(route, /from ["']@\/lib\/prisma["']/);
+  assert.doesNotMatch(route, /\bprisma\s*\./);
+  const lock = route.indexOf("FOR UPDATE");
+  const subjectRead = route.indexOf("tx.subject.findFirst");
+  assert.ok(lock >= 0 && lock < subjectRead);
+});
+
+test("teacher grade history is a session-generation scoped read", () => {
+  const route = readFileSync("src/app/api/teacher/subjects/[subjectId]/grade-history/route.ts", "utf8");
+  assert.match(route, /withSchoolSessionReadContextTransaction\(/);
+  assert.match(route, /sessionVersion: teacher\.sessionVersion/);
+  assert.match(route, /tx\.enrollment\.findFirst/);
+  assert.doesNotMatch(route, /from ["']@\/lib\/prisma["']/);
+  assert.doesNotMatch(route, /\bprisma\s*\./);
+});
