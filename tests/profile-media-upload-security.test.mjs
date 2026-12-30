@@ -523,3 +523,21 @@ test("teacher grading setup copy locks both tenant subjects and copies atomicall
   assert.match(copy, /tx\.auditEvent\.create/);
   assert.doesNotMatch(copy, /\bprisma\./);
 });
+
+
+test("teacher student remark update uses a locked generation-bound principal transaction", () => {
+  const route = readFileSync("src/app/api/teacher/subjects/[subjectId]/route.ts", "utf8");
+  const patchStart = route.indexOf("export async function PATCH");
+  const remarkStart = route.indexOf('if ("remark" in input)', patchStart);
+  const deleteCategoryStart = route.indexOf('if ("deleteCategoryId" in input)', remarkStart);
+  const remark = route.slice(remarkStart, deleteCategoryStart);
+  assert.ok(remarkStart >= 0 && deleteCategoryStart > remarkStart);
+  assert.match(remark, /withSchoolPrincipalContextTransaction\(/);
+  assert.match(remark, /sessionVersion: teacher\.sessionVersion/);
+  assert.match(remark, /isDemo: teacher\.isDemo/);
+  assert.match(remark, /lockDraftSubject\(tx/);
+  assert.match(remark, /tx\.enrollment\.findFirst/);
+  assert.match(remark, /tx\.enrollment\.update/);
+  assert.match(remark, /tx\.auditEvent\.create/);
+  assert.doesNotMatch(remark, /\bprisma\./);
+});
