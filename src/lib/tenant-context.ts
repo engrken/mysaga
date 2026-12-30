@@ -846,7 +846,7 @@ export function withSchoolPrincipalContextTransaction<TResult>(
 
 type SelectOnlyPrismaDelegate<T> = Pick<
   T,
-  Extract<keyof T, "findFirst" | "findUnique" | "findMany" | "count">
+  Extract<keyof T, "findFirst" | "findUnique" | "findMany" | "count" | "groupBy">
 >;
 
 export type SchoolSessionReadTransaction = {
@@ -859,6 +859,9 @@ export type SchoolSessionReadTransaction = {
   readonly lmsQuizAttempt: SelectOnlyPrismaDelegate<Prisma.TransactionClient["lmsQuizAttempt"]>;
   readonly classActivityAttachment: SelectOnlyPrismaDelegate<Prisma.TransactionClient["classActivityAttachment"]>;
   readonly enrollment: SelectOnlyPrismaDelegate<Prisma.TransactionClient["enrollment"]>;
+  readonly quizAttempt: SelectOnlyPrismaDelegate<Prisma.TransactionClient["quizAttempt"]>;
+  readonly bankQuestion: SelectOnlyPrismaDelegate<Prisma.TransactionClient["bankQuestion"]>;
+  readonly score: SelectOnlyPrismaDelegate<Prisma.TransactionClient["score"]>;
 };
 
 /**
