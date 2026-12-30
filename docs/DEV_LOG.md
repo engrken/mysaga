@@ -3650,3 +3650,9 @@ The all-user rollout remains the release target: all regular authenticated teach
 
 - The latest type-check showed two lesson-download failure returns still lacked the explicit `ok: false` discriminator. Both teacher-ownership failure and incomplete-prerequisite failure now return the discriminated shape.
 - This closes the remaining TypeScript union mismatch in the route result. Fresh CI on the next head is required.
+
+
+## 2026-12-30 — submission download lint correction
+
+- Replaced two never-reassigned `let` declarations with `const` in the transaction-bound submission download handler after CI lint flagged `prefer-const`.
+- The latest run already passed the LMS regression suite, Prisma schema validation, TypeScript type-check and integration checks; rerun lint/build and all main-targeted checks on the corrected head.
