@@ -3832,3 +3832,9 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Preserved the required external cleanup ordering: Drive permission entitlement reconciliation and Google Chat member removal occur before the subject cascade so the provider entitlement evidence is still available.
 - Final deletion re-locks and rechecks the exact teacher-owned Subject in the signed principal transaction, requires DRAFT state, and writes the audit event plus exact tenant-scoped delete atomically. Demo deletion is rejected by the helper.
 - Added source-contract coverage. External cleanup may already have succeeded if the final DB transaction later fails; the class remains present and retry/reconciliation is required. No validation commands were run.
+
+## 2026-12-30 — Teacher grade submission validation moved into principal transaction (source-only)
+
+- `PATCH submitGrades` now locks the exact teacher-owned Subject and reads the current grade status, categories, assessments, enrollment score completeness, open graded activities and pending assignment/quiz review counts inside the signed session-generation-bound principal transaction.
+- Allocation/leaf-category/item-weight/missing-score checks and pending-work gates are evaluated against that locked snapshot. Subject submission state and audit event commit atomically.
+- The broad root-Prisma subject read is deferred until the separate Registrar verification operation. Added source-contract coverage; validation remains deferred.
