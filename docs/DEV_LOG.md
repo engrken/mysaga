@@ -3768,3 +3768,9 @@ The all-user rollout remains the release target: all regular authenticated teach
 - `POST /api/teacher/subjects/[subjectId]/iso-export` now rejects cross-origin browser mutations and uses a streamed 600,000-byte JSON ceiling; the prior Content-Length-only check and unbounded `request.json()` path were removed.
 - The exact teacher/school subject, categories, grade bands, assessments, roster, scores and student-directory enrichment are loaded through one select-only session-generation-bound school transaction. The Python workbook-generator call remains after the read transaction and receives only the constructed export payload.
 - Added source-contract assertions. No tests/build/typecheck/lint/workflow or provider/Production activity was performed.
+
+## 2026-12-30 — Main teacher gradebook GET moved to scoped read transaction (source-only)
+
+- `GET /api/teacher/subjects/[subjectId]` now reads the exact teacher/school subject, category tree, grade bands, assessments, roster, scores, grade-history counts and student-directory enrichment through one select-only school-session transaction with signed session-generation validation.
+- Removed the old root-Prisma `ownedSubject` helper from this read path and set the gradebook response to private/no-store. The PATCH and POST methods in this large route remain separate open work; their current root-Prisma preflight/mutation and unbounded JSON paths have not been certified by this GET change.
+- Added source-contract coverage for the GET method only. No validation commands, workflows, Neon/Production access, merge or deployment were performed.
