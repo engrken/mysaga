@@ -43,3 +43,13 @@ test("profile password and email changes reject oversized or malformed JSON befo
     assert.match(route, /status: 413/);
   }
 });
+
+
+test("profile security OTP issuance is protected by a streamed JSON body cap", () => {
+  const route = read("src/app/api/profile/security-otp/route.ts");
+  assert.match(route, /readJsonBodyLimited\(request, PROFILE_SECURITY_OTP_BODY_LIMIT\)/);
+  assert.match(route, /RequestBodyTooLargeError/);
+  assert.match(route, /InvalidRequestBodyError/);
+  assert.doesNotMatch(route, /request\.json\(/);
+  assert.match(route, /status: 413/);
+});
