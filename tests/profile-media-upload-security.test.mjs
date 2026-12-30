@@ -64,3 +64,25 @@ test("assignment submission mutation rejects cross-origin requests before body p
   assert.match(route, /isCrossOriginMutation\(request\)/);
   assert.ok(route.indexOf("isCrossOriginMutation(request)") < route.indexOf("readJsonBodyLimited(request, MAX_SUBMISSION_REQUEST_BYTES)"));
 });
+
+
+test("teacher activity mutations reject cross-origin requests and bound POST/DELETE bodies", () => {
+  const route = readFileSync("src/app/api/teacher/activities/route.ts", "utf8");
+  assert.match(route, /isCrossOriginMutation\(request\)/);
+  assert.match(route, /readJsonBodyLimited\(request, MAX_ACTIVITY_REQUEST_BYTES\)/);
+  assert.match(route, /MAX_ACTIVITY_REQUEST_BYTES = 1024 \* 1024/);
+  assert.match(route, /readJsonBodyLimited\(request, MAX_ACTIVITY_DELETE_REQUEST_BYTES\)/);
+  assert.match(route, /MAX_ACTIVITY_DELETE_REQUEST_BYTES = 2048/);
+  assert.doesNotMatch(route, /request\.json\(\)/);
+});
+
+test("profile PATCH and LMS quiz submission reject cross-origin mutations before parsing", () => {
+  const profile = readFileSync("src/app/api/profile/route.ts", "utf8");
+  const quiz = readFileSync("src/app/api/lms/quizzes/[id]/submit/route.ts", "utf8");
+  assert.match(profile, /isCrossOriginMutation\(request\)/);
+  assert.match(profile, /readJsonBodyLimited\(request, MAX_PROFILE_REQUEST_BYTES\)/);
+  assert.match(quiz, /isCrossOriginMutation\(request\)/);
+  assert.match(quiz, /readJsonBodyLimited\(request, 4 \* 1024\)/);
+  assert.ok(profile.indexOf("isCrossOriginMutation(request)") < profile.indexOf("readJsonBodyLimited(request, MAX_PROFILE_REQUEST_BYTES)"));
+  assert.ok(quiz.indexOf("isCrossOriginMutation(request)") < quiz.indexOf("readJsonBodyLimited(request, 4 * 1024)"));
+});
