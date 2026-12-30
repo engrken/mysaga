@@ -72,6 +72,7 @@ export async function GET(_request: Request, context: Context) {
       sessionVersion: teacher.sessionVersion,
       isDemo: teacher.isDemo
     }, async tx => {
+      await tx.$queryRaw`SELECT id FROM "Subject" WHERE id = ${subjectId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId} FOR UPDATE`;
       const subject = await tx.subject.findFirst({
         where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
         select: {
@@ -157,6 +158,7 @@ export async function POST(request: Request, context: Context) {
       sessionVersion: teacher.sessionVersion,
       isDemo: teacher.isDemo
     }, async tx => {
+      await tx.$queryRaw`SELECT id FROM "Subject" WHERE id = ${subjectId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId} FOR UPDATE`;
       const subject = await tx.subject.findFirst({
         where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
         select: {
@@ -201,18 +203,6 @@ export async function POST(request: Request, context: Context) {
         return {
           error: "This category uses individual item weights. Configure the attendance category before adding a meeting.",
           status: 400 as const
-        };
-      }
-
-      await tx.$queryRaw`SELECT id FROM "Subject" WHERE id = ${subjectId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId} FOR UPDATE`;
-      const currentSubject = await tx.subject.findFirst({
-        where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
-        select: { gradeStatus: true }
-      });
-      if (!currentSubject || currentSubject.gradeStatus !== "DRAFT") {
-        return {
-          error: "The class grade record was submitted before the attendance day could be created. Recall it to Draft before editing attendance.",
-          status: 409 as const
         };
       }
 
@@ -297,18 +287,6 @@ export async function PUT(request: Request, context: Context) {
       }
 
       // Serialize this batch against grade finalization and all other score writes.
-      await tx.$queryRaw`SELECT id FROM "Subject" WHERE id = ${subjectId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId} FOR UPDATE`;
-      const currentSubject = await tx.subject.findFirst({
-        where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
-        select: { gradeStatus: true }
-      });
-      if (!currentSubject || currentSubject.gradeStatus !== "DRAFT") {
-        return {
-          error: "The class grade record was submitted before attendance changes could be saved. Recall it to Draft before editing attendance.",
-          status: 409 as const
-        };
-      }
-
       // Keep one parameterized SQL upsert for the batch; do not fan out one
       // Prisma write per student.
       const values = changes.map(change =>
