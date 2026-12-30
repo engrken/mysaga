@@ -428,3 +428,8 @@ The student and teacher Drive attachment verification endpoints now enforce same
 
 - `PATCH verifyGrades` locks/re-reads exact subject state and enrollment IDs inside the signed session-generation-bound principal transaction; expected submittedAt validation, VERIFIED state update, audit event and verification-email outbox creation are atomic.
 - Email dispatch occurs only after commit. No root-Prisma tenant read/write remains in this operation.
+
+## Teacher roster update — source checkpoint
+
+- `PATCH updateEnrollment`: exact Subject lock, DRAFT state, roster target/duplicate validation, matching active student lookup, enrollment identity update and audit event use one signed principal transaction.
+- Drive permission reconciliation for the old student and sync for the new student remain post-commit; directory display-name enrichment is session-generation-bound. No root-Prisma tenant read/write remains in this operation.
