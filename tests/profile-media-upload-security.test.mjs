@@ -481,3 +481,24 @@ test("teacher enrollment update validates and writes inside the locked tenant tr
   assert.match(update, /syncStudentClassMaterialDrivePermissions/);
   assert.doesNotMatch(update, /\bprisma\./);
 });
+
+
+test("teacher roster removal holds the scoped principal transaction across Chat removal and compensates failure", () => {
+  const route = readFileSync("src/app/api/teacher/subjects/[subjectId]/route.ts", "utf8");
+  const patchStart = route.indexOf("export async function PATCH");
+  const removeStart = route.indexOf('if ("deleteEnrollmentId" in input)', patchStart);
+  const copyStart = route.indexOf('if ("copyGradingFromSubjectId" in input)', removeStart);
+  const removal = route.slice(removeStart, copyStart);
+  assert.ok(removeStart >= 0 && copyStart > removeStart);
+  assert.match(removal, /withSchoolPrincipalContextTransaction\(/);
+  assert.match(removal, /sessionVersion: teacher\.sessionVersion/);
+  assert.match(removal, /isDemo: teacher\.isDemo/);
+  assert.match(removal, /lockDraftSubject\(tx/);
+  assert.match(removal, /tx\.enrollment\.findFirst/);
+  assert.match(removal, /removeGoogleChatEnrollment/);
+  assert.match(removal, /tx\.enrollment\.deleteMany/);
+  assert.match(removal, /tx\.auditEvent\.create/);
+  assert.match(removal, /restoreGoogleChatMembership/);
+  assert.match(removal, /reconcileGoogleDrivePermissionEntitlements/);
+  assert.doesNotMatch(removal, /\bprisma\./);
+});
