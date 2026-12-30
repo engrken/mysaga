@@ -267,6 +267,7 @@ export async function PUT(request: Request, context: Context) {
       sessionVersion: teacher.sessionVersion,
       isDemo: teacher.isDemo
     }, async tx => {
+      await tx.$queryRaw`SELECT id FROM "Subject" WHERE id = ${subjectId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId} FOR UPDATE`;
       const subject = await tx.subject.findFirst({
         where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
         select: {
