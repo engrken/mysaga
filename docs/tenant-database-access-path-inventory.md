@@ -414,3 +414,9 @@ Upload URL issuance for all six private R2 namespaces now checks same-origin and
 ## 2026-12-30 — Teacher gradebook GET database path update
 
 - The main teacher gradebook GET now performs subject and student-directory reads through the session-generation-bound select-only transaction. PATCH/POST remain unreviewed for this change and continue as separate open paths.
+
+## 2026-12-30 — Teacher subject PATCH tenant access-path updates
+
+- Class identity/schedule changes, grading-sheet component updates and student grade visibility changes now use the signed session-generation-bound principal transaction; each rechecks exact teacher/school ownership after acquiring the Subject lock.
+- Same-school Class ID duplicate validation is serialized by locking the School row before the Subject row.
+- These three PATCH operations no longer depend on the legacy root-Prisma subject preflight. Other PATCH/POST operations are tracked separately.
