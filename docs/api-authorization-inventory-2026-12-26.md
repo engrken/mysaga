@@ -304,3 +304,11 @@ The earlier entries above describing quiz item analysis as an outstanding root-P
 ### Submission download lint correction — 2026-12-30
 
 - Replaced never-reassigned fileKey/fileName `let` declarations with `const` after CI's focused ESLint job reported `prefer-const`. No authorization or runtime behavior changed. Revalidate the new head.
+
+
+### Google class-invitation initiation transaction — 2026-12-30
+
+- `/api/auth/google/class-invitation` now performs the candidate Subject revalidation and StudentSchoolRemoval, StudentDirectory and User reads in one read-only transaction bound to the invitation digest, exact school ID and normalized student number.
+- The initial invitation-hash lookup only discovers the school selector. The scoped transaction rechecks the invitation digest, school, expiry and DRAFT status before roster/account reads.
+- Root Prisma data reads have been removed from this route; a source-contract test asserts the transaction and selector bindings.
+- Still required: synthetic PostgreSQL negative tests proving invitation/school/student selector mismatch and cross-tenant isolation, then full exact-head validation. This focused change does not close the remaining 128-handler, Server Action, raw SQL, OAuth callback or worker inventory.
