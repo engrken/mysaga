@@ -712,13 +712,13 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
       "CREATE TEMP TABLE class_invitation_enrollment_probe (user_id text NOT NULL, school_id text NOT NULL, subject_id text NOT NULL, invitation_hash text NOT NULL, PRIMARY KEY (user_id, subject_id)) ON COMMIT PRESERVE ROWS"
     );
     await pool.query(
-      "CREATE TEMP TABLE class_invitation_removal_snapshot_probe (id text PRIMARY KEY, school_id text NOT NULL, student_number text NOT NULL, restored_at timestamptz) ON COMMIT PRESERVE ROWS"
+      "CREATE TEMP TABLE class_invitation_removal_snapshot_probe (id text PRIMARY KEY, invitation_hash text NOT NULL, school_id text NOT NULL, student_number text NOT NULL, restored_at timestamptz) ON COMMIT PRESERVE ROWS"
     );
     await pool.query(
-      "CREATE TEMP TABLE class_invitation_directory_snapshot_probe (school_id text NOT NULL, student_number text NOT NULL, email text NOT NULL, PRIMARY KEY (school_id, student_number)) ON COMMIT PRESERVE ROWS"
+      "CREATE TEMP TABLE class_invitation_directory_snapshot_probe (invitation_hash text NOT NULL, school_id text NOT NULL, student_number text NOT NULL, email text NOT NULL, PRIMARY KEY (school_id, student_number)) ON COMMIT PRESERVE ROWS"
     );
     await pool.query(
-      "CREATE TEMP TABLE class_invitation_account_snapshot_probe (user_id text PRIMARY KEY, school_id text NOT NULL, student_number text NOT NULL, email text NOT NULL, disabled boolean NOT NULL DEFAULT false, role text NOT NULL) ON COMMIT PRESERVE ROWS"
+      "CREATE TEMP TABLE class_invitation_account_snapshot_probe (user_id text PRIMARY KEY, invitation_hash text NOT NULL, school_id text NOT NULL, student_number text NOT NULL, email text NOT NULL, disabled boolean NOT NULL DEFAULT false, role text NOT NULL) ON COMMIT PRESERVE ROWS"
     );
     const classInviteHash = "f".repeat(64);
     const classInviteHashOther = "9".repeat(64);
@@ -737,21 +737,24 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
       "('class-user-c', 'school-a', 'other@example.invalid', 'STUDENT', 'password-c', 'Student C', 'A-003')"
     );
     await pool.query(
-      "INSERT INTO pg_temp.class_invitation_removal_snapshot_probe (id, school_id, student_number, restored_at) VALUES " +
-      "('removal-a', 'school-a', 'A-001', NULL), ('removal-b', 'school-b', 'A-001', NULL), " +
-      "('removal-restored', 'school-a', 'A-001', NOW())"
+      "INSERT INTO pg_temp.class_invitation_removal_snapshot_probe (id, invitation_hash, school_id, student_number, restored_at) VALUES " +
+      "('removal-a', $1, 'school-a', 'A-001', NULL), ('removal-b', $2, 'school-b', 'A-001', NULL), " +
+      "('removal-restored', $1, 'school-a', 'A-001', NOW())",
+      [classInviteHash, classInviteHashOther]
     );
     await pool.query(
-      "INSERT INTO pg_temp.class_invitation_directory_snapshot_probe (school_id, student_number, email) VALUES " +
-      "('school-a', 'A-001', 'student@example.invalid'), ('school-b', 'A-001', 'student@example.invalid'), " +
-      "('school-a', 'A-003', 'other@example.invalid')"
+      "INSERT INTO pg_temp.class_invitation_directory_snapshot_probe (invitation_hash, school_id, student_number, email) VALUES " +
+      "($1, 'school-a', 'A-001', 'student@example.invalid'), ($2, 'school-b', 'A-001', 'student@example.invalid'), " +
+      "($1, 'school-a', 'A-003', 'other@example.invalid')",
+      [classInviteHash, classInviteHashOther]
     );
     await pool.query(
-      "INSERT INTO pg_temp.class_invitation_account_snapshot_probe (user_id, school_id, student_number, email, disabled, role) VALUES " +
-      "('class-user-a', 'school-a', 'A-001', 'student@example.invalid', false, 'STUDENT'), " +
-      "('class-user-b', 'school-b', 'A-001', 'student@example.invalid', false, 'STUDENT'), " +
-      "('class-user-c', 'school-a', 'A-003', 'other@example.invalid', false, 'STUDENT'), " +
-      "('class-user-d', 'school-a', 'A-004', 'disabled@example.invalid', true, 'STUDENT')"
+      "INSERT INTO pg_temp.class_invitation_account_snapshot_probe (user_id, invitation_hash, school_id, student_number, email, disabled, role) VALUES " +
+      "('class-user-a', $1, 'school-a', 'A-001', 'student@example.invalid', false, 'STUDENT'), " +
+      "('class-user-b', $2, 'school-b', 'A-001', 'student@example.invalid', false, 'STUDENT'), " +
+      "('class-user-c', $1, 'school-a', 'A-003', 'other@example.invalid', false, 'STUDENT'), " +
+      "('class-user-d', $1, 'school-a', 'A-004', 'disabled@example.invalid', true, 'STUDENT')",
+      [classInviteHash, classInviteHashOther]
     );
     await pool.query(
       "INSERT INTO pg_temp.class_invitation_challenge_probe (id, binding_hash, code_hash) VALUES ($1, $2, 'code-hash-a')",
@@ -795,18 +798,21 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
     );
     await pool.query(
       "CREATE POLICY class_invitation_removal_snapshot_probe_isolation ON class_invitation_removal_snapshot_probe " +
-      "USING (school_id = NULLIF(current_setting('app.current_public_class_invitation_school_id', true), '') " +
+      "USING (invitation_hash = NULLIF(current_setting('app.current_public_class_invitation_hash', true), '') " +
+      "AND school_id = NULLIF(current_setting('app.current_public_class_invitation_school_id', true), '') " +
       "AND student_number = NULLIF(current_setting('app.current_public_class_invitation_student_number', true), '') " +
       "AND restored_at IS NULL)"
     );
     await pool.query(
       "CREATE POLICY class_invitation_directory_snapshot_probe_isolation ON class_invitation_directory_snapshot_probe " +
-      "USING (school_id = NULLIF(current_setting('app.current_public_class_invitation_school_id', true), '') " +
+      "USING (invitation_hash = NULLIF(current_setting('app.current_public_class_invitation_hash', true), '') " +
+      "AND school_id = NULLIF(current_setting('app.current_public_class_invitation_school_id', true), '') " +
       "AND student_number = NULLIF(current_setting('app.current_public_class_invitation_student_number', true), ''))"
     );
     await pool.query(
       "CREATE POLICY class_invitation_account_snapshot_probe_isolation ON class_invitation_account_snapshot_probe " +
-      "USING (school_id = NULLIF(current_setting('app.current_public_class_invitation_school_id', true), '') " +
+      "USING (invitation_hash = NULLIF(current_setting('app.current_public_class_invitation_hash', true), '') " +
+      "AND school_id = NULLIF(current_setting('app.current_public_class_invitation_school_id', true), '') " +
       "AND student_number = NULLIF(current_setting('app.current_public_class_invitation_student_number', true), ''))"
     );
     await pool.query(
@@ -916,6 +922,47 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
     });
     assert.deepEqual(disabledAccountSnapshot, [{ user_id: "class-user-d", disabled: true }],
       "The scoped snapshot must still see a disabled same-school account so the application can return its explicit disabled-account result.");
+
+    const wrongInvitationHashSnapshot = await runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+      return withTransactionLocalTenantContext(
+        async callback => callback(transaction),
+        classInviteHashOther,
+        TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationHash,
+        async inviteTx => withTransactionLocalTenantContext(
+          async callback => callback(inviteTx),
+          "school-a",
+          TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationSchoolId,
+          async schoolTx => withTransactionLocalTenantContext(
+            async callback => callback(schoolTx),
+            "A-001",
+            TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationStudentNumber,
+            async studentTx => {
+              await studentTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+              const subjects = await studentTx.$queryRawUnsafe(
+                "SELECT subject_id FROM pg_temp.class_invitation_probe"
+              );
+              const removals = await studentTx.$queryRawUnsafe(
+                "SELECT id FROM pg_temp.class_invitation_removal_snapshot_probe"
+              );
+              const directory = await studentTx.$queryRawUnsafe(
+                "SELECT student_number FROM pg_temp.class_invitation_directory_snapshot_probe"
+              );
+              const accounts = await studentTx.$queryRawUnsafe(
+                "SELECT user_id FROM pg_temp.class_invitation_account_snapshot_probe"
+              );
+              return { subjects, removals, directory, accounts };
+            }
+          )
+        )
+      );
+    });
+    assert.deepEqual(wrongInvitationHashSnapshot, {
+      subjects: [{ subject_id: "subject-class-b" }],
+      removals: [],
+      directory: [],
+      accounts: []
+    }, "The wrong invitation digest must not unlock selected-school roster/account records.");
 
     const wrongSchoolClassSnapshot = await runTransaction(async transaction => {
       await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
