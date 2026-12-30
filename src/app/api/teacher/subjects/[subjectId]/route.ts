@@ -1253,23 +1253,56 @@ export async function PATCH(request: Request, context: Context) {
       throw error;
     }
   }
+  if ("deleteAssessmentId" in input) {
+    const assessmentId = z.string().safeParse(input.deleteAssessmentId);
+    if (!assessmentId.success) return NextResponse.json({ error: "Choose an assessment to remove." }, { status: 400 });
+    try {
+      const result = await withSchoolPrincipalContextTransaction({
+        id: teacher.id,
+        schoolId: teacher.schoolId,
+        role: "TEACHER",
+        sessionVersion: teacher.sessionVersion,
+        isDemo: teacher.isDemo
+      }, async tx => {
+        if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) {
+          return { error: "The class was submitted before the assessment could be removed. Recall it to Draft and retry.", status: 409 as const };
+        }
+        const assessment = await tx.assessment.findFirst({
+          where: { id: assessmentId.data, subjectId },
+          select: {
+            id: true,
+            activity: { select: { id: true } },
+            lmsActivity: { select: { id: true } }
+          }
+        });
+        if (!assessment) return { error: "Assessment not found.", status: 404 as const };
+        if (assessment.activity || assessment.lmsActivity) {
+          return {
+            error: "This assessment is linked to a Learning Management item. Remove the learning item first so its submissions and gradebook scores remain consistent.",
+            status: 409 as const
+          };
+        }
+        const deleted = await tx.assessment.deleteMany({ where: { id: assessment.id, subjectId } });
+        if (!deleted.count) return { error: "Assessment not found.", status: 404 as const };
+        await tx.auditEvent.create({
+          data: {
+            actorId: teacher.id,
+            action: "deleted assessment and its associated score records",
+            entity: "assessment",
+            entityId: assessment.id
+          }
+        });
+        return { ok: true as const };
+      });
+      if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });
+      return NextResponse.json({ ok: true });
+    } catch (error) {
+      if (error instanceof SchoolPrincipalContextError) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      throw error;
+    }
+  }
   const subject = await ownedSubjectForMutation(subjectId, teacher.id, teacher.schoolId);
   if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
-  if ("deleteAssessmentId" in input) {
-    const assessmentId = z.string().safeParse(input.deleteAssessmentId); if (!assessmentId.success) return NextResponse.json({ error: "Choose an assessment to remove." }, { status: 400 });
-    const assessment = subject.assessments.find(item => item.id === assessmentId.data);
-    if (!assessment) return NextResponse.json({ error: "Assessment not found." }, { status: 404 });
-    if (assessment.activity || assessment.lmsActivity) return NextResponse.json({ error: "This assessment is linked to a Learning Management item. Remove the learning item first so its submissions and gradebook scores remain consistent." }, { status: 409 });
-    const deleted = await prisma.$transaction(async tx => {
-      if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return false;
-      const result = await tx.assessment.deleteMany({ where: { id: assessment.id, subjectId } });
-      if (!result.count) return false;
-      await tx.auditEvent.create({ data: { actorId: teacher.id, action: "deleted assessment and its associated score records", entity: "assessment", entityId: assessment.id } });
-      return true;
-    });
-    if (!deleted) return NextResponse.json({ error: "The class was submitted before the assessment could be removed. Recall it to Draft and retry." }, { status: 409 });
-    return NextResponse.json({ ok: true });
-  }
   if ("assessmentItems" in input) {
     const parsed = assessmentUpdatesSchema.safeParse(input); if (!parsed.success) return NextResponse.json({ error: "Check assessment names, maximum points, and item weights." }, { status: 400 });
     const items = parsed.data.assessmentItems;
