@@ -3729,3 +3729,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Migrated exact class ownership/grade-state and teacher Google Drive connection reads into the select-only school transaction bound to the signed session generation. Google token retrieval and resumable upload-session creation remain outside the DB transaction.
 - Extended the read-only transaction type with the Google Drive connection delegate and added source-contract assertions for origin, body size, session scope and no root-Prisma reads.
 - No tests, lint, typecheck, build, Actions, CircleCI, Neon, Drive permissions, secrets, merge or deployment were run/changed.
+
+
+## 2026-12-30 — Teacher announcement mutation hardening
+
+- Replaced unbounded JSON parsing in PATCH /api/teacher/announcements/[announcementId] with a 16 KiB streamed request limit.
+- Added same-origin enforcement to PATCH and DELETE. Both now resolve exact school, author and subject ownership and perform their update/delete inside the same signed session-generation-bound school-principal transaction.
+- Added source-contract assertions for both origin guards, body ceiling, transaction wrappers and absence of root-Prisma operations.
+- No tests, lint, typecheck, build, Actions, CircleCI, Neon, secrets, merge or deployment were run/changed.
