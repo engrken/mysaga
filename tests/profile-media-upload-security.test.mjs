@@ -599,3 +599,22 @@ test("teacher grade-band updates validate ownership and persist under the princi
   assert.match(bands, /tx\.auditEvent\.create/);
   assert.doesNotMatch(bands, /\bprisma\./);
 });
+
+
+test("legacy gradebook snapshots are loaded only inside the three operations that still need them", () => {
+  const route = readFileSync("src/app/api/teacher/subjects/[subjectId]/route.ts", "utf8");
+  const patchStart = route.indexOf("export async function PATCH");
+  const postStart = route.indexOf("export async function POST");
+  const patch = route.slice(patchStart, postStart);
+  assert.equal((patch.match(/const subject = await ownedSubjectForMutation\(subjectId, teacher\.id, teacher\.schoolId\)/g) || []).length, 3);
+  const templateStart = patch.indexOf('if (["LECTURE_ONLY"');
+  const remarkStart = patch.indexOf('if ("remark" in input)');
+  const assessmentItemsStart = patch.indexOf('if ("assessmentItems" in input)');
+  const gradeBandsStart = patch.indexOf('if ("gradeBands" in input)');
+  const categoriesStart = patch.indexOf('if ("categories" in input)');
+  assert.ok(patch.indexOf("const subject = await ownedSubjectForMutation", templateStart) > templateStart);
+  assert.ok(patch.indexOf("const subject = await ownedSubjectForMutation", assessmentItemsStart) > assessmentItemsStart);
+  assert.ok(patch.indexOf("const subject = await ownedSubjectForMutation", categoriesStart) > categoriesStart);
+  assert.ok(remarkStart > templateStart);
+  assert.ok(gradeBandsStart > assessmentItemsStart);
+});
