@@ -53,3 +53,11 @@ test("profile security OTP issuance is protected by a streamed JSON body cap", (
   assert.doesNotMatch(route, /request\.json\(/);
   assert.match(route, /status: 413/);
 });
+
+
+test("failed profile OTP delivery only cleans up the OTP created by that request", () => {
+  const route = read("src/app/api/profile/security-otp/route.ts");
+  assert.match(route, /const otp = await prisma\.\$transaction/);
+  assert.match(route, /return tx\.securityOtp\.create/);
+  assert.match(route, /where: \{ id: otp\.id, userId: user\.id, purpose, target, usedAt: null \}/);
+});
