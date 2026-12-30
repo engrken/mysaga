@@ -268,3 +268,32 @@ test("teacher score mutation rejects cross-origin requests before parsing", () =
   assert.ok(route.indexOf("isCrossOriginMutation(request)") < route.indexOf("readJsonBodyLimited(request, 2048)"));
   assert.doesNotMatch(route, /\bprisma\s*\./);
 });
+
+
+test("teacher subject identity, grade-sheet and visibility mutations use scoped principal transactions", () => {
+  const route = readFileSync("src/app/api/teacher/subjects/[subjectId]/route.ts", "utf8");
+  const patchStart = route.indexOf("export async function PATCH");
+  const postStart = route.indexOf("export async function POST");
+  const patch = route.slice(patchStart, postStart);
+  const identityStart = patch.indexOf('if ("updateSubject" in input)');
+  const componentsStart = patch.indexOf('if ("saveGradeSheetComponents" in input)');
+  const visibilityStart = patch.indexOf('if ("setStudentVisibility" in input)');
+  const gradeChangeStart = patch.indexOf('if ("gradeChange" in input)');
+  assert.ok(identityStart >= 0 && componentsStart > identityStart && visibilityStart > componentsStart && gradeChangeStart > visibilityStart);
+
+  for (const section of [
+    patch.slice(identityStart, componentsStart),
+    patch.slice(componentsStart, visibilityStart),
+    patch.slice(visibilityStart, gradeChangeStart)
+  ]) {
+    assert.match(section, /withSchoolPrincipalContextTransaction\(/);
+    assert.match(section, /sessionVersion: teacher\.sessionVersion/);
+    assert.match(section, /isDemo: teacher\.isDemo/);
+    assert.match(section, /tx\.auditEvent\.create/);
+    assert.doesNotMatch(section, /\bprisma\./);
+  }
+  assert.match(patch.slice(identityStart, componentsStart), /FROM "School" WHERE id = .* FOR UPDATE/);
+  assert.match(patch.slice(identityStart, componentsStart), /tx\.subject\.findFirst/);
+  assert.match(patch.slice(componentsStart, visibilityStart), /tx\.subject\.findFirst/);
+  assert.match(patch.slice(visibilityStart, gradeChangeStart), /tx\.subject\.findFirst/);
+});
