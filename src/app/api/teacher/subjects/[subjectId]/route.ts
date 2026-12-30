@@ -1113,8 +1113,12 @@ export async function POST(request: Request, context: Context) {
   });
   if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
   if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "This class record is locked after grade submission. Recall it to Draft before adding students, assessments, or grading categories." }, { status: 409 });
-  const input = await request.json().catch(() => null);
-  if (!input || typeof input !== "object" || Array.isArray(input)) return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  const parsedBody = await readSubjectMutationBody(request);
+  if (parsedBody.response) return parsedBody.response;
+  const input = parsedBody.input;
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  }
   if ("category" in input) {
     const parsed = newCategorySchema.safeParse(input.category);
     if (!parsed.success) return NextResponse.json({ error: "Provide a valid subcategory name and weight." }, { status: 400 });
