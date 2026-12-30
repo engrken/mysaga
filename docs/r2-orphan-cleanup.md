@@ -57,3 +57,8 @@ Official references (checked 2026-12-26):
 - The R2 credentials were configured as secrets. Do not retrieve or print their values. Confirm the Cloudflare API token is limited to the intended bucket and has only the required ListBucket access for the allowlisted prefixes and DeleteObject access for the manually approved cleanup task.
 - Cloudflare bucket-level size limits, lifecycle configuration, retention policy, public-access state, and token scope cannot be verified through the connected Vercel/GitHub integrations. They require a Cloudflare-side read-only review.
 - No automatic cron, scheduled workflow, or background cleanup is added. No object was listed or deleted during this source change.
+
+
+## 2026-12-31 — non-decrypted Vercel environment metadata
+
+A targeted metadata read (without requesting decrypted values) confirms Production and Preview entries exist for `R2_ENDPOINT`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`. It does not establish their correctness, bucket scope or provider permissions. The SAGA Vercel environment response was capped at 101 entries and was not a complete inventory; `R2_BUCKET_NAME` presence remains unresolved. No Cloudflare credential, endpoint value, bucket setting, Neon resource or R2 object was accessed or changed. The exact bucket, bucket-scoped token permissions, public-access setting, lifecycle/retention/versioning and finite storage controls remain Cloudflare-side review items.
