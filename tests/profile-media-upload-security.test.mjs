@@ -297,3 +297,26 @@ test("teacher subject identity, grade-sheet and visibility mutations use scoped 
   assert.match(patch.slice(componentsStart, visibilityStart), /tx\.subject\.findFirst/);
   assert.match(patch.slice(visibilityStart, gradeChangeStart), /tx\.subject\.findFirst/);
 });
+
+
+test("teacher category creation validates and writes under the locked principal transaction", () => {
+  const route = readFileSync("src/app/api/teacher/subjects/[subjectId]/route.ts", "utf8");
+  const start = route.indexOf("export async function POST");
+  const studentsStart = route.indexOf('if ("students" in input)', start);
+  const post = route.slice(start);
+  const categoryStart = post.indexOf('if ("category" in input)');
+  const categoryEnd = post.indexOf('const subject = await prisma.subject.findFirst', categoryStart);
+  const category = post.slice(categoryStart, categoryEnd);
+  assert.ok(categoryStart >= 0 && categoryEnd > categoryStart);
+  assert.match(category, /withSchoolPrincipalContextTransaction\(/);
+  assert.match(category, /sessionVersion: teacher\.sessionVersion/);
+  assert.match(category, /isDemo: teacher\.isDemo/);
+  assert.match(category, /FOR UPDATE/);
+  assert.match(category, /tx\.subject\.findFirst/);
+  assert.match(category, /tx\.gradeCategory\.create/);
+  assert.match(category, /tx\.gradeCategory\.update/);
+  assert.match(category, /tx\.auditEvent\.create/);
+  assert.doesNotMatch(category, /\bprisma\./);
+  assert.ok(studentsStart > start);
+  assert.ok(post.indexOf("const subject = await prisma.subject.findFirst") > categoryStart);
+});
