@@ -3774,3 +3774,9 @@ The all-user rollout remains the release target: all regular authenticated teach
 - `GET /api/teacher/subjects/[subjectId]` now reads the exact teacher/school subject, category tree, grade bands, assessments, roster, scores, grade-history counts and student-directory enrichment through one select-only school-session transaction with signed session-generation validation.
 - Removed the old root-Prisma `ownedSubject` helper from this read path and set the gradebook response to private/no-store. The PATCH and POST methods in this large route remain separate open work; their current root-Prisma preflight/mutation and unbounded JSON paths have not been certified by this GET change.
 - Added source-contract coverage for the GET method only. No validation commands, workflows, Neon/Production access, merge or deployment were performed.
+
+## 2026-12-30 — Teacher subject PATCH/POST request boundary (source-only, deeper transaction review open)
+
+- Added same-origin rejection before authentication/body parsing to `PATCH` and `POST /api/teacher/subjects/[subjectId]`.
+- Replaced both unbounded `request.json()` calls with the streamed 512 KiB request reader. Malformed bodies return 400 and oversized bodies return 413.
+- This is only an ingress-hardening tranche. The large handler still contains multiple operation-specific root-Prisma preflights and transactions; those must be reviewed and migrated operation by operation before the route can be marked tenant-transaction complete. No tests were run.
