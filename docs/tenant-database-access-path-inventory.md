@@ -435,3 +435,7 @@ Upload URL issuance for all six private R2 namespaces now checks same-origin and
 
 - Category creation, student roster import and assessment creation in `POST /api/teacher/subjects/[subjectId]` now use signed session-generation-bound principal transactions for tenant validation and writes.
 - Attendance assessment creation seeds initial score rows and audit event in the same transaction. Roster response reads are session-generation-bound; optional Google Chat sync remains post-commit.
+
+## 2026-12-30 — Submitted grade correction access-path update
+
+- Grade correction now reads current grade configuration and target enrollment scores under the locked Subject in the signed teacher-principal transaction. Enrollment change, submission-state reset, outbox supersession, grade-change history and audit event are atomic.
