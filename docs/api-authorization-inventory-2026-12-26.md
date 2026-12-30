@@ -459,3 +459,8 @@ The student and teacher Drive attachment verification endpoints now enforce same
 ## Teacher grade-band updates — source checkpoint
 
 - `PATCH gradeBands` uses the signed principal transaction for Subject DRAFT lock, current grade-band ownership validation, update/create/delete and audit. No root-Prisma tenant access remains in the operation.
+
+## PATCH route — remaining legacy snapshot boundary
+
+- The broad teacher-owned subject snapshot is now loaded only within the three still-unconverted PATCH branches: grading-template replacement, assessment bulk edits and category-tree edits. Converted operations no longer perform an unnecessary root-Prisma preflight.
+- These three branches remain open; do not mark the PATCH handler fully transaction-scoped until their reads and writes are moved into the signed principal transaction.
