@@ -3622,3 +3622,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Corrected the quiz attempt body-cap test to match the route's shared error-response helper (413 is supplied as the second argument, not a NextResponse options object).
 - Tightened the lesson-download test to compare the authorization block with the provider block rather than matching an import statement.
 - The first fresh validation run exposed only the test assertion mismatch; subsequent validation on the new head is still pending.
+
+
+## 2026-12-30 — profile OTP delivery cleanup race
+
+- Profile security-OTP issuance now retains the exact created OTP row ID and, if email delivery fails, deletes only that row. A failed older request can no longer delete a newer verification code created concurrently for the same user.
+- Added a regression assertion for the exact-ID cleanup predicate.
+- Fixed the TypeScript discriminated-union/narrowing issue found by the file-download transaction CI type-check; the returned lesson attachment record now explicitly narrows its non-null object key after the guard.
+- Fresh GitHub Actions on the new head remain the final verification gate.
