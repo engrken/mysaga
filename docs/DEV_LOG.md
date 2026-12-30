@@ -3704,3 +3704,12 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added source-contract assertions for the guards, body ceilings and absence of unbounded parsing; updated the API authorization inventory.
 - Important remaining gap: the large teacher activities handler still uses root-Prisma operations in multiple action branches. The new request boundary controls do not replace the needed action-by-action review/migration to a session-generation-bound tenant transaction. This remains open for the next tranche.
 - No tests, lint, typecheck, build, GitHub Actions, CircleCI, Neon, R2/provider configuration, secrets, merge or deployment were run/changed.
+
+
+## 2026-12-30 — Teacher activities tenant transaction migration
+
+- Migrated GET /api/teacher/activities and its recent, stats, submissions, roster, quiz-attempt, activity, question-bank and score reads into the select-only session-generation-bound school read transaction. Extended the read-only transaction surface with `quizAttempt`, `bankQuestion`, `score` and `groupBy` support.
+- Migrated POST action writes, question-bank tagging/creation, class preflight and Google Drive connection lookup, main activity/grading transaction, post-commit publication/Drive entitlement reads, and DELETE to the signed session-generation-bound school principal transaction.
+- R2 HeadObject and Google Drive provider verification/permission operations remain outside database transactions; the final write transaction independently revalidates the teacher session generation. This avoids holding DB locks across provider network calls.
+- Added source-contract assertions for the read-only transaction, mutation transactions, principal session generation and absence of root-Prisma query access in this handler. Updated the API authorization inventory.
+- No tests, lint, typecheck, build, Actions, CircleCI, Neon, R2/Drive provider settings, secrets, merge or deployment were run/changed. Source assertions remain unexecuted pending completion of the development pass.
