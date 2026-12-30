@@ -3566,3 +3566,14 @@ The all-user rollout remains the release target: all regular authenticated teach
 - The one write-capable workflow is the dedicated lockfile-remediation workflow, limited to `security/dec-2026-hardening`; it is not a general CI or production deployment token.
 - The new Actions contract passed as part of the Learning Workspace validation workflow on the SAGA integrated head.
 - Repository/organization ruleset, secret inventory, runner and GitHub environment-level controls remain separate settings review; the source scan does not certify them.
+
+
+## 2026-12-30 — authorization inventory and request-body hardening
+
+- Re-scanned the active SAGA security branch recursively: 128 API Route Handler files remain in the current tree.
+- Started a source-level high-risk review of tenant-management, student provisioning, file delivery, quiz analytics and cron worker routes.
+- Fixed two unbounded JSON entry points: school-admin student portal provisioning and platform tenant-manager administrator changes now use the streamed 2 KiB request-body limit and return 413 on oversize input.
+- Added source regression checks for both bounded request paths in `tests/tenant-roster-manual-actions.test.cjs`.
+- Open follow-ups: `profile/media` still parses multipart FormData before a hard streamed total-body cap; quiz item analysis still uses multiple root Prisma reads rather than a single transaction-bound school-principal context. These are explicitly not marked complete.
+- No SAGA Neon/database connection, Production data operation, merge or deployment was performed. The current work remains on the Draft security feature branch.
+
