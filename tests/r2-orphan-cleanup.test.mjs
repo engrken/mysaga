@@ -65,8 +65,8 @@ test("cleanup implementation defaults to dry-run and requires explicit bounded a
   assert.match(script, /--max-delete must be an integer from 1 to 1000/);
   assert.match(script, /SET TRANSACTION READ ONLY/);
   assert.match(script, /R2_CLEANUP_DATABASE_URL/);
-  assert.doesNotMatch(script, /process\\.env\\.DATABASE_URL/);
-  assert.match(script, /databaseUrl\\.searchParams\\.set\\("sslmode", "verify-full"\\)/);
+  assert.doesNotMatch(script, /process\.env\.DATABASE_URL/);
+  assert.match(script, /databaseUrl\.searchParams\.set\("sslmode", "verify-full"\)/);
   assert.match(script, /R2_CLEANUP_DATABASE_ROLE/);
   assert.match(script, /async function assertSafeReferenceReadRole/);
   assert.match(script, /rolsuper/);
