@@ -3745,3 +3745,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - POST now rejects cross-origin requests and uses a 16 KiB streamed JSON cap before validation. Both paths check exact teacher/class ownership inside their respective transaction.
 - Extended the read-only transaction surface with the announcement delegate and added source-contract assertions.
 - No tests, lint, typecheck, build, Actions, CircleCI, Neon, secrets, merge or deployment were run/changed.
+
+## 2026-12-30 — Teacher attendance API moved behind session-generation transactions (source-only)
+
+- Reworked `GET /api/teacher/subjects/[subjectId]/attendance` to use the select-only school-session transaction. The subject, attendance assessments, roster, scores and student-directory display-name enrichment now share the same tenant context and signed `sessionVersion` validation.
+- Reworked attendance `POST` and `PUT` so cross-origin requests are rejected before body parsing; streamed JSON is capped at 4 KiB for meeting creation and 16 KiB for batches of up to 50 marks.
+- The category/schedule/grade-state checks, exact enrollment/attendance-assessment ownership checks, subject row lock, writes and audit events now execute inside the same signed teacher-principal transaction. The existing parameterized batch upsert and grade-state serialization are retained.
+- Extended the select-only transaction surface with category, grade-band, assessment and student-directory read delegates. Added source-contract assertions for the route's origin/body/session/tenant/transaction boundaries.
+- Validation remains deferred as requested: no tests, lint, type-check, build, workflow, SAGA Neon/Production access, provider changes, merge or deployment was performed. These source assertions are not yet executed evidence.
