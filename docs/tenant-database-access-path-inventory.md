@@ -443,3 +443,8 @@ Upload URL issuance for all six private R2 namespaces now checks same-origin and
 ## 2026-12-30 — Grade recall database access-path update
 
 - Grade recall now uses the signed teacher-principal transaction for subject lock/state read, reset to Draft/private state and audit event.
+
+## 2026-12-30 — Teacher subject deletion database path update
+
+- Subject metadata read is generation-bound and select-only; final DRAFT recheck, audit event and exact tenant-scoped deletion use the signed teacher-principal transaction.
+- Drive/Chat provider cleanup remains before cascade deletion to preserve entitlement evidence.
