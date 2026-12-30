@@ -61,11 +61,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "The verification code is invalid, expired, or already used." }, { status: 400 });
   }
   const bindingHash = emailChallengeBindingHash(binding);
-  const verification = await prisma.$transaction(async tx => {
-    const accepted = await consumeEmailChallenge(tx, binding, challengeId!, code!);
-    if (!accepted) return { accepted: false as const, enrollments: [] };
-
-    const enrollments = await withPublicQuickCheckContextInTransaction(
+  const verification = await prisma.$transaction(async tx =>
+    withPublicQuickCheckContextInTransaction(
       tx,
       {
         schoolId,
@@ -73,17 +70,79 @@ export async function POST(request: Request) {
         challengeId: challengeId!,
         bindingHash
       },
-      scopedTx => scopedTx.enrollment.findMany({
-        where: { studentNumber: profile.studentNumber, subject: { schoolId, isPublished: true } },
-        include: { subject: { include: {
-          teacher: { select: { fullName: true } }, gradeBands: true,
-          categories: { orderBy: { sortOrder: "asc" }, include: { assessments: { orderBy: { createdAt: "asc" }, include: { scores: { where: { enrollment: { studentNumber: profile.studentNumber } }, select: { enrollmentId: true, points: true, remark: true } } } } } }
-        } } },
-        orderBy: [{ subject: { academicYear: "desc" } }, { subject: { code: "asc" } }]
-      })
-    );
-    return { accepted: true as const, enrollments };
-  });
+      async scopedTx => {
+        // Re-read the roster and account after binding the OTP. This closes the
+        // gap where identity data changes after the read-only preflight snapshot.
+        const currentRemoval = await scopedTx.studentSchoolRemoval.findFirst({
+          where: { schoolId, studentNumber: profile.studentNumber, restoredAt: null },
+          select: { id: true }
+        });
+        if (currentRemoval) {
+          return { accepted: false as const, enrollments: [], fullName: null, accountExists: false };
+        }
+
+        const currentProfile = await scopedTx.studentDirectory.findUnique({
+          where: {
+            schoolId_studentNumber: {
+              schoolId,
+              studentNumber: profile.studentNumber
+            }
+          },
+          select: { studentNumber: true, fullName: true, email: true }
+        });
+        if (!currentProfile) {
+          return { accepted: false as const, enrollments: [], fullName: null, accountExists: false };
+        }
+
+        const currentAccount = await scopedTx.user.findFirst({
+          where: {
+            schoolId,
+            role: "STUDENT",
+            studentNumber: currentProfile.studentNumber
+          },
+          select: { email: true, emailVerifiedAt: true, emailIdentityChangedAt: true }
+        });
+        const currentBinding = ["quick-check", schoolId, studentNumber, email];
+        if (currentAccount?.emailIdentityChangedAt) {
+          currentBinding.push(currentAccount.emailIdentityChangedAt.toISOString());
+        }
+        const currentAllowedEmail = currentAccount
+          ? (currentAccount.emailVerifiedAt ? currentAccount.email : null)
+          : currentProfile.email;
+        if (currentAllowedEmail?.toLowerCase() !== email ||
+            emailChallengeBindingHash(currentBinding) !== bindingHash) {
+          return { accepted: false as const, enrollments: [], fullName: null, accountExists: false };
+        }
+
+        const accepted = await consumeEmailChallenge(scopedTx, currentBinding, challengeId!, code!);
+        if (!accepted) {
+          return { accepted: false as const, enrollments: [], fullName: null, accountExists: false };
+        }
+        const consumed = await scopedTx.emailVerificationChallenge.findFirst({
+          where: { id: challengeId!, bindingHash, usedAt: { not: null } },
+          select: { id: true }
+        });
+        if (!consumed) {
+          return { accepted: false as const, enrollments: [], fullName: null, accountExists: false };
+        }
+
+        const enrollments = await scopedTx.enrollment.findMany({
+          where: { studentNumber: currentProfile.studentNumber, subject: { schoolId, isPublished: true } },
+          include: { subject: { include: {
+            teacher: { select: { fullName: true } }, gradeBands: true,
+            categories: { orderBy: { sortOrder: "asc" }, include: { assessments: { orderBy: { createdAt: "asc" }, include: { scores: { where: { enrollment: { studentNumber: currentProfile.studentNumber } }, select: { enrollmentId: true, points: true, remark: true } } } } } }
+          } } },
+          orderBy: [{ subject: { academicYear: "desc" } }, { subject: { code: "asc" } }]
+        });
+        return {
+          accepted: true as const,
+          enrollments,
+          fullName: currentProfile.fullName,
+          accountExists: Boolean(currentAccount)
+        };
+      }
+    )
+  );
   if (!verification.accepted) {
     return NextResponse.json({ error: "The verification code is invalid, expired, or already used." }, { status: 400 });
   }
@@ -113,5 +172,5 @@ export async function POST(request: Request) {
       })
     };
   });
-  return NextResponse.json({ student: { fullName: profile.fullName }, accountExists: !!existingAccount, schoolId, grades }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ student: { fullName: verification.fullName }, accountExists: verification.accountExists, schoolId, grades }, { headers: { "Cache-Control": "no-store" } });
 }
