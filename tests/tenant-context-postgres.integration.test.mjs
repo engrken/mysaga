@@ -722,6 +722,7 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
     );
     const classInviteHash = "f".repeat(64);
     const classInviteHashOther = "9".repeat(64);
+    const classInviteHashUnknown = "e".repeat(64);
     const classBindingHash = "8".repeat(64);
     const classChallengeId = "7".repeat(48);
     await pool.query(
@@ -927,7 +928,7 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
       await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
       return withTransactionLocalTenantContext(
         async callback => callback(transaction),
-        classInviteHashOther,
+        classInviteHashUnknown,
         TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationHash,
         async inviteTx => withTransactionLocalTenantContext(
           async callback => callback(inviteTx),
@@ -958,7 +959,7 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
       );
     });
     assert.deepEqual(wrongInvitationHashSnapshot, {
-      subjects: [{ subject_id: "subject-class-b" }],
+      subjects: [],
       removals: [],
       directory: [],
       accounts: []
