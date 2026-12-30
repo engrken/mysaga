@@ -464,3 +464,7 @@ Upload URL issuance for all six private R2 namespaces now checks same-origin and
 ## 2026-12-30 — Teacher roster removal database access-path update
 
 - Exact Subject lock/state check, enrollment lookup, Chat membership removal, enrollment deletion and audit event now execute in the signed teacher-principal transaction. Chat membership restoration compensates failed DB commits; Drive entitlement reconciliation is post-commit.
+
+## 2026-12-30 — Grading setup copy access-path update
+
+- Source/target subject checks, category/grade-band reads and replacement, parent-ID remapping and audit now use the signed teacher-principal transaction with deterministic two-subject lock ordering.
