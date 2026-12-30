@@ -320,3 +320,25 @@ test("teacher category creation validates and writes under the locked principal 
   assert.ok(studentsStart > start);
   assert.ok(post.indexOf("const subject = await prisma.subject.findFirst") > categoryStart);
 });
+
+
+test("teacher roster import uses school and subject locks with atomic tenant-scoped writes", () => {
+  const route = readFileSync("src/app/api/teacher/subjects/[subjectId]/route.ts", "utf8");
+  const start = route.indexOf("export async function POST");
+  const rosterStart = route.indexOf('if ("students" in input)', start);
+  const rosterEnd = route.indexOf("const subject = await prisma.subject.findFirst", rosterStart);
+  const roster = route.slice(rosterStart, rosterEnd);
+  assert.ok(rosterStart >= 0 && rosterEnd > rosterStart);
+  assert.match(roster, /withSchoolPrincipalContextTransaction\(/);
+  assert.match(roster, /sessionVersion: teacher\.sessionVersion/);
+  assert.match(roster, /isDemo: teacher\.isDemo/);
+  assert.match(roster, /FROM "School" WHERE id = .* FOR UPDATE/);
+  assert.match(roster, /FROM "Subject" WHERE id = .* FOR UPDATE/);
+  assert.match(roster, /tx\.school\.findUnique/);
+  assert.match(roster, /tx\.enrollment\.count/);
+  assert.match(roster, /tx\.enrollment\.createManyAndReturn/);
+  assert.match(roster, /tx\.auditEvent\.create/);
+  assert.match(roster, /withSchoolSessionReadContextTransaction\(/);
+  assert.match(roster, /tx\.studentDirectory\.findMany/);
+  assert.doesNotMatch(roster, /\bprisma\./);
+});
