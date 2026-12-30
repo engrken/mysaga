@@ -1295,3 +1295,193 @@ test("school principal row locks serialize account and school revocation", {
     await lockPool.end();
   }
 });
+
+
+test("public Quick Check forced RLS binds roster and grade reads to school, student and consumed challenge", {
+  skip: process.env.LIVE_QUIZ_POSTGRES_INTEGRATION !== "true"
+}, async () => {
+  assert.equal(process.env.CI, "true", "This integration test is CI-only.");
+  assert.ok(process.env.DATABASE_URL, "DATABASE_URL is required.");
+  const databaseUrl = new URL(process.env.DATABASE_URL);
+  assert.ok(["127.0.0.1", "localhost"].includes(databaseUrl.hostname),
+    "Refusing to run public Quick Check RLS tests against a remote database.");
+  assert.equal(databaseUrl.pathname.slice(1), "saga_live_quiz_ci");
+
+  const pool = new Pool({ connectionString: databaseUrl.toString(), max: 1 });
+  const challengeId = "a".repeat(48);
+  const bindingHash = "b".repeat(64);
+  const otherChallengeId = "c".repeat(48);
+  const otherBindingHash = "d".repeat(64);
+
+  const runTransaction = async work => {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const transaction = {
+        async $queryRawUnsafe(sql, ...values) {
+          const result = await client.query(sql, values);
+          return result.rows;
+        },
+        async $executeRawUnsafe(sql, ...values) {
+          const result = await client.query(sql, values);
+          return result.rowCount;
+        }
+      };
+      const result = await work(transaction);
+      await client.query("COMMIT");
+      return result;
+    } catch (error) {
+      try { await client.query("ROLLBACK"); } catch { /* preserve original error */ }
+      throw error;
+    } finally {
+      client.release();
+    }
+  };
+
+  async function withIdentityScope(schoolId, studentNumber, operation) {
+    return runTransaction(transaction =>
+      withTransactionLocalTenantContext(
+        async callback => callback(transaction),
+        schoolId,
+        TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckSchoolId,
+        async schoolTx => withTransactionLocalTenantContext(
+          async callback => callback(schoolTx),
+          studentNumber,
+          TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckStudentNumber,
+          async scopedTx => {
+            await scopedTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+            return operation(scopedTx);
+          }
+        )
+      )
+    );
+  }
+
+  async function readGrades(schoolId, studentNumber, id, hash) {
+    return runTransaction(transaction =>
+      withTransactionLocalTenantContext(
+        async callback => callback(transaction),
+        schoolId,
+        TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckSchoolId,
+        async schoolTx => withTransactionLocalTenantContext(
+          async callback => callback(schoolTx),
+          studentNumber,
+          TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckStudentNumber,
+          async studentTx => withTransactionLocalTenantContext(
+            async callback => callback(studentTx),
+            id,
+            TENANT_CONTEXT_SETTING_NAMES.publicEmailChallengeId,
+            async challengeTx => withTransactionLocalTenantContext(
+              async callback => callback(challengeTx),
+              hash,
+              TENANT_CONTEXT_SETTING_NAMES.publicEmailChallengeBindingHash,
+              async scopedTx => {
+                await scopedTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+                return scopedTx.$queryRawUnsafe(
+                  "SELECT school_id, student_number, grade_label FROM pg_temp.quick_check_grade_probe ORDER BY grade_label"
+                );
+              }
+            )
+          )
+        )
+      )
+    );
+  }
+
+  try {
+    await pool.query(
+      "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $runtime$" + runtimeRole + "$runtime$) THEN CREATE ROLE " + runtimeRole + " NOLOGIN; END IF; END $$"
+    );
+
+    await pool.query(
+      "CREATE TEMP TABLE quick_check_identity_probe (school_id text NOT NULL, student_number text NOT NULL, record_type text NOT NULL, marker text NOT NULL) ON COMMIT PRESERVE ROWS"
+    );
+    await pool.query(
+      "INSERT INTO pg_temp.quick_check_identity_probe VALUES " +
+      "('school-a', 'STUDENT-1000', 'directory', 'school-a directory'), " +
+      "('school-b', 'STUDENT-1000', 'directory', 'school-b directory'), " +
+      "('school-b', 'STUDENT-1000', 'account', 'school-b account'), " +
+      "('school-b', 'STUDENT-2000', 'directory', 'school-b other student')"
+    );
+    await pool.query("GRANT SELECT ON quick_check_identity_probe TO " + runtimeRole);
+    await pool.query("ALTER TABLE quick_check_identity_probe ENABLE ROW LEVEL SECURITY");
+    await pool.query("ALTER TABLE quick_check_identity_probe FORCE ROW LEVEL SECURITY");
+    await pool.query(
+      "CREATE POLICY quick_check_identity_scope ON quick_check_identity_probe " +
+      "USING (school_id = NULLIF(current_setting('app.current_public_quick_check_school_id', true), '') " +
+      "AND student_number = NULLIF(current_setting('app.current_public_quick_check_student_number', true), ''))"
+    );
+
+    const identityRows = await withIdentityScope("school-b", "STUDENT-1000", tx =>
+      tx.$queryRawUnsafe(
+        "SELECT school_id, student_number, record_type, marker FROM pg_temp.quick_check_identity_probe ORDER BY record_type"
+      )
+    );
+    assert.deepEqual(identityRows.map(row => row.marker), ["school-b account", "school-b directory"]);
+    assert.ok(identityRows.every(row => row.school_id === "school-b" && row.student_number === "STUDENT-1000"));
+
+    const otherStudentRows = await withIdentityScope("school-b", "STUDENT-9999", tx =>
+      tx.$queryRawUnsafe("SELECT marker FROM pg_temp.quick_check_identity_probe")
+    );
+    assert.deepEqual(otherStudentRows, [], "A different student number must not reveal directory or account data.");
+
+    const otherSchoolRows = await withIdentityScope("school-c", "STUDENT-1000", tx =>
+      tx.$queryRawUnsafe("SELECT marker FROM pg_temp.quick_check_identity_probe")
+    );
+    assert.deepEqual(otherSchoolRows, [], "An unknown school selector must fail closed.");
+
+    await pool.query(
+      "CREATE TEMP TABLE quick_check_grade_probe (school_id text NOT NULL, student_number text NOT NULL, challenge_id text NOT NULL, binding_hash text NOT NULL, challenge_used boolean NOT NULL, grade_label text NOT NULL) ON COMMIT PRESERVE ROWS"
+    );
+    await pool.query(
+      "INSERT INTO pg_temp.quick_check_grade_probe VALUES " +
+      "($1, $2, $3, $4, true, 'correct grade'), " +
+      "('school-a', $2, $3, $4, true, 'foreign school'), " +
+      "('school-b', 'STUDENT-2000', $3, $4, true, 'foreign student'), " +
+      "('school-b', $2, $5, $4, true, 'different challenge'), " +
+      "('school-b', $2, $3, $6, true, 'different binding'), " +
+      "('school-b', $2, $3, $4, false, 'unconsumed challenge')",
+      ["school-b", "STUDENT-1000", challengeId, bindingHash, otherChallengeId, otherBindingHash]
+    );
+    await pool.query("GRANT SELECT ON quick_check_grade_probe TO " + runtimeRole);
+    await pool.query("ALTER TABLE quick_check_grade_probe ENABLE ROW LEVEL SECURITY");
+    await pool.query("ALTER TABLE quick_check_grade_probe FORCE ROW LEVEL SECURITY");
+    await pool.query(
+      "CREATE POLICY quick_check_grade_scope ON quick_check_grade_probe " +
+      "USING (school_id = NULLIF(current_setting('app.current_public_quick_check_school_id', true), '') " +
+      "AND student_number = NULLIF(current_setting('app.current_public_quick_check_student_number', true), '') " +
+      "AND challenge_id = NULLIF(current_setting('app.current_public_email_challenge_id', true), '') " +
+      "AND binding_hash = NULLIF(current_setting('app.current_public_email_challenge_binding_hash', true), '') " +
+      "AND challenge_used = true)"
+    );
+
+    const validGrades = await readGrades("school-b", "STUDENT-1000", challengeId, bindingHash);
+    assert.deepEqual(validGrades.map(row => row.grade_label), ["correct grade"],
+      "Only the selected school's student grades behind the exact consumed challenge may be visible.");
+
+    const deniedCases = [
+      ["school-c", "STUDENT-1000", challengeId, bindingHash, "wrong school"],
+      ["school-b", "STUDENT-9999", challengeId, bindingHash, "wrong student"],
+      ["school-b", "STUDENT-1000", otherChallengeId, bindingHash, "wrong challenge ID"],
+      ["school-b", "STUDENT-1000", challengeId, otherBindingHash, "wrong challenge binding"],
+    ];
+    for (const [schoolId, studentNumber, id, hash, label] of deniedCases) {
+      const rows = await readGrades(schoolId, studentNumber, id, hash);
+      assert.deepEqual(rows, [], label + " must not reveal grade rows.");
+    }
+
+    const cleanup = await runTransaction(transaction => transaction.$queryRawUnsafe(
+      "SELECT current_setting($1, true) AS quick_school, current_setting($2, true) AS quick_student, " +
+      "current_setting($3, true) AS challenge_id, current_setting($4, true) AS challenge_binding",
+      TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckSchoolId,
+      TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckStudentNumber,
+      TENANT_CONTEXT_SETTING_NAMES.publicEmailChallengeId,
+      TENANT_CONTEXT_SETTING_NAMES.publicEmailChallengeBindingHash
+    ));
+    for (const [key, value] of Object.entries(cleanup[0])) {
+      assert.ok(value === null || value === "", key + " must be cleared after commit.");
+    }
+  } finally {
+    await pool.end();
+  }
+});
