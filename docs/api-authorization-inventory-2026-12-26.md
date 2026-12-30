@@ -228,3 +228,13 @@ Reviewed representative privileged, file-delivery, assessment and worker handler
 
 This is a representative high-risk sample, not 128-handler completion. Next priority is the tenant-management/admin surface, upload and download routes, profile/security routes, quiz analytics and mutation handlers, OAuth callbacks, cron/outbox workers, raw SQL, inline Server Actions and page-local mutations. For each, record method, principal, tenant source, object/parent ownership, bounded input, transaction/context, provider access, audit event and negative tests. Production RLS remains disabled; do not infer effective authorization from the helper name or this static review.
 
+
+## 2026-12-30 — second high-risk authorization remediation pass
+
+The focused review was extended beyond the initial body-limit fixes:
+
+- `src/app/api/lms/quizzes/[id]/item-analysis/route.ts` now runs quiz lookup, teacher/school ownership revalidation, submitted-attempt aggregation and count through one `withSchoolPrincipalContextTransaction` transaction client. The root Prisma client was removed from the route. A source regression test verifies that all four reads use `tx`, the principal identity is explicit, and the 500-attempt cap remains in place.
+- The portal-account and school-administrator request-body limits remain covered by the tenant-roster test file.
+- The multipart `profile/media` handler remains an open item: a streamed total-body cap must be enforced before `request.formData()`; the 3 MiB post-parse file limit alone is insufficient.
+
+The latest feature changes require a fresh CI run on the new head. Do not treat the earlier green validation as covering this second pass.
