@@ -201,3 +201,30 @@ Do not enable broad RLS policies, reduce Production grants, run a Production agg
 ## 2026-12-27 status clarification
 
 This inventory remains a path list and implementation checkpoint, not a completed authorization audit. PRs #356, #357 and #360 have merged, but their source/docs/CI changes do not establish live Production database posture or Cloudflare configuration. The 128 handlers still require individual method/principal/tenant/object/parent/raw-SQL/provider/transaction/test review. Re-run a recursive Server Action search and reconcile page-local actions and nested mutations before claiming the inventory complete.
+
+
+## 2026-12-30 source-tree refresh and high-risk route triage
+
+### Current source-tree snapshot
+
+A fresh recursive Git tree scan of the security source branch found 581 tracked paths and **128 API Route Handler files** under `src/app/api` (tree was not truncated). This confirms the previous route count remains current for this branch. It does not establish that every handler has been fully reviewed. A repository code-search query did not identify a dedicated `actions.ts` module or a source-level `"use server"` match, but GitHub code search is not a complete substitute for a local AST scan of inline actions and page-level mutations. That work remains open.
+
+### Focused source review — findings and fixes
+
+Reviewed representative privileged, file-delivery, assessment and worker handlers directly:
+
+- `tenant-management/schools/[schoolId]/portal-account`: school-admin check, reauthentication, throttling, directory-row lock, student identity match, school-scoped enrollment linking and atomic audit/token writes are present. Found an unbounded `request.json()` call before provisioning validation. Replaced it with the streamed `readJsonBodyLimited` helper and a 2 KiB hard limit (413 on excess, 400 on malformed JSON). Added a source regression assertion in `tests/tenant-roster-manual-actions.test.cjs`.
+- `tenant-management/schools/[schoolId]/administrators`: platform tenant-manager principal and target-school/teacher predicate plus last-admin guard and audit transaction are present. Found the same unbounded JSON parsing issue. Added a streamed 2 KiB limit and regression test in `tests/tenant-roster-manual-actions.test.cjs`.
+- `tenant-management/schools/[schoolId]/settings` and `student-directory/import`: already use transaction-bound school-principal revalidation, school-row locking and bounded JSON bodies (2 KiB settings; 2 MiB import).
+- `tenant-management/schools/[schoolId]/invoices`: tenant-manager context transaction, target-school lock and bounded 2 KiB body are present.
+- `submissions/download`: source filters by session school, teacher ownership or student enrollment/publication, rechecks through `canDownloadSubmissionFile`, returns a short-lived signed URL and uses private/no-store and no-referrer headers. Continue validating against adversarial object-key/role/enrollment cases.
+- `lms/lesson-attachments/[id]/download`: source checks school, teacher ownership or student access/progress before R2 retrieval; confirm every relation and locked lesson edge with cross-tenant negative integration tests.
+- `lms/quizzes/[id]/manual-grade`: teacher-owned subject, school predicate, request body limit and row locks are present. The item-analysis handler currently performs quiz lookup, teacher ownership check and submitted-attempt aggregation as separate root Prisma queries rather than one context-bearing transaction; move this read path into a revalidated school-principal transaction before Production RLS is considered.
+- `cron/tenant-billing-reminders`: constant-time CRON bearer check and dedicated tenant-billing worker context are present; verify job idempotency, upper bounds and partial mail-failure recovery in tests.
+- `profile/media`: authenticated and role-scoped with a 3 MiB post-parse file limit and private Blob storage. However, it calls `request.formData()` before enforcing a streamed total request-body cap. Treat this as an open resource-exhaustion hardening item: add a bounded multipart reader (including multipart overhead) and test oversized chunked requests before calling `formData()`. Do not treat the current post-parse File.size check as a hard request-body cap.
+- `tenant-management/schools/[schoolId]/portal-account` still has a cross-provider email delivery step after DB commit; failure cleanup and audit are explicit. Add tests for concurrent resend, email failure and token cleanup.
+
+### Remaining route-level gates
+
+This is a representative high-risk sample, not 128-handler completion. Next priority is the tenant-management/admin surface, upload and download routes, profile/security routes, quiz analytics and mutation handlers, OAuth callbacks, cron/outbox workers, raw SQL, inline Server Actions and page-local mutations. For each, record method, principal, tenant source, object/parent ownership, bounded input, transaction/context, provider access, audit event and negative tests. Production RLS remains disabled; do not infer effective authorization from the helper name or this static review.
+
