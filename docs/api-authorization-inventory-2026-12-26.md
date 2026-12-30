@@ -455,3 +455,7 @@ The student and teacher Drive attachment verification endpoints now enforce same
 ## Teacher assessment deletion — source checkpoint
 
 - `PATCH deleteAssessmentId` locks/rechecks the exact teacher-owned DRAFT Subject, reads the exact assessment and both legacy/LMS activity links, rejects linked records, then deletes the assessment and writes audit atomically in the signed principal transaction. No root-Prisma tenant access remains in this operation.
+
+## Teacher grade-band updates — source checkpoint
+
+- `PATCH gradeBands` uses the signed principal transaction for Subject DRAFT lock, current grade-band ownership validation, update/create/delete and audit. No root-Prisma tenant access remains in the operation.
