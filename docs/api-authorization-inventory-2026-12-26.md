@@ -402,3 +402,9 @@ The student and teacher Drive attachment verification endpoints now enforce same
 - Assessment creation now runs entirely through the signed teacher-principal transaction. It locks and re-reads the exact teacher-owned Subject and current categories, assessments and enrollments before validating category membership/leaf status, attendance schedule/date/override rules, duplicate attendance days and weight consistency.
 - Assessment row, initial attendance PRESENT score rows, and audit event commit atomically. No root-Prisma query remains in the POST handler; no provider side effects are required by this operation.
 - Category and roster operations in the same POST handler were also separately moved to scoped principal transactions; roster response enrichment uses the select-only read transaction.
+
+## Teacher submitted-grade correction — source checkpoint
+
+- `PATCH gradeChange` now performs the exact teacher/school Subject lock and current grade-state, grade-band, category, assessment and enrollment/score reads inside the signed session-generation-bound principal transaction.
+- Grade calculation, unchanged/scale validation, enrollment override, return-to-Registrar status, stale verification-email outbox suppression, grade-change history and audit event commit atomically.
+- This operation no longer depends on the broad root-Prisma subject preflight. Recall/delete/submit and remaining PATCH operations are not covered by this change.
