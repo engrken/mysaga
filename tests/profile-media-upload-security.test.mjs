@@ -417,3 +417,25 @@ test("teacher subject deletion reads scoped metadata and deletes under principal
   assert.doesNotMatch(deletion, /\bprisma\./);
   assert.ok(deletion.indexOf("reconcileGoogleDrivePermissionEntitlements") < deletion.indexOf("tx.subject.deleteMany"));
 });
+
+
+test("teacher grade submission validates the locked gradebook and pending-work snapshot", () => {
+  const route = readFileSync("src/app/api/teacher/subjects/[subjectId]/route.ts", "utf8");
+  const patchStart = route.indexOf("export async function PATCH");
+  const submitStart = route.indexOf('if ("submitGrades" in input)', patchStart);
+  const verifyStart = route.indexOf('if ("verifyGrades" in input)', submitStart);
+  const submit = route.slice(submitStart, verifyStart);
+  assert.ok(submitStart >= 0 && verifyStart > submitStart);
+  assert.match(submit, /withSchoolPrincipalContextTransaction\(/);
+  assert.match(submit, /sessionVersion: teacher\.sessionVersion/);
+  assert.match(submit, /isDemo: teacher\.isDemo/);
+  assert.match(submit, /FOR UPDATE/);
+  assert.match(submit, /tx\.subject\.findFirst/);
+  assert.match(submit, /tx\.classActivity\.count/);
+  assert.match(submit, /tx\.activitySubmission\.count/);
+  assert.match(submit, /tx\.quizAttempt\.count/);
+  assert.match(submit, /tx\.lmsQuizAttempt\.count/);
+  assert.match(submit, /tx\.subject\.updateMany/);
+  assert.match(submit, /tx\.auditEvent\.create/);
+  assert.doesNotMatch(submit, /\bprisma\./);
+});
