@@ -147,7 +147,6 @@ async function verifyClassActivityAttachments(
     fileSize: bigint;
     mimeType: string;
   }> = [];
-  const driveFiles = attachments.filter(file => file.storageProvider === "GOOGLE_DRIVE" && file.driveFileId);
 
   for (const attachment of attachments) {
     if (attachment.storageProvider === "EXTERNAL_LINK") {
