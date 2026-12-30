@@ -293,7 +293,7 @@ The earlier entries above describing quiz item analysis as an outstanding root-P
 ### Public Google class invitation — request cap and remaining context gap
 
 - The unauthenticated `/api/auth/google/class-invitation` POST now enforces a streamed 4 KiB JSON cap before parsing and returns 413 for oversized input.
-- The subsequent pre-session Subject, StudentSchoolRemoval, StudentDirectory and User reads still use root Prisma queries. Although public invitation context helpers exist, this route is not yet wired to them. Keep this as an explicit open RLS/tenant-context finding; implement one invitation-hash + school + student-number transaction and cross-tenant synthetic tests before considering this path ready for Production RLS.
+- At the time of this inventory checkpoint, the subsequent pre-session Subject, StudentSchoolRemoval, StudentDirectory and User reads still used root Prisma queries. This finding is superseded by the 2026-12-30 initiation transaction and synthetic PostgreSQL source coverage recorded below. Runtime validation remains deferred, so this route is not yet release-verified or ready for Production RLS.
 
 
 ### Lesson download union correction follow-up — 2026-12-30
@@ -311,7 +311,7 @@ The earlier entries above describing quiz item analysis as an outstanding root-P
 - `/api/auth/google/class-invitation` now performs the candidate Subject revalidation and StudentSchoolRemoval, StudentDirectory and User reads in one read-only transaction bound to the invitation digest, exact school ID and normalized student number.
 - The initial invitation-hash lookup only discovers the school selector. The scoped transaction rechecks the invitation digest, school, expiry and DRAFT status before roster/account reads.
 - Root Prisma data reads have been removed from this route; a source-contract test asserts the transaction and selector bindings.
-- Still required: synthetic PostgreSQL negative tests proving invitation/school/student selector mismatch and cross-tenant isolation, then full exact-head validation. This focused change does not close the remaining 128-handler, Server Action, raw SQL, OAuth callback or worker inventory.
+- Synthetic PostgreSQL source probes for invitation-hash, school and student-number mismatch, missing student-number context, disabled-account visibility and post-commit selector cleanup are now added in the later section below. They have not been executed. Full exact-head validation remains deferred, and this focused change does not close the remaining 128-handler, Server Action, raw SQL, OAuth callback or worker inventory.
 
 ## 2026-12-30 — Google class-invitation snapshot synthetic PostgreSQL coverage
 
