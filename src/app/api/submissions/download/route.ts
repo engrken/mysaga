@@ -61,8 +61,6 @@ export async function GET(request: Request) {
         ] } }
       : {};
 
-    let fileKey: string | null | undefined;
-    let fileName: string | null | undefined;
     const lookupStartedAt = telemetry.startStage();
 
     const fileRecord = await withSchoolPrincipalContextTransaction(
@@ -125,8 +123,8 @@ export async function GET(request: Request) {
       }
     );
     telemetry.recordStage("lookup", lookupStartedAt);
-    fileKey = fileRecord?.fileKey;
-    fileName = fileRecord?.fileName;
+    const fileKey = fileRecord?.fileKey;
+    const fileName = fileRecord?.fileName;
 
     if (!fileKey || !fileName || fileKey.includes("..") || fileKey.includes("\\")) {
       return respond("File not found.", 404);
