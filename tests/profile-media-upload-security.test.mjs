@@ -359,3 +359,24 @@ test("teacher assessment creation validates and writes from a locked tenant snap
   assert.doesNotMatch(post, /\bprisma\./);
   assert.doesNotMatch(post, /request\.json\(\)/);
 });
+
+
+test("teacher submitted-grade correction uses a locked tenant snapshot and atomic audit history", () => {
+  const route = readFileSync("src/app/api/teacher/subjects/[subjectId]/route.ts", "utf8");
+  const patchStart = route.indexOf("export async function PATCH");
+  const gradeStart = route.indexOf('if ("gradeChange" in input)', patchStart);
+  const recallStart = route.indexOf('if ("recallGrades" in input)', gradeStart);
+  const grade = route.slice(gradeStart, recallStart);
+  assert.ok(gradeStart >= 0 && recallStart > gradeStart);
+  assert.match(grade, /withSchoolPrincipalContextTransaction\(/);
+  assert.match(grade, /sessionVersion: teacher\.sessionVersion/);
+  assert.match(grade, /isDemo: teacher\.isDemo/);
+  assert.match(grade, /FOR UPDATE/);
+  assert.match(grade, /tx\.subject\.findFirst/);
+  assert.match(grade, /tx\.enrollment\.findFirst/);
+  assert.match(grade, /tx\.enrollment\.updateMany/);
+  assert.match(grade, /tx\.gradeChangeHistory\.create/);
+  assert.match(grade, /tx\.gradeVerificationEmailDelivery\.updateMany/);
+  assert.match(grade, /tx\.auditEvent\.create/);
+  assert.doesNotMatch(grade, /\bprisma\./);
+});
