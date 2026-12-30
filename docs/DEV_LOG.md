@@ -3863,3 +3863,8 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Reworked `PATCH copyGradingFromSubjectId` to remove the broad root-Prisma subject/source reads. The signed teacher-principal transaction locks target and source Subjects in deterministic ID order, then re-reads exact teacher/school ownership, target DRAFT state, target assessment emptiness and matching academic year.
 - Category hierarchy copy (parent remapping), grade-band replacement and audit event now commit atomically. Cyclic source category graphs fail the transaction rather than creating a partial setup.
 - Added source-contract coverage; remaining grading-template and assessment/category editing branches still require separate review. No validation commands were run.
+
+## 2026-12-30 — Student class remark update moved into principal transaction (source-only)
+
+- `PATCH remark` now validates the enrollment and updates its class remark inside the signed session-generation-bound principal transaction after locking/rechecking the exact teacher-owned Subject in DRAFT.
+- The enrollment lookup, remark update and audit event are atomic; the broad root-Prisma subject preflight was deferred until after this operation. Added source-contract coverage; validation remains deferred.
