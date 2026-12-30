@@ -80,6 +80,114 @@ export type PublicClassInvitationStudent = {
   emailIdentityChangedAt: Date | null;
 };
 
+export type PublicGoogleClassInvitationInitiationSnapshot = {
+  subject: {
+    id: string;
+    schoolId: string;
+    school: {
+      isActive: boolean;
+      subscriptionStatus: string;
+      subscriptionExpiresAt: Date | null;
+    };
+  } | null;
+  removed: { id: string } | null;
+  directoryProfile: { email: string } | null;
+  existingAccount: {
+    role: Role;
+    disabledAt: Date | null;
+    email: string;
+    emailVerifiedAt: Date | null;
+  } | null;
+};
+
+/**
+ * Reads the public Google class-invitation candidate in one read-only
+ * transaction bound to the exact invitation digest, school and student number.
+ * The initial hash-only lookup is used only to discover the school selector;
+ * this transaction revalidates the live invitation before reading any roster
+ * or account data. Every protected query uses the transaction client.
+ */
+export async function readPublicGoogleClassInvitationInitiationSnapshot(
+  invitationHash: string,
+  schoolId: string,
+  studentNumber: string
+): Promise<PublicGoogleClassInvitationInitiationSnapshot> {
+  const normalizedHash = typeof invitationHash === "string" ? invitationHash.trim().toLowerCase() : "";
+  const normalizedSchoolId = typeof schoolId === "string" ? schoolId.trim() : "";
+  const normalizedStudentNumber = typeof studentNumber === "string" ? studentNumber.trim().toUpperCase() : "";
+  if (!/^[a-f0-9]{64}$/.test(normalizedHash) || !normalizedSchoolId ||
+      normalizedSchoolId.length > 255 || !normalizedStudentNumber || normalizedStudentNumber.length > 40) {
+    throw new Error("A valid public class-invitation lookup scope is required.");
+  }
+
+  return prisma.$transaction(async transaction => {
+    await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+    return withTransactionLocalTenantContext<Prisma.TransactionClient, PublicGoogleClassInvitationInitiationSnapshot>(
+      async callback => callback(transaction),
+      normalizedHash,
+      TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationHash,
+      async invitationTx => withTransactionLocalTenantContext<Prisma.TransactionClient, PublicGoogleClassInvitationInitiationSnapshot>(
+        async callback => callback(invitationTx),
+        normalizedSchoolId,
+        TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationSchoolId,
+        async schoolTx => withTransactionLocalTenantContext<Prisma.TransactionClient, PublicGoogleClassInvitationInitiationSnapshot>(
+          async callback => callback(schoolTx),
+          normalizedStudentNumber,
+          TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationStudentNumber,
+          async scopedTx => {
+            const now = new Date();
+            const subject = await scopedTx.subject.findFirst({
+              where: {
+                schoolId: normalizedSchoolId,
+                joinCodeHash: normalizedHash,
+                joinCodeExpiresAt: { gt: now },
+                gradeStatus: "DRAFT"
+              },
+              select: {
+                id: true,
+                schoolId: true,
+                school: {
+                  select: {
+                    isActive: true,
+                    subscriptionStatus: true,
+                    subscriptionExpiresAt: true
+                  }
+                }
+              }
+            });
+            if (!subject) {
+              return { subject: null, removed: null, directoryProfile: null, existingAccount: null };
+            }
+            const [removed, directoryProfile, existingAccount] = await Promise.all([
+              scopedTx.studentSchoolRemoval.findFirst({
+                where: { schoolId: normalizedSchoolId, studentNumber: normalizedStudentNumber, restoredAt: null },
+                select: { id: true }
+              }),
+              scopedTx.studentDirectory.findUnique({
+                where: {
+                  schoolId_studentNumber: {
+                    schoolId: normalizedSchoolId,
+                    studentNumber: normalizedStudentNumber
+                  }
+                },
+                select: { email: true }
+              }),
+              scopedTx.user.findFirst({
+                where: {
+                  schoolId: normalizedSchoolId,
+                  studentNumber: { equals: normalizedStudentNumber, mode: "insensitive" }
+                },
+                select: { role: true, disabledAt: true, email: true, emailVerifiedAt: true }
+              })
+            ]);
+            return { subject, removed, directoryProfile, existingAccount };
+          }
+        )
+      )
+    );
+  }, TENANT_TRANSACTION_OPTIONS);
+}
+
 export type PublicGoogleClassInvitationScope = {
   invitationHash: string;
   schoolId: string;
