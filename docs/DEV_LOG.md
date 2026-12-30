@@ -3857,3 +3857,9 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Reworked `PATCH deleteEnrollmentId` to remove the broad subject preflight. The signed principal transaction locks/rechecks the exact teacher-owned Subject in DRAFT, loads the exact enrollment, performs Google Chat membership removal while the cascade-linked enrollment still exists, then deletes the enrollment and writes the audit event.
 - If provider removal fails or the database transaction aborts after removal, the existing compensating Google Chat membership restoration is retained. Google Drive entitlement reconciliation remains post-commit, after the enrollment deletion succeeds.
 - Added source-contract coverage. Provider call remains inside the bounded tenant transaction to preserve serialization with grade submission; the helper transaction timeout is 30 seconds. No validation commands were run.
+
+## 2026-12-30 — Grading setup copy moved into tenant principal transaction (source-only)
+
+- Reworked `PATCH copyGradingFromSubjectId` to remove the broad root-Prisma subject/source reads. The signed teacher-principal transaction locks target and source Subjects in deterministic ID order, then re-reads exact teacher/school ownership, target DRAFT state, target assessment emptiness and matching academic year.
+- Category hierarchy copy (parent remapping), grade-band replacement and audit event now commit atomically. Cyclic source category graphs fail the transaction rather than creating a partial setup.
+- Added source-contract coverage; remaining grading-template and assessment/category editing branches still require separate review. No validation commands were run.
