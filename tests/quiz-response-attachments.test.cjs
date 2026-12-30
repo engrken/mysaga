@@ -21,8 +21,13 @@ test("student quiz upload endpoint checks active attempt, published quiz, essay 
   const route = read("src/app/api/lms/quizzes/[id]/response-upload-url/route.ts");
   assert.match(route, /requireRole\("STUDENT"\)/);
   assert.match(route, /student\.isDemo/);
-  assert.match(route, /findPublishedStudentQuiz/);
+  assert.match(route, /withPublishedStudentQuizTransaction/);
   assert.match(route, /status: "IN_PROGRESS"/);
+  assert.match(route, /sessionVersion: student\.sessionVersion/);
+  const access = read("src/lib/lms-quiz-access.ts");
+  assert.match(access, /withSchoolPrincipalContextTransaction/);
+  assert.match(access, /sessionVersion: student\.sessionVersion/);
+  assert.match(access, /tx\.lmsQuiz\.findUnique/);
   assert.match(route, /questionType !== "ESSAY"/);
   assert.match(route, /MAX_FILE_SIZE = 3 \* 1024 \* 1024/);
   assert.match(route, /PutObjectCommand/);
