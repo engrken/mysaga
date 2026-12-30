@@ -107,3 +107,14 @@ test("manual review and immediate submission do not leak provisional or unreleas
   assert.match(submit, /scorePercent: scoreVisible \? updated\.scorePercent : null/);
   assert.match(manual, /status: "SUBMITTED"/);
 });
+
+
+test("student quiz attempt JSON is stream-bounded while allowing answer payloads", () => {
+  const route = read("../src/app/api/lms/quizzes/[id]/attempt/route.ts");
+  assert.match(route, /QUIZ_ATTEMPT_BODY_LIMIT = 64 \* 1024/);
+  assert.match(route, /readJsonBodyLimited\(request, QUIZ_ATTEMPT_BODY_LIMIT\)/);
+  assert.match(route, /RequestBodyTooLargeError/);
+  assert.match(route, /status: 413/);
+  assert.doesNotMatch(route, /request\.json\(/);
+  assert.match(route, /action: z\.literal\("save-answer"\)/);
+});
