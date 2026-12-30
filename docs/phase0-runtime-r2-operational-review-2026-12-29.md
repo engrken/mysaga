@@ -37,3 +37,12 @@ The Vercel environment inventory shows `NEXT_PUBLIC_GOOGLE_OAUTH_CALLBACK_ORIGIN
 - R2 provider configuration and credential scope: **external operational verification pending**.
 - Bucket name presence and legacy OAuth origin: **targeted confirmation pending**.
 - No tests, lint, type-check, builds, workflows, Neon operations, object listing/deletion, or deployment were run as part of this review.
+
+
+## 2026-12-31 — targeted Vercel metadata read-back
+
+- Read-only Vercel project metadata currently reports `faculty-grade-portal` on Node.js `24.x`, matching the repository's declared Node runtime.
+- The available non-decrypted environment metadata includes Production/Preview entries for `R2_ENDPOINT`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`. No values were retrieved, decrypted or printed.
+- The environment listing returned 101 entries and includes an incomplete/blank item; it is not a complete key inventory. Therefore the presence or absence of `R2_BUCKET_NAME` remains unverified. Do not add or change it based on this truncated listing.
+- `NEXT_PUBLIC_GOOGLE_OAUTH_CALLBACK_ORIGIN` is present for both Production and Preview by metadata, but its value was not retrieved. The callback-origin and Google authorized redirect/origin relationship still needs a source-flow review and provider-side comparison before any coordinated change.
+- No environment variable, Vercel setting, Cloudflare token/bucket, Neon resource, deployment or secret value was changed or accessed.
