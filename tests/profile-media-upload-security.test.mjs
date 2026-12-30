@@ -380,3 +380,20 @@ test("teacher submitted-grade correction uses a locked tenant snapshot and atomi
   assert.match(grade, /tx\.auditEvent\.create/);
   assert.doesNotMatch(grade, /\bprisma\./);
 });
+
+
+test("teacher grade recall uses the session-generation-bound principal transaction", () => {
+  const route = readFileSync("src/app/api/teacher/subjects/[subjectId]/route.ts", "utf8");
+  const patchStart = route.indexOf("export async function PATCH");
+  const recallStart = route.indexOf('if ("recallGrades" in input)', patchStart);
+  const deleteStart = route.indexOf('if ("deleteSubject" in input)', recallStart);
+  const recall = route.slice(recallStart, deleteStart);
+  assert.ok(recallStart >= 0 && deleteStart > recallStart);
+  assert.match(recall, /withSchoolPrincipalContextTransaction\(/);
+  assert.match(recall, /sessionVersion: teacher\.sessionVersion/);
+  assert.match(recall, /isDemo: teacher\.isDemo/);
+  assert.match(recall, /lockSubjectAndReadGradeStatus\(tx/);
+  assert.match(recall, /tx\.subject\.update/);
+  assert.match(recall, /tx\.auditEvent\.create/);
+  assert.doesNotMatch(recall, /\bprisma\./);
+});
