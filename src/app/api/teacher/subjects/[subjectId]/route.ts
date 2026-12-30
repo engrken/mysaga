@@ -49,9 +49,7 @@ export async function GET(_request: Request, context: Context) {
   if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { subjectId } = await context.params;
 
-  let subjectAndDirectory;
-  try {
-    subjectAndDirectory = await withSchoolSessionReadContextTransaction({
+  const subjectAndDirectory = await withSchoolSessionReadContextTransaction({
       id: teacher.id,
       schoolId: teacher.schoolId,
       role: "TEACHER",
@@ -88,13 +86,11 @@ export async function GET(_request: Request, context: Context) {
         select: { studentNumber: true, firstName: true, middleName: true, lastName: true }
       }) : [];
       return { subject, directoryNames };
-    });
-  } catch (error) {
-    if (error instanceof SchoolPrincipalContextError) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+  }).catch(error => {
+    if (error instanceof SchoolPrincipalContextError) return null;
     throw error;
-  }
+  });
+  if (!subjectAndDirectory) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { subject, directoryNames } = subjectAndDirectory;
   if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
 
