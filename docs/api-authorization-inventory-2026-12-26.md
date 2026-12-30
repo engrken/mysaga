@@ -438,3 +438,8 @@ The student and teacher Drive attachment verification endpoints now enforce same
 
 - `PATCH deleteEnrollmentId`: signed principal transaction locks/rechecks DRAFT Subject, reads exact enrollment, removes Chat membership before cascade delete, then writes audit. The compensation path restores Chat membership if provider removal succeeded but the transaction fails.
 - Drive entitlement cleanup runs after successful DB commit. No root-Prisma tenant read/write remains in this operation.
+
+## Teacher grading setup copy — source checkpoint
+
+- `PATCH copyGradingFromSubjectId` locks target and source Subject rows in deterministic ID order and re-reads exact teacher/school ownership, target DRAFT/empty-assessment state and source academic year in the signed principal transaction.
+- Category hierarchy remapping, grade-band replacement and audit event are atomic. No root-Prisma tenant read/write remains in this operation.
