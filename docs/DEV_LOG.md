@@ -3683,3 +3683,12 @@ The synthetic Google class-invitation RLS fixture now binds invitation hash + sc
 - Demo and invalidated principals remain denied; the endpoint preserves its masked-email response and private no-store headers.
 - Added a source-contract regression requiring transaction context, exact tenant selectors, and no root-Prisma access.
 - No tests, type-check, lint, build, workflow, SAGA Neon access, Production database operation, migration, RLS/grant change, provider permission change, merge or deployment was performed. The related student Google Drive connection endpoint still requires separate review for its demo/disconnect semantics.
+
+
+## 2026-12-30 — student Google Drive connection tenant context
+
+- Moved the student Google Drive connection GET and local DELETE database operations to `withSchoolPrincipalContextTransaction`, revalidating the active student principal and school lifecycle before protected connection-row access.
+- Both reads and deletes bind the compound school/student identity; demo accounts return the existing empty/idempotent state without querying or mutating a protected connection.
+- Local disconnect deletes only CLEAR's stored connection/token row. It does not call Google revocation endpoints or change owner-managed Drive file permissions.
+- Added a source-contract regression for the tenant transaction, exact selectors, demo handling and no root-Prisma access. It has not been run.
+- No Google API call, Drive ACL change, SAGA Neon access, Production database operation, test, lint, type-check, build, workflow, migration, RLS/grant change, merge or deployment was performed.
