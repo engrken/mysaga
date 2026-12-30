@@ -3878,3 +3878,8 @@ The all-user rollout remains the release target: all regular authenticated teach
 
 - `PATCH deleteAssessmentId` no longer relies on the broad subject snapshot. It locks/rechecks the exact teacher-owned Subject in DRAFT, reads the exact assessment and its Class Activity/LMS Activity links inside the signed principal transaction, rejects linked items, then deletes the assessment/associated score rows and writes the audit event atomically.
 - Added source-contract coverage; assessment bulk editing and grading-template branches remain open. No validation commands were run.
+
+## 2026-12-30 — Grade-band updates moved into tenant principal transaction (source-only)
+
+- `PATCH gradeBands` now locks/rechecks the exact teacher-owned Subject in DRAFT, reads current grade-band IDs within the signed principal transaction, rejects foreign IDs, then applies update/create/delete and audit atomically.
+- Existing unique grade/threshold and exactly-one-zero-threshold validation is retained. Added source-contract coverage; no validation commands were run.
