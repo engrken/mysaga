@@ -3,12 +3,15 @@ import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { requireSchoolAdmin } from "@/lib/auth";
+import { InvalidRequestBodyError, readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import { emailDeliveryConfigured, sendPortalEmail } from "@/lib/mailer";
 import { prisma } from "@/lib/prisma";
 import { portalAppUrl } from "@/lib/portal-links";
 import { checkAuthThrottle, clearAuthThrottle } from "@/lib/rate-limit";
 
 type Context = { params: Promise<{ schoolId: string }> };
+
+const PORTAL_ACCOUNT_REQUEST_BODY_LIMIT = 2_048;
 
 const schema = z.object({
   studentNumber: z.string().trim().min(1).max(40),
@@ -22,7 +25,19 @@ export async function POST(request: Request, { params }: Context) {
   const manager = await requireSchoolAdmin(schoolId);
   if (!manager) return NextResponse.json({ error: "School administrator access is required." }, { status: 403 });
 
-  const parsed = schema.safeParse(await request.json().catch(() => null));
+  let requestBody: unknown;
+  try {
+    requestBody = await readJsonBodyLimited(request, PORTAL_ACCOUNT_REQUEST_BODY_LIMIT);
+  } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) {
+      return NextResponse.json({ error: "Request body exceeds the 2 KiB limit." }, { status: 413 });
+    }
+    if (error instanceof InvalidRequestBodyError) {
+      return NextResponse.json({ error: "Confirm the student record and enter your current password." }, { status: 400 });
+    }
+    throw error;
+  }
+  const parsed = schema.safeParse(requestBody);
   if (!parsed.success) return NextResponse.json({ error: "Confirm the student record and enter your current password." }, { status: 400 });
   if (!emailDeliveryConfigured()) {
     return NextResponse.json({ error: "Student activation email is not configured. Contact the portal administrator." }, { status: 503 });
