@@ -3762,3 +3762,9 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Moved the exact teacher/school Subject row lock ahead of the ownership/grade-state preflight. Enrollment and assessment membership, activity/attendance exclusions, max-score/status validation, chunked parameterized score upserts and audit writes now run in one signed teacher-principal transaction with session-generation validation and demo-write rejection.
 - Reworked `GET /api/teacher/subjects/[subjectId]/grade-history` to use the select-only session-generation-bound school transaction, removing the root Prisma tenant read.
 - Added source-contract assertions for both endpoints. Tests remain intentionally unexecuted until the development pass is complete; no Neon/Production access, workflow, deployment or merge occurred.
+
+## 2026-12-30 — ISO grading workbook export request boundary (source-only)
+
+- `POST /api/teacher/subjects/[subjectId]/iso-export` now rejects cross-origin browser mutations and uses a streamed 600,000-byte JSON ceiling; the prior Content-Length-only check and unbounded `request.json()` path were removed.
+- The exact teacher/school subject, categories, grade bands, assessments, roster, scores and student-directory enrichment are loaded through one select-only session-generation-bound school transaction. The Python workbook-generator call remains after the read transaction and receives only the constructed export payload.
+- Added source-contract assertions. No tests/build/typecheck/lint/workflow or provider/Production activity was performed.
