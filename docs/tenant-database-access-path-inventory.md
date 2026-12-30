@@ -480,3 +480,7 @@ Upload URL issuance for all six private R2 namespaces now checks same-origin and
 ## 2026-12-30 — Assessment deletion access-path update
 
 - Subject lock/state check, assessment ownership and LMS/activity link reads, deletion and audit now use the signed teacher-principal transaction.
+
+## 2026-12-30 — Grade-band access-path update
+
+- Current grade-band IDs, ownership checks, replacement writes and audit now execute in the signed teacher-principal transaction under the Subject lock.
