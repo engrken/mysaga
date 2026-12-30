@@ -17,7 +17,7 @@ import {
 type Context = { params: Promise<{ subjectId: string }> };
 
 const sessionSchema = z.object({
-  date: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   categoryId: z.string().min(1),
   attendanceType: z.enum(["FACE_TO_FACE", "ONLINE"]),
   reason: z.string().trim().max(120).optional()
@@ -144,7 +144,7 @@ export async function POST(request: Request, context: Context) {
 
   const { subjectId } = await context.params;
   const { date, categoryId, attendanceType } = parsed.data;
-  const meetingDate = new Date(\`\${date}T00:00:00.000Z\`);
+  const meetingDate = new Date(`${date}T00:00:00.000Z`);
   if (!Number.isFinite(meetingDate.getTime()) || meetingDate.toISOString().slice(0, 10) !== date) {
     return NextResponse.json({ error: "Choose a valid class date." }, { status: 400 });
   }
@@ -204,7 +204,7 @@ export async function POST(request: Request, context: Context) {
         };
       }
 
-      await tx.$queryRaw\`SELECT id FROM "Subject" WHERE id = \${subjectId} AND "teacherId" = \${teacher.id} AND "schoolId" = \${teacher.schoolId} FOR UPDATE\`;
+      await tx.$queryRaw`SELECT id FROM "Subject" WHERE id = ${subjectId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId} FOR UPDATE`;
       const currentSubject = await tx.subject.findFirst({
         where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
         select: { gradeStatus: true }
@@ -218,7 +218,7 @@ export async function POST(request: Request, context: Context) {
 
       const assessment = await tx.assessment.create({
         data: {
-          subjectId, categoryId, title: \`Attendance · \${date}\`, maxScore: 1, weight: null,
+          subjectId, categoryId, title: `Attendance · ${date}`, maxScore: 1, weight: null,
           dueDate: meetingDate, scheduleOverrideReason: reason, attendanceType,
           sortOrder: Math.max(-1, ...subject.assessments.filter(item => item.categoryId === categoryId).map(item => item.sortOrder)) + 1
         }
@@ -262,7 +262,7 @@ export async function PUT(request: Request, context: Context) {
 
   const { subjectId } = await context.params;
   const changes = parsed.data.changes;
-  const keys = changes.map(change => \`\${change.enrollmentId}:\${change.assessmentId}\`);
+  const keys = changes.map(change => `${change.enrollmentId}:${change.assessmentId}`);
   if (new Set(keys).size !== keys.length) {
     return NextResponse.json({ error: "Duplicate attendance entries in a batch." }, { status: 400 });
   }
@@ -297,7 +297,7 @@ export async function PUT(request: Request, context: Context) {
       }
 
       // Serialize this batch against grade finalization and all other score writes.
-      await tx.$queryRaw\`SELECT id FROM "Subject" WHERE id = \${subjectId} AND "teacherId" = \${teacher.id} AND "schoolId" = \${teacher.schoolId} FOR UPDATE\`;
+      await tx.$queryRaw`SELECT id FROM "Subject" WHERE id = ${subjectId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId} FOR UPDATE`;
       const currentSubject = await tx.subject.findFirst({
         where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
         select: { gradeStatus: true }
@@ -312,22 +312,22 @@ export async function PUT(request: Request, context: Context) {
       // Keep one parameterized SQL upsert for the batch; do not fan out one
       // Prisma write per student.
       const values = changes.map(change =>
-        Prisma.sql\`(\${randomUUID()}, \${change.enrollmentId}, \${change.assessmentId}, NULL, \${change.remark}, CURRENT_TIMESTAMP)\`
+        Prisma.sql`(${randomUUID()}, ${change.enrollmentId}, ${change.assessmentId}, NULL, ${change.remark}, CURRENT_TIMESTAMP)`
       );
-      await tx.$executeRaw(Prisma.sql\`
+      await tx.$executeRaw(Prisma.sql`
         INSERT INTO "Score" ("id", "enrollmentId", "assessmentId", "points", "remark", "updatedAt")
-        VALUES \${Prisma.join(values)}
+        VALUES ${Prisma.join(values)}
         ON CONFLICT ("enrollmentId", "assessmentId") DO UPDATE SET
           "points" = NULL,
           "remark" = EXCLUDED."remark",
           "updatedAt" = CURRENT_TIMESTAMP
-      \`);
+      `);
       await tx.auditEvent.createMany({
         data: changes.map(change => ({
           actorId: teacher.id,
-          action: \`updated attendance \${change.remark || "NOT_MARKED"}\`,
+          action: `updated attendance ${change.remark || "NOT_MARKED"}`,
           entity: "score",
-          entityId: \`\${change.enrollmentId}:\${change.assessmentId}\`
+          entityId: `${change.enrollmentId}:${change.assessmentId}`
         }))
       });
       return { ok: true as const };
