@@ -3814,3 +3814,9 @@ The all-user rollout remains the release target: all regular authenticated teach
 - The signed teacher-principal transaction locks and re-reads the exact teacher/school Subject, current grade state, categories, assessments and enrollment IDs before validating category membership/leaf status, attendance date/category/schedule/override, duplicate attendance date and assessment weight consistency.
 - Assessment creation, initial PRESENT score rows for attendance days, and audit event commit atomically. Demo writes are rejected by the principal helper.
 - Roster import uses its own school/subject lock transaction and post-commit read transaction; category creation uses its own locked snapshot. Added source-contract coverage. No tests/typecheck/lint/build/workflows were run.
+
+## 2026-12-30 — Submitted grade correction moved into tenant principal transaction (source-only)
+
+- Reworked `PATCH gradeChange` so it no longer relies on the broad root-Prisma subject snapshot. The signed teacher-principal transaction locks the exact Subject, re-reads current submission state, grade bands, categories, assessments and the target enrollment/scores, then validates the requested grade against the current class grading scale.
+- Automatic grade calculation, prior/new grade comparison, enrollment override update, return-to-Registrar state transition, superseded verification-email outbox handling, grade-change history and audit event now share one transaction.
+- The legacy broad `ownedSubjectForMutation` read was deferred until after this branch. Added source-contract coverage; recall/delete/submit and other PATCH operations remain separate open work. No tests/typecheck/lint/build/workflows were run.
