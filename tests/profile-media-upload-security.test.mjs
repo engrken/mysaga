@@ -459,3 +459,25 @@ test("teacher Registrar verification and email outbox creation share a locked te
   assert.match(verify, /emailVerifiedGradeNotifications/);
   assert.doesNotMatch(verify, /\bprisma\./);
 });
+
+
+test("teacher enrollment update validates and writes inside the locked tenant transaction", () => {
+  const route = readFileSync("src/app/api/teacher/subjects/[subjectId]/route.ts", "utf8");
+  const patchStart = route.indexOf("export async function PATCH");
+  const updateStart = route.indexOf('if ("updateEnrollment" in input)', patchStart);
+  const deleteStart = route.indexOf('if ("deleteEnrollmentId" in input)', updateStart);
+  const update = route.slice(updateStart, deleteStart);
+  assert.ok(updateStart >= 0 && deleteStart > updateStart);
+  assert.match(update, /withSchoolPrincipalContextTransaction\(/);
+  assert.match(update, /sessionVersion: teacher\.sessionVersion/);
+  assert.match(update, /isDemo: teacher\.isDemo/);
+  assert.match(update, /FOR UPDATE/);
+  assert.match(update, /tx\.subject\.findFirst/);
+  assert.match(update, /tx\.user\.findFirst/);
+  assert.match(update, /tx\.enrollment\.updateMany/);
+  assert.match(update, /tx\.auditEvent\.create/);
+  assert.match(update, /withSchoolSessionReadContextTransaction\(/);
+  assert.match(update, /reconcileGoogleDrivePermissionEntitlements/);
+  assert.match(update, /syncStudentClassMaterialDrivePermissions/);
+  assert.doesNotMatch(update, /\bprisma\./);
+});
