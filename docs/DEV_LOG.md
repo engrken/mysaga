@@ -3664,3 +3664,9 @@ The all-user rollout remains the release target: all regular authenticated teach
 - The transaction revalidates the active, unexpired DRAFT invitation and school subscription before reading removal, directory and candidate-account records through the same transaction client.
 - The initial hash-only invitation lookup is used only to discover the school selector; the exact invitation is revalidated inside the scoped transaction before any roster/account data is read.
 - Added a source-contract regression test. Synthetic PostgreSQL cross-tenant negative tests, full CI validation and the wider authorization inventory remain outstanding. No SAGA Neon or Production database access was used.
+
+## 2026-12-30 — Google invitation student-number RLS probe coverage
+
+Expanded the existing disposable PostgreSQL RLS integration harness for the public Google class-invitation initiation snapshot. The fixture now binds the Subject to both invitation hash and school; StudentSchoolRemoval, StudentDirectory and account-like rows additionally require the normalized student-number context. Two schools deliberately reuse the same student number so cross-school leakage is directly covered. Added wrong-school/hash, wrong-student-number and missing-student-number-context cases, plus a post-commit check that the student-number GUC is cleared.
+
+Updated the auth-hardening source contract to require these integration probes. This is test-source development only; no test command, SAGA Neon/Production database, migration, RLS policy, grant, workflow, merge or deployment was used.
