@@ -433,3 +433,8 @@ The student and teacher Drive attachment verification endpoints now enforce same
 
 - `PATCH updateEnrollment`: exact Subject lock, DRAFT state, roster target/duplicate validation, matching active student lookup, enrollment identity update and audit event use one signed principal transaction.
 - Drive permission reconciliation for the old student and sync for the new student remain post-commit; directory display-name enrichment is session-generation-bound. No root-Prisma tenant read/write remains in this operation.
+
+## Teacher roster removal — source checkpoint
+
+- `PATCH deleteEnrollmentId`: signed principal transaction locks/rechecks DRAFT Subject, reads exact enrollment, removes Chat membership before cascade delete, then writes audit. The compensation path restores Chat membership if provider removal succeeded but the transaction fails.
+- Drive entitlement cleanup runs after successful DB commit. No root-Prisma tenant read/write remains in this operation.
