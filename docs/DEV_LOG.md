@@ -3807,3 +3807,10 @@ The all-user rollout remains the release target: all regular authenticated teach
 - The signed teacher-principal transaction locks the School row before the exact teacher-owned Subject row, re-reads draft state and academic year, then checks school plan/student-seat capacity, duplicate class student numbers and matching school student accounts before creating enrollments and the audit event atomically.
 - Optional Google Chat enrollment synchronization remains post-commit and best-effort. The response roster and student-directory enrichment are fetched after commit through the select-only session-generation-bound school transaction.
 - Added source-contract coverage. The separate assessment-creation operation still uses its own preflight and is not included in this tranche. No tests/typecheck/lint/build/workflows were run.
+
+## 2026-12-30 — Teacher assessment creation moved into tenant principal transaction (source-only)
+
+- Reworked the remaining assessment-creation operation in `POST /api/teacher/subjects/[subjectId]`; the handler no longer uses root-Prisma tenant reads or writes for category, roster, or assessment creation.
+- The signed teacher-principal transaction locks and re-reads the exact teacher/school Subject, current grade state, categories, assessments and enrollment IDs before validating category membership/leaf status, attendance date/category/schedule/override, duplicate attendance date and assessment weight consistency.
+- Assessment creation, initial PRESENT score rows for attendance days, and audit event commit atomically. Demo writes are rejected by the principal helper.
+- Roster import uses its own school/subject lock transaction and post-commit read transaction; category creation uses its own locked snapshot. Added source-contract coverage. No tests/typecheck/lint/build/workflows were run.
