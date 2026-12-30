@@ -3713,3 +3713,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - R2 HeadObject and Google Drive provider verification/permission operations remain outside database transactions; the final write transaction independently revalidates the teacher session generation. This avoids holding DB locks across provider network calls.
 - Added source-contract assertions for the read-only transaction, mutation transactions, principal session generation and absence of root-Prisma query access in this handler. Updated the API authorization inventory.
 - No tests, lint, typecheck, build, Actions, CircleCI, Neon, R2/Drive provider settings, secrets, merge or deployment were run/changed. Source assertions remain unexecuted pending completion of the development pass.
+
+
+## 2026-12-30 — Teacher subject route read and demo principal correction
+
+- Migrated GET /api/teacher/subjects to the select-only session-generation-bound school read transaction.
+- Corrected POST/PATCH principal construction to pass the signed session's actual `teacher.isDemo` value. The prior hardcoded `isDemo: false` could incorrectly bypass the principal helper's demo write rejection; the helper now receives the true demo state and rejects those mutations.
+- Removed the unused root Prisma import and added source-contract assertions for the scoped read, both mutation wrappers and absence of a hardcoded false demo flag.
+- No tests, lint, typecheck, build, Actions, CircleCI, Neon, external providers, secrets, merge or deployment were run/changed.
