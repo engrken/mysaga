@@ -328,3 +328,11 @@ This is disposable PostgreSQL test source only; the test has not been executed. 
 The account snapshot policy intentionally does not hide disabled accounts. The scoped User read must be able to return the disabled flag so the initiation route can provide its explicit `account-disabled` denial; tenant selectors restrict which record may be read, while account lifecycle state is validated by the application. The synthetic fixture now includes a disabled, same-school account and asserts it remains visible only under its exact student-number selector.
 
 The snapshot RLS probes also bind the invitation digest to the selected school and student number for all roster/account-like tables. A negative case supplies a different invitation hash while keeping the otherwise-correct school and student selectors and verifies no StudentSchoolRemoval, StudentDirectory or candidate User row is returned. The disabled-account fixture remains visible only under the exact invitation/school/student-number scope so the application can issue its explicit account-disabled response.
+
+
+## 2026-12-30 follow-up — student Google identity status read
+
+- `GET /api/student/google-identity` now reads `GoogleIdentity` through `withSchoolPrincipalContextTransaction`, which revalidates the active student principal and school lifecycle on the same transaction client.
+- The record lookup constrains both `userId` and `schoolId`; demo/stale principals fail closed, and the endpoint continues to return only a masked Google email with private no-store response headers.
+- A source-contract test was added. It has not been run; this patch does not enable RLS or certify Production role/grant enforcement.
+- Adjacent review item retained: `/api/student/google-drive/connection` still uses root-Prisma reads/deletes and needs a separate pass that preserves its existing demo-account and local-disconnect behavior without implying Google-side permission revocation.
