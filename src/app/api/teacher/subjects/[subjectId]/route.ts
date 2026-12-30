@@ -3,6 +3,8 @@ import { SCHOOL_PLAN_LIMITS } from "@/lib/plans";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
+import { isCrossOriginMutation } from "@/lib/request-origin";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import { prisma } from "@/lib/prisma";
 import {
   SchoolPrincipalContextError,
@@ -15,6 +17,23 @@ import { emailVerifiedGradeNotifications } from "@/lib/grade-verification-email"
 import { addStudentDisplayNames, sortRosterBySurname } from "@/lib/student-name-sort";
 import { reconcileGoogleDrivePermissionEntitlements } from "@/lib/google-drive-permission-lifecycle";
 import { syncStudentClassMaterialDrivePermissions } from "@/lib/google-drive-permissions";
+
+const SUBJECT_MUTATION_BODY_LIMIT = 512 * 1024;
+
+async function readSubjectMutationBody(request: Request) {
+  try {
+    return { input: await readJsonBodyLimited(request, SUBJECT_MUTATION_BODY_LIMIT), response: null };
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    return {
+      input: null,
+      response: NextResponse.json(
+        { error: tooLarge ? "The class update request is too large." : "Invalid request." },
+        { status: tooLarge ? 413 : 400 }
+      )
+    };
+  }
+}
 
 type Context = { params: Promise<{ subjectId: string }> };
 
@@ -145,10 +164,17 @@ const copyGradingSchema = z.object({ copyGradingFromSubjectId: z.string() });
 const bandsSchema = z.object({ gradeBands: z.array(z.object({ id: z.string().optional(), minPercent: z.number().min(0).max(100), finalGrade: z.string().trim().min(1).max(12), remarks: z.string().trim().min(1).max(40) })).min(2).max(30) });
 const subjectDetailsSchema = z.object({ updateSubject: z.object({ classId: z.string().trim().max(40).nullable().transform(value => value || null), code: z.string().trim().min(1).max(30), title: z.string().trim().min(2).max(160), term: z.string().trim().min(1).max(40), academicYear: z.string().trim().min(4).max(20), schedule: z.string().trim().max(4000).nullable(), courseYear: z.string().trim().max(80).nullable(), courseProgram: z.string().trim().max(120).nullable().optional(), yearLevel: z.string().trim().max(40).nullable().optional(), section: z.string().trim().max(40).nullable().optional() }) });
 export async function PATCH(request: Request, context: Context) {
+  if (isCrossOriginMutation(request)) {
+    return NextResponse.json({ error: "Cross-origin request rejected." }, { status: 403 });
+  }
   const teacher = await requireRole("TEACHER"); if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { subjectId } = await context.params;
-  const input = await request.json().catch(() => null);
-  if (!input || typeof input !== "object" || Array.isArray(input)) return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  const parsedBody = await readSubjectMutationBody(request);
+  if (parsedBody.response) return parsedBody.response;
+  const input = parsedBody.input;
+  if (!input || typeof input !== "object" || Array.isArray(input)) {
+    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  }
   if ("updateSubject" in input) {
     const slim = await prisma.subject.findFirst({
       where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
@@ -1069,6 +1095,9 @@ export async function PATCH(request: Request, context: Context) {
 }
 
 export async function POST(request: Request, context: Context) {
+  if (isCrossOriginMutation(request)) {
+    return NextResponse.json({ error: "Cross-origin request rejected." }, { status: 403 });
+  }
   const teacher = await requireRole("TEACHER"); if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   // Class creation paths do not need every historic score, grade correction
   // record or final-grade calculation. Fetch only the fields used below.
