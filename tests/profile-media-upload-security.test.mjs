@@ -541,3 +541,22 @@ test("teacher student remark update uses a locked generation-bound principal tra
   assert.match(remark, /tx\.auditEvent\.create/);
   assert.doesNotMatch(remark, /\bprisma\./);
 });
+
+
+test("teacher category deletion checks child and assessment references in the principal transaction", () => {
+  const route = readFileSync("src/app/api/teacher/subjects/[subjectId]/route.ts", "utf8");
+  const patchStart = route.indexOf("export async function PATCH");
+  const deleteCategoryStart = route.indexOf('if ("deleteCategoryId" in input)', patchStart);
+  const deleteAssessmentStart = route.indexOf('if ("deleteAssessmentId" in input)', deleteCategoryStart);
+  const deletion = route.slice(deleteCategoryStart, deleteAssessmentStart);
+  assert.ok(deleteCategoryStart >= 0 && deleteAssessmentStart > deleteCategoryStart);
+  assert.match(deletion, /withSchoolPrincipalContextTransaction\(/);
+  assert.match(deletion, /sessionVersion: teacher\.sessionVersion/);
+  assert.match(deletion, /lockDraftSubject\(tx/);
+  assert.match(deletion, /tx\.gradeCategory\.findFirst/);
+  assert.match(deletion, /assessments: \{ select: \{ id: true \} \}/);
+  assert.match(deletion, /children: \{ select: \{ id: true \} \}/);
+  assert.match(deletion, /tx\.gradeCategory\.delete/);
+  assert.match(deletion, /tx\.auditEvent\.create/);
+  assert.doesNotMatch(deletion, /\bprisma\./);
+});
