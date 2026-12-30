@@ -19,6 +19,8 @@ import { getR2BucketName, getR2Client } from "@/lib/r2";
 import { assertActivitiesActionAllowed, assertActivitiesPublishEnabled, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { buildQuizStatistics } from "@/lib/activity-statistics";
 import { validateActivityTotalPoints, validateLessonDraft } from "@/lib/lms-workspace";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
+import { isCrossOriginMutation } from "@/lib/request-origin";
 
 const classActivityAttachmentSchema = z.object({
   name: z.string().trim().min(1).max(255),
@@ -39,6 +41,8 @@ const contentImageSchema = z.object({
 });
 
 const id = z.string().trim().min(1).max(128);
+const MAX_ACTIVITY_REQUEST_BYTES = 1024 * 1024;
+const MAX_ACTIVITY_DELETE_REQUEST_BYTES = 2048;
 const inputSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("bank"), question: questionSchema, topic: activityTopicSchema.optional() }),
   z.object({ action: z.literal("tag-question"), questionId: id, topic: activityTopicSchema }),
@@ -313,10 +317,18 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  if (isCrossOriginMutation(request)) return error("Cross-origin class activity changes are not allowed.", 403);
   const teacher = await requireRole("TEACHER");
   if (!teacher) return error("Unauthorized.", 401);
   if (!assertActivitiesWritable("teacher")) return error("Class Activities is in read-only beta mode.", 423);
-  const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+  let rawBody: unknown;
+  try {
+    rawBody = await readJsonBodyLimited(request, MAX_ACTIVITY_REQUEST_BYTES);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    return error(tooLarge ? "The class activity request is too large." : "Check the activity settings and try again.", tooLarge ? 413 : 400);
+  }
+  const parsed = inputSchema.safeParse(rawBody);
   if (!parsed.success) return error("Check the activity settings and try again.");
   const input = parsed.data;
   if ((input.action === "open" || input.action === "reschedule") && !assertActivitiesPublishEnabled()) {
@@ -916,13 +928,21 @@ export async function POST(request: Request) {
 
 
 export async function DELETE(request: Request) {
+  if (isCrossOriginMutation(request)) return error("Cross-origin class activity changes are not allowed.", 403);
   const teacher = await requireRole("TEACHER");
   if (!teacher) return error("Unauthorized.", 401);
   if (teacher.isDemo) return error("Demo teacher accounts are read-only.", 423);
   if (!assertActivitiesWritable("teacher")) return error("Class Activities is in read-only beta mode.", 423);
   if (!assertActivitiesActionAllowed("draft")) return error("Draft management is disabled in the current Activities mode.", 423);
 
-  const parsed = z.object({ subjectId: id, activityId: id }).safeParse(await request.json().catch(() => null));
+  let rawBody: unknown;
+  try {
+    rawBody = await readJsonBodyLimited(request, MAX_ACTIVITY_DELETE_REQUEST_BYTES);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    return error(tooLarge ? "The draft removal request is too large." : "Choose a valid learning-item draft to remove.", tooLarge ? 413 : 400);
+  }
+  const parsed = z.object({ subjectId: id, activityId: id }).safeParse(rawBody);
   if (!parsed.success) return error("Choose a valid learning-item draft to remove.");
 
   const { subjectId, activityId } = parsed.data;
