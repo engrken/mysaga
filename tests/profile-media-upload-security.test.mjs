@@ -579,3 +579,23 @@ test("teacher assessment deletion checks LMS linkage inside the principal transa
   assert.match(deletion, /tx\.auditEvent\.create/);
   assert.doesNotMatch(deletion, /\bprisma\./);
 });
+
+
+test("teacher grade-band updates validate ownership and persist under the principal transaction", () => {
+  const route = readFileSync("src/app/api/teacher/subjects/[subjectId]/route.ts", "utf8");
+  const patchStart = route.indexOf("export async function PATCH");
+  const bandsStart = route.indexOf('if ("gradeBands" in input)', patchStart);
+  const categoriesStart = route.indexOf('if ("categories" in input)', bandsStart);
+  const bands = route.slice(bandsStart, categoriesStart);
+  assert.ok(bandsStart >= 0 && categoriesStart > bandsStart);
+  assert.match(bands, /withSchoolPrincipalContextTransaction\(/);
+  assert.match(bands, /sessionVersion: teacher\.sessionVersion/);
+  assert.match(bands, /lockDraftSubject\(tx/);
+  assert.match(bands, /tx\.subject\.findFirst/);
+  assert.match(bands, /currentIds\.has\(band\.id\)/);
+  assert.match(bands, /tx\.gradeBand\.update/);
+  assert.match(bands, /tx\.gradeBand\.create/);
+  assert.match(bands, /tx\.gradeBand\.deleteMany/);
+  assert.match(bands, /tx\.auditEvent\.create/);
+  assert.doesNotMatch(bands, /\bprisma\./);
+});
