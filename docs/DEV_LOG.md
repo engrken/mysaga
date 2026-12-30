@@ -3687,3 +3687,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 
 
 - Final source read-back follow-up: corrected the multipart Content-Length decimal validation expression, normalized control-character detection in private media paths, and consolidated the media/Drive source-contract test file to one import block. Added an explicit source assertion for decimal Content-Length parsing. These source checks were read back from GitHub; the test file was not executed.
+
+
+## 2026-12-30 — Assignment submission same-origin enforcement
+
+- The final route-by-route mutation review found that `POST /api/submissions` already used a streamed 1 MiB JSON cap and revalidated activity/enrollment/session generation in its final write transaction, but did not reject cross-origin mutation requests.
+- Added the shared `isCrossOriginMutation` guard before session lookup and body parsing. Cross-origin requests now fail with 403 without consuming the body or reaching provider/database work.
+- Added a source-contract assertion and updated the API authorization inventory. The assertion has not been executed; the consolidated test pass remains deferred until the development tranche is complete.
+- No tests, lint, typecheck, build, Actions, Neon, R2 settings, secrets, merge or deployment were run/changed.
