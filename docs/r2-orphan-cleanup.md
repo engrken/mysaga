@@ -1,6 +1,6 @@
 # SAGA private R2 upload limits and orphan cleanup
 
-**Reviewed:** 2026-12-26  
+**Reviewed:** 2026-12-30  
 **Status:** manual storage maintenance only; no bucket policy, lifecycle rule, credential, or object was changed.
 
 ## Current application-side limits
