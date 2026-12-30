@@ -102,7 +102,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
           return { ok: false as const, failure: "not-found" as const };
         }
         if (user.role === "TEACHER" && attachment.lesson.activity.module.subject.teacherId !== user.id) {
-          return { failure: "not-found" as const };
+          return { ok: false as const, failure: "not-found" as const };
         }
         if (user.role === "STUDENT" && attachment.lesson.isLocked && !attachment.lesson.isPreview) {
           const prerequisiteId = attachment.lesson.prerequisiteId;
@@ -111,7 +111,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
             where: { studentId_lessonId: { studentId: user.id, lessonId: prerequisiteId } },
             select: { isCompleted: true }
           });
-          if (!progress?.isCompleted) return { failure: "locked" as const };
+          if (!progress?.isCompleted) return { ok: false as const, failure: "locked" as const };
         }
         return { ok: true as const, attachment: { ...attachment, fileKey: attachment.fileKey as string } };
       }
