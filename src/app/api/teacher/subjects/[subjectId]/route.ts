@@ -243,20 +243,47 @@ export async function PATCH(request: Request, context: Context) {
     if (!parsed.success) return NextResponse.json({ error: "Select between 1 and 30 valid grading components." }, { status: 400 });
     const components = parsed.data.saveGradeSheetComponents;
     if (new Set(components.map(item => item.name.toLocaleLowerCase())).size !== components.length) return NextResponse.json({ error: "Component categories must be unique." }, { status: 400 });
-    await prisma.$transaction(async tx => {
-      await tx.subject.update({ where: { id: subjectId }, data: { gradeSheetComponents: JSON.stringify(components) } });
-      if (parsed.data.saveAsDefault) {
-        await tx.user.update({ where: { id: teacher.id }, data: { defaultGradeSheetComponents: JSON.stringify(components) } });
-      }
-      await tx.auditEvent.create({
-        data: {
-          actorId: teacher.id,
-          action: parsed.data.saveAsDefault ? "saved class grading-sheet components as the teacher default" : "updated grading sheet display components",
-          entity: "subject",
-          entityId: subjectId
+    try {
+      const saved = await withSchoolPrincipalContextTransaction({
+        id: teacher.id,
+        schoolId: teacher.schoolId,
+        role: "TEACHER",
+        sessionVersion: teacher.sessionVersion,
+        isDemo: teacher.isDemo
+      }, async tx => {
+        await tx.$queryRaw`SELECT id FROM "Subject" WHERE id = ${subjectId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId} FOR UPDATE`;
+        const current = await tx.subject.findFirst({
+          where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
+          select: { id: true, gradeStatus: true }
+        });
+        if (!current) return "missing" as const;
+        if (current.gradeStatus !== "DRAFT") return "locked" as const;
+        await tx.subject.update({
+          where: { id: subjectId },
+          data: { gradeSheetComponents: JSON.stringify(components) }
+        });
+        if (parsed.data.saveAsDefault) {
+          await tx.user.update({
+            where: { id: teacher.id },
+            data: { defaultGradeSheetComponents: JSON.stringify(components) }
+          });
         }
+        await tx.auditEvent.create({
+          data: {
+            actorId: teacher.id,
+            action: parsed.data.saveAsDefault ? "saved class grading-sheet components as the teacher default" : "updated grading sheet display components",
+            entity: "subject",
+            entityId: subjectId
+          }
+        });
+        return "saved" as const;
       });
-    });
+      if (saved === "missing") return NextResponse.json({ error: "Subject not found." }, { status: 404 });
+      if (saved === "locked") return NextResponse.json({ error: "Recall submitted grades before changing grading-sheet components." }, { status: 409 });
+    } catch (error) {
+      if (error instanceof SchoolPrincipalContextError) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      throw error;
+    }
     return NextResponse.json({
       ok: true,
       gradeSheetComponents: components,
