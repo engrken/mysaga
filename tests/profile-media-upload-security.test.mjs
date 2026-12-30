@@ -142,3 +142,16 @@ test("teacher announcement mutations enforce origin, bounded body and tenant tra
   assert.doesNotMatch(route, /request\.json\(\)/);
   assert.doesNotMatch(route, /\bprisma\./);
 });
+
+
+test("teacher subject announcement reads and creates use tenant-scoped transactions", () => {
+  const route = readFileSync("src/app/api/teacher/subjects/[subjectId]/announcements/route.ts", "utf8");
+  assert.match(route, /withSchoolSessionReadContextTransaction\(/);
+  assert.match(route, /withSchoolPrincipalContextTransaction\(/);
+  assert.match(route, /isCrossOriginMutation\(request\)/);
+  assert.match(route, /readJsonBodyLimited\(request, MAX_SUBJECT_ANNOUNCEMENT_REQUEST_BYTES\)/);
+  assert.match(route, /MAX_SUBJECT_ANNOUNCEMENT_REQUEST_BYTES = 16 \* 1024/);
+  assert.match(route, /sessionVersion: teacher\.sessionVersion/);
+  assert.doesNotMatch(route, /request\.json\(\)/);
+  assert.doesNotMatch(route, /\bprisma\./);
+});
