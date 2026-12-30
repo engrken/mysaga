@@ -242,3 +242,18 @@ test("teacher gradebook GET reads use the generation-bound school transaction", 
   assert.match(get, /tx\.studentDirectory\.findMany/);
   assert.doesNotMatch(get, /\bprisma\s*\./);
 });
+
+
+test("teacher subject PATCH and POST reject cross-origin and bound JSON bodies", () => {
+  const route = readFileSync("src/app/api/teacher/subjects/[subjectId]/route.ts", "utf8");
+  for (const method of ["PATCH", "POST"]) {
+    const start = route.indexOf("export async function " + method);
+    const end = route.indexOf("\nexport async function ", start + 20);
+    const section = route.slice(start, end < 0 ? undefined : end);
+    assert.match(section, /isCrossOriginMutation\(request\)/);
+    assert.match(section, /readSubjectMutationBody\(request\)/);
+    assert.doesNotMatch(section, /request\.json\(\)/);
+  }
+  assert.match(route, /SUBJECT_MUTATION_BODY_LIMIT = 512 \* 1024/);
+  assert.match(route, /readJsonBodyLimited\(request, SUBJECT_MUTATION_BODY_LIMIT\)/);
+});
