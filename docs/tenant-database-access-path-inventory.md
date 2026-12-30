@@ -430,3 +430,8 @@ Upload URL issuance for all six private R2 namespaces now checks same-origin and
 
 - School plan and seat count, target Subject state, duplicate enrollment lookup, school student-account matching, enrollment inserts and audit event now execute through the signed teacher-principal transaction.
 - Post-commit Google Chat synchronization is best-effort. Roster response and directory-name enrichment use the session-generation-bound select-only transaction.
+
+## 2026-12-30 — Teacher subject POST access-path completion checkpoint
+
+- Category creation, student roster import and assessment creation in `POST /api/teacher/subjects/[subjectId]` now use signed session-generation-bound principal transactions for tenant validation and writes.
+- Attendance assessment creation seeds initial score rows and audit event in the same transaction. Roster response reads are session-generation-bound; optional Google Chat sync remains post-commit.
