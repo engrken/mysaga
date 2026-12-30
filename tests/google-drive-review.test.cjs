@@ -122,3 +122,16 @@ test("scheduled class-material Drive permissions wait until availableAt", () => 
   assert.match(publishGrant, /status: "OPEN",[\s\S]*?AND: \[[\s\S]*?availableAt: null[\s\S]*?availableAt: \{ lte: accessNow \}/);
   assert.match(studentSync, /availableAt: \{ lte: now \}/);
 });
+
+
+test("student Google Drive connection status and local disconnect use a verified school transaction", () => {
+  const route = read("../src/app/api/student/google-drive/connection/route.ts");
+  assert.match(route, /withSchoolPrincipalContextTransaction/);
+  assert.match(route, /tx\.googleDriveStudentConnection\.findUnique/);
+  assert.match(route, /tx\.googleDriveStudentConnection\.deleteMany/);
+  assert.match(route, /schoolId: student\.schoolId/);
+  assert.match(route, /studentId: student\.id/);
+  assert.match(route, /if \(student\.isDemo\)/);
+  assert.doesNotMatch(route, /prisma\./);
+  assert.match(route, /does not revoke Google grants or change owner-managed Drive permissions/);
+});
