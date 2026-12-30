@@ -2,9 +2,14 @@ import { createHmac } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
 import { classExportFilename } from "@/lib/export-filename";
 import { addStudentDisplayNames, sortRosterBySurname } from "@/lib/student-name-sort";
+import { isCrossOriginMutation } from "@/lib/request-origin";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
+import {
+  SchoolPrincipalContextError,
+  withSchoolSessionReadContextTransaction
+} from "@/lib/tenant-context";
 import { calculateCategoryHierarchySummaries, calculateGradeBreakdown, equivalentFromBands, isNumericGradeSuppressedRemark, gradeRemarkExportCode } from "@/lib/grades";
 
 export const runtime = "nodejs";
@@ -144,41 +149,67 @@ function readHeaderConfig(teacher: any) {
 }
 
 export async function POST(request: Request, context: Context) {
+  if (isCrossOriginMutation(request)) {
+    return NextResponse.json({ error: "Cross-origin request rejected." }, { status: 403 });
+  }
   const teacher = await requireRole("TEACHER");
   if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const contentLength = Number(request.headers.get("content-length") || 0);
-  if (contentLength > 600_000) {
-    return NextResponse.json({ error: "The export request is too large." }, { status: 413 });
+  let input: unknown;
+  try {
+    input = await readJsonBodyLimited(request, 600_000);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    return NextResponse.json(
+      { error: tooLarge ? "The export request is too large." : "Invalid ISO workbook request." },
+      { status: tooLarge ? 413 : 400 }
+    );
   }
-  const input = await request.json().catch(() => null);
   const parsed = requestSchema.safeParse(input);
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid ISO workbook request." }, { status: 400 });
   }
 
   const { subjectId } = await context.params;
-  const subject = await prisma.subject.findFirst({
-    where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
-    include: {
-      categories: { orderBy: { sortOrder: "asc" } },
-      gradeBands: { orderBy: { sortOrder: "asc" } },
-      assessments: { orderBy: [{ categoryId: "asc" }, { sortOrder: "asc" }, { createdAt: "asc" }] },
-      enrollments: {
-        orderBy: { studentName: "asc" },
-        include: { scores: { select: { assessmentId: true, points: true, remark: true } } }
-      }
+  let subjectAndDirectory;
+  try {
+    subjectAndDirectory = await withSchoolSessionReadContextTransaction({
+      id: teacher.id,
+      schoolId: teacher.schoolId,
+      role: "TEACHER",
+      sessionVersion: teacher.sessionVersion,
+      isDemo: teacher.isDemo
+    }, async tx => {
+      const subject = await tx.subject.findFirst({
+        where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
+        include: {
+          categories: { orderBy: { sortOrder: "asc" } },
+          gradeBands: { orderBy: { sortOrder: "asc" } },
+          assessments: { orderBy: [{ categoryId: "asc" }, { sortOrder: "asc" }, { createdAt: "asc" }] },
+          enrollments: {
+            orderBy: { studentName: "asc" },
+            include: { scores: { select: { assessmentId: true, points: true, remark: true } } }
+          }
+        }
+      });
+      if (!subject) return { subject: null, directoryNames: [] };
+      const studentNumbers = [...new Set(subject.enrollments.flatMap(enrollment =>
+        enrollment.studentNumber?.trim() ? [enrollment.studentNumber.trim()] : []
+      ))];
+      const directoryNames = studentNumbers.length ? await tx.studentDirectory.findMany({
+        where: { schoolId: subject.schoolId, studentNumber: { in: studentNumbers, mode: "insensitive" } },
+        select: { studentNumber: true, firstName: true, middleName: true, lastName: true }
+      }) : [];
+      return { subject, directoryNames };
+    });
+  } catch (error) {
+    if (error instanceof SchoolPrincipalContextError) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
-  });
+    throw error;
+  }
+  const { subject, directoryNames } = subjectAndDirectory;
   if (!subject) return NextResponse.json({ error: "Subject not found." }, { status: 404 });
-
-  const studentNumbers = [...new Set(subject.enrollments.flatMap(enrollment =>
-    enrollment.studentNumber?.trim() ? [enrollment.studentNumber.trim()] : []
-  ))];
-  const directoryNames = studentNumbers.length ? await prisma.studentDirectory.findMany({
-    where: { schoolId: subject.schoolId, studentNumber: { in: studentNumbers, mode: "insensitive" } },
-    select: { studentNumber: true, firstName: true, middleName: true, lastName: true }
-  }) : [];
   const orderedEnrollments = addStudentDisplayNames(sortRosterBySurname(subject.enrollments, directoryNames), directoryNames);
 
   const configuredHeader = readHeaderConfig(teacher);
