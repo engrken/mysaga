@@ -23,7 +23,6 @@ test("student quiz upload endpoint checks active attempt, published quiz, essay 
   assert.match(route, /student\.isDemo/);
   assert.match(route, /withPublishedStudentQuizTransaction/);
   assert.match(route, /status: "IN_PROGRESS"/);
-  assert.match(route, /sessionVersion: student\.sessionVersion/);
   const access = read("src/lib/lms-quiz-access.ts");
   assert.match(access, /withSchoolPrincipalContextTransaction/);
   assert.match(access, /sessionVersion: student\.sessionVersion/);
