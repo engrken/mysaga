@@ -15,7 +15,7 @@ test("submission downloads revalidate the teacher or student inside one school-p
   assert.match(route, /canDownloadSubmissionFile/);
   assert.doesNotMatch(route, /import \{ prisma \} from/);
   assert.doesNotMatch(route, /prisma\.(activitySubmissionFile|activitySubmission)\./);
-  assert.ok(route.indexOf("withSchoolPrincipalContextTransaction") < route.indexOf("getSignedUrl"));
+  assert.ok(route.indexOf("withSchoolPrincipalContextTransaction") < route.indexOf("const signedUrl = await getSignedUrl"));
 });
 
 test("lesson attachment and prerequisite reads share one school-principal transaction before R2 access", () => {
@@ -27,5 +27,5 @@ test("lesson attachment and prerequisite reads share one school-principal transa
   assert.match(route, /SchoolPrincipalContextError/);
   assert.doesNotMatch(route, /import \{ prisma \} from/);
   assert.doesNotMatch(route, /prisma\.(lmsLessonAttachment|lmsLessonProgress)\./);
-  assert.ok(route.indexOf("withSchoolPrincipalContextTransaction") < route.indexOf("getR2Client"));
+  assert.ok(route.indexOf("withSchoolPrincipalContextTransaction") < route.indexOf("const object = await telemetry.measureStage(\"provider\", () => getR2Client().send"));
 });
