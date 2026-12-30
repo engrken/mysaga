@@ -470,21 +470,41 @@ export async function PATCH(request: Request, context: Context) {
       throw error;
     }
   }
-  const subject = await ownedSubjectForMutation(subjectId, teacher.id, teacher.schoolId);
-  if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
   if ("recallGrades" in input) {
     if (input.recallGrades !== true) return NextResponse.json({ error: "Confirm recall of the submitted grades." }, { status: 400 });
-    if (subject.gradeStatus === "DRAFT") return NextResponse.json({ error: "This class has no submitted grades to recall." }, { status: 409 });
-    const recalled = await prisma.$transaction(async tx => {
-      const currentStatus = await lockSubjectAndReadGradeStatus(tx, subjectId, teacher.id, teacher.schoolId);
-      if (!currentStatus || currentStatus === "DRAFT") return false;
-      await tx.subject.update({ where: { id: subjectId }, data: { gradeStatus: "DRAFT", isPublished: false, submittedAt: null, verifiedAt: null } });
-      await tx.auditEvent.create({ data: { actorId: teacher.id, action: "recalled submitted grades to draft", entity: "subject", entityId: subjectId } });
-      return true;
-    });
-    if (!recalled) return NextResponse.json({ error: "This class status changed before it could be recalled. Refresh and try again." }, { status: 409 });
-    return NextResponse.json({ ok: true, gradeStatus: "DRAFT" });
+    try {
+      const recalled = await withSchoolPrincipalContextTransaction({
+        id: teacher.id,
+        schoolId: teacher.schoolId,
+        role: "TEACHER",
+        sessionVersion: teacher.sessionVersion,
+        isDemo: teacher.isDemo
+      }, async tx => {
+        const currentStatus = await lockSubjectAndReadGradeStatus(tx, subjectId, teacher.id, teacher.schoolId);
+        if (!currentStatus || currentStatus === "DRAFT") return false;
+        await tx.subject.update({
+          where: { id: subjectId },
+          data: { gradeStatus: "DRAFT", isPublished: false, submittedAt: null, verifiedAt: null }
+        });
+        await tx.auditEvent.create({
+          data: {
+            actorId: teacher.id,
+            action: "recalled submitted grades to draft",
+            entity: "subject",
+            entityId: subjectId
+          }
+        });
+        return true;
+      });
+      if (!recalled) return NextResponse.json({ error: "This class status changed before it could be recalled. Refresh and try again." }, { status: 409 });
+      return NextResponse.json({ ok: true, gradeStatus: "DRAFT" });
+    } catch (error) {
+      if (error instanceof SchoolPrincipalContextError) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      throw error;
+    }
   }
+  const subject = await ownedSubjectForMutation(subjectId, teacher.id, teacher.schoolId);
+  if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
   if ("deleteSubject" in input) {
     if (input.deleteSubject !== true) return NextResponse.json({ error: "Confirm class deletion." }, { status: 400 });
     if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "Recall submitted grades before deleting this class." }, { status: 409 });
