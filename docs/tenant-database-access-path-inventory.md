@@ -456,3 +456,7 @@ Upload URL issuance for all six private R2 namespaces now checks same-origin and
 ## 2026-12-30 — Registrar verification database access-path update
 
 - Subject state/timestamp/enrollment reads, stale confirmation check, VERIFIED transition, audit and email outbox creation now share the signed teacher-principal transaction. Notification delivery remains post-commit.
+
+## 2026-12-30 — Teacher roster update access-path update
+
+- Subject/roster/student account reads, enrollment update and audit now use the signed teacher-principal transaction. Drive entitlement cleanup and permission synchronization remain post-commit; directory enrichment uses the select-only school-session transaction.
