@@ -452,3 +452,7 @@ Upload URL issuance for all six private R2 namespaces now checks same-origin and
 ## 2026-12-30 — Teacher grade submission access-path update
 
 - Subject/category/assessment/enrollment-score reads, pending activity/review counts, DRAFT-to-SUBMITTED state transition and audit event now share the signed teacher-principal transaction.
+
+## 2026-12-30 — Registrar verification database access-path update
+
+- Subject state/timestamp/enrollment reads, stale confirmation check, VERIFIED transition, audit and email outbox creation now share the signed teacher-principal transaction. Notification delivery remains post-commit.
