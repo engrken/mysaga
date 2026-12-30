@@ -89,3 +89,17 @@ test("Google class invitation initiation rejects oversized streamed JSON before 
   assert.doesNotMatch(route, /request\.json\(/);
   assert.match(route, /tooLarge \? 413 : 400/);
 });
+
+test("Google class invitation snapshot scopes Subject and roster reads by invitation, school and student number", () => {
+  const integration = read("tests/tenant-context-postgres.integration.test.mjs");
+  const context = read("src/lib/tenant-context.ts");
+  assert.match(context, /readPublicGoogleClassInvitationInitiationSnapshot/);
+  assert.match(context, /TENANT_CONTEXT_SETTING_NAMES\.publicClassInvitationStudentNumber/);
+  assert.match(integration, /class_invitation_removal_snapshot_probe/);
+  assert.match(integration, /class_invitation_directory_snapshot_probe/);
+  assert.match(integration, /class_invitation_account_snapshot_probe/);
+  assert.match(integration, /wrongSchoolClassSnapshot/);
+  assert.match(integration, /wrongStudentNumberSnapshot/);
+  assert.match(integration, /missingStudentNumberContext/);
+  assert.match(integration, /class_invitation_student_number/);
+});
