@@ -796,64 +796,130 @@ export async function PATCH(request: Request, context: Context) {
       throw error;
     }
   }
-  const subject = await ownedSubjectForMutation(subjectId, teacher.id, teacher.schoolId);
-  if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
   if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "This class record is locked after grade submission. Recall it to Draft before editing scores, remarks, assessment items, or grading setup." }, { status: 409 });
   if ("updateEnrollment" in input) {
-    const parsed = enrollmentUpdateSchema.safeParse(input); if (!parsed.success) return NextResponse.json({ error: "Enter a valid student name and number." }, { status: 400 });
+    const parsed = enrollmentUpdateSchema.safeParse(input);
+    if (!parsed.success) return NextResponse.json({ error: "Enter a valid student name and number." }, { status: 400 });
     const { enrollmentId, studentName, studentNumber } = parsed.data.updateEnrollment;
-    const enrollment = subject.enrollments.find(item => item.id === enrollmentId);
-    if (!enrollment) return NextResponse.json({ error: "Student roster record not found." }, { status: 404 });
     const number = studentNumber?.trim().toUpperCase() || null;
-    if (number && subject.enrollments.some(item => item.id !== enrollmentId && item.studentNumber?.toLocaleLowerCase() === number.toLocaleLowerCase())) return NextResponse.json({ error: "That student number is already in this class roster." }, { status: 409 });
-    const matchingStudent = number ? await prisma.user.findFirst({ where: { schoolId: teacher.schoolId, role: "STUDENT", disabledAt: null, studentNumber: number }, select: { id: true, googleIdentity: { select: { googleSubject: true, googleEmail: true } } } }) : null;
-    const updated = await prisma.$transaction(async tx => {
-      if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return false;
-      const result = await tx.enrollment.updateMany({
-        where: { id: enrollmentId, subjectId },
-        data: { studentName, studentNumber: number, studentUserId: matchingStudent?.id ?? null }
-      });
-      if (!result.count) return false;
-      await tx.auditEvent.create({ data: { actorId: teacher.id, action: "updated class roster details", entity: "enrollment", entityId: enrollmentId } });
-      return true;
-    });
-    if (!updated) return NextResponse.json({ error: "The roster or grade-record status changed. Recall the class to Draft and refresh before editing students." }, { status: 409 });
-    let driveAccessCleanupPending = false;
-    if (enrollment.studentUserId && enrollment.studentUserId !== (matchingStudent?.id ?? null)) {
-      try {
-        const cleanup = await reconcileGoogleDrivePermissionEntitlements({ schoolId: teacher.schoolId, subjectId, recipientUserId: enrollment.studentUserId, purpose: "CLASS_MATERIAL" });
-        driveAccessCleanupPending = cleanup.pending > 0;
-      } catch (cause) {
-        console.error("Transferred student Drive permission cleanup deferred:", cause);
-        driveAccessCleanupPending = true;
-      }
-    }
-    if (matchingStudent?.googleIdentity) {
-      try {
-        await syncStudentClassMaterialDrivePermissions({
-          studentId: matchingStudent.id,
-          schoolId: teacher.schoolId,
-          googleSubject: matchingStudent.googleIdentity.googleSubject,
-          googleEmail: matchingStudent.googleIdentity.googleEmail
+    try {
+      const result = await withSchoolPrincipalContextTransaction({
+        id: teacher.id,
+        schoolId: teacher.schoolId,
+        role: "TEACHER",
+        sessionVersion: teacher.sessionVersion,
+        isDemo: teacher.isDemo
+      }, async tx => {
+        await tx.$queryRaw`SELECT id FROM "Subject" WHERE id = ${subjectId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId} FOR UPDATE`;
+        const currentSubject = await tx.subject.findFirst({
+          where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
+          select: {
+            id: true,
+            gradeStatus: true,
+            enrollments: { select: { id: true, studentName: true, studentNumber: true, studentUserId: true } }
+          }
         });
-      } catch (cause) {
-        console.error("Newly linked student Drive material sync deferred:", cause);
+        if (!currentSubject) return { error: "Subject not found.", status: 404 as const };
+        if (currentSubject.gradeStatus !== "DRAFT") {
+          return { error: "The roster or grade-record status changed. Recall the class to Draft and refresh before editing students.", status: 409 as const };
+        }
+        const enrollment = currentSubject.enrollments.find(item => item.id === enrollmentId);
+        if (!enrollment) return { error: "Student roster record not found.", status: 404 as const };
+        if (number && currentSubject.enrollments.some(item =>
+          item.id !== enrollmentId && item.studentNumber?.toLocaleLowerCase() === number.toLocaleLowerCase()
+        )) {
+          return { error: "That student number is already in this class roster.", status: 409 as const };
+        }
+        const matchingStudent = number ? await tx.user.findFirst({
+          where: { schoolId: teacher.schoolId, role: "STUDENT", disabledAt: null, studentNumber: number },
+          select: {
+            id: true,
+            googleIdentity: { select: { googleSubject: true, googleEmail: true } }
+          }
+        }) : null;
+        const updated = await tx.enrollment.updateMany({
+          where: { id: enrollmentId, subjectId },
+          data: { studentName, studentNumber: number, studentUserId: matchingStudent?.id ?? null }
+        });
+        if (!updated.count) return { error: "The roster or grade-record status changed. Recall the class to Draft and refresh before editing students.", status: 409 as const };
+        await tx.auditEvent.create({
+          data: {
+            actorId: teacher.id,
+            action: "updated class roster details",
+            entity: "enrollment",
+            entityId: enrollmentId
+          }
+        });
+        const updatedRoster = currentSubject.enrollments.map(item => item.id === enrollmentId
+          ? { ...item, studentName, studentNumber: number, studentUserId: matchingStudent?.id ?? null }
+          : item);
+        return {
+          enrollment,
+          matchingStudent,
+          updatedRoster
+        };
+      });
+      if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });
+
+      let driveAccessCleanupPending = false;
+      if (result.enrollment.studentUserId && result.enrollment.studentUserId !== (result.matchingStudent?.id ?? null)) {
+        try {
+          const cleanup = await reconcileGoogleDrivePermissionEntitlements({
+            schoolId: teacher.schoolId,
+            subjectId,
+            recipientUserId: result.enrollment.studentUserId,
+            purpose: "CLASS_MATERIAL"
+          });
+          driveAccessCleanupPending = cleanup.pending > 0;
+        } catch (cause) {
+          console.error("Transferred student Drive permission cleanup deferred:", cause);
+          driveAccessCleanupPending = true;
+        }
       }
+      if (result.matchingStudent?.googleIdentity) {
+        try {
+          await syncStudentClassMaterialDrivePermissions({
+            studentId: result.matchingStudent.id,
+            schoolId: teacher.schoolId,
+            googleSubject: result.matchingStudent.googleIdentity.googleSubject,
+            googleEmail: result.matchingStudent.googleIdentity.googleEmail
+          });
+        } catch (cause) {
+          console.error("Newly linked student Drive material sync deferred:", cause);
+        }
+      }
+      const rosterNumbers = [...new Set(result.updatedRoster.flatMap(item =>
+        item.studentNumber?.trim() ? [item.studentNumber.trim()] : []
+      ))];
+      const directoryNames = rosterNumbers.length ? await withSchoolSessionReadContextTransaction({
+        id: teacher.id,
+        schoolId: teacher.schoolId,
+        role: "TEACHER",
+        sessionVersion: teacher.sessionVersion,
+        isDemo: teacher.isDemo
+      }, tx => tx.studentDirectory.findMany({
+        where: { schoolId: teacher.schoolId, studentNumber: { in: rosterNumbers, mode: "insensitive" } },
+        select: { studentNumber: true, firstName: true, middleName: true, lastName: true }
+      })) : [];
+      const enrollmentOrder = sortRosterBySurname(result.updatedRoster, directoryNames).map(item => item.id);
+      const displayName = addStudentDisplayNames(
+        result.updatedRoster.filter(item => item.id === enrollmentId),
+        directoryNames
+      )[0]?.displayName ?? studentName;
+      return NextResponse.json({
+        ok: true,
+        studentUserId: result.matchingStudent?.id ?? null,
+        displayName,
+        enrollmentOrder,
+        driveAccessCleanupPending
+      });
+    } catch (error) {
+      if (error instanceof SchoolPrincipalContextError) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      throw error;
     }
-    const updatedRoster = subject.enrollments.map(item => item.id === enrollmentId
-      ? { ...item, studentName, studentNumber: number }
-      : item);
-    const rosterNumbers = [...new Set(updatedRoster.flatMap(item =>
-      item.studentNumber?.trim() ? [item.studentNumber.trim()] : []
-    ))];
-    const directoryNames = rosterNumbers.length ? await prisma.studentDirectory.findMany({
-      where: { schoolId: teacher.schoolId, studentNumber: { in: rosterNumbers, mode: "insensitive" } },
-      select: { studentNumber: true, firstName: true, middleName: true, lastName: true }
-    }) : [];
-    const enrollmentOrder = sortRosterBySurname(updatedRoster, directoryNames).map(item => item.id);
-    const displayName = addStudentDisplayNames(updatedRoster.filter(item => item.id === enrollmentId), directoryNames)[0]?.displayName ?? studentName;
-    return NextResponse.json({ ok: true, studentUserId: matchingStudent?.id ?? null, displayName, enrollmentOrder, driveAccessCleanupPending });
   }
+  const subject = await ownedSubjectForMutation(subjectId, teacher.id, teacher.schoolId);
+  if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
   if ("deleteEnrollmentId" in input) {
     if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "Remove students from a class only while its grade record is in draft. Recall submitted or verified grades through the approved correction process first." }, { status: 409 });
     const enrollmentId = z.string().safeParse(input.deleteEnrollmentId); if (!enrollmentId.success) return NextResponse.json({ error: "Choose a student roster record to remove." }, { status: 400 });
