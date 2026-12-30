@@ -423,3 +423,8 @@ The student and teacher Drive attachment verification endpoints now enforce same
 
 - `PATCH submitGrades` now performs all gradebook completeness, allocation, item-weight, open-activity and pending assignment/quiz review checks against a locked subject snapshot in the signed principal transaction. Submission status and audit event are atomic.
 - No root-Prisma tenant read/write remains in this operation. Registrar verification remains separate and still requires its own transaction-bound review.
+
+## Teacher Registrar verification — source checkpoint
+
+- `PATCH verifyGrades` locks/re-reads exact subject state and enrollment IDs inside the signed session-generation-bound principal transaction; expected submittedAt validation, VERIFIED state update, audit event and verification-email outbox creation are atomic.
+- Email dispatch occurs only after commit. No root-Prisma tenant read/write remains in this operation.
