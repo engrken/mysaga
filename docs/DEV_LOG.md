@@ -3780,3 +3780,8 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added same-origin rejection before authentication/body parsing to `PATCH` and `POST /api/teacher/subjects/[subjectId]`.
 - Replaced both unbounded `request.json()` calls with the streamed 512 KiB request reader. Malformed bodies return 400 and oversized bodies return 413.
 - This is only an ingress-hardening tranche. The large handler still contains multiple operation-specific root-Prisma preflights and transactions; those must be reviewed and migrated operation by operation before the route can be marked tenant-transaction complete. No tests were run.
+
+## 2026-12-30 — Teacher single-score mutation origin guard (source-only)
+
+- Added same-origin mutation rejection to `PUT /api/teacher/scores` before authentication and its existing 2 KiB streamed body parser.
+- Its existing exact enrollment/assessment ownership, subject row lock, score upsert and audit write remain in the session-generation-bound teacher-principal transaction. Added source-contract coverage; validation remains deferred.
