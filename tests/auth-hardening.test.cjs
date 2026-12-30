@@ -99,6 +99,7 @@ test("Google class invitation snapshot scopes Subject and roster reads by invita
   assert.match(integration, /class_invitation_directory_snapshot_probe/);
   assert.match(integration, /class_invitation_account_snapshot_probe/);
   assert.match(integration, /wrongSchoolClassSnapshot/);
+  assert.match(integration, /wrongInvitationHashSnapshot/);
   assert.match(integration, /disabledAccountSnapshot/);
   assert.match(integration, /wrongStudentNumberSnapshot/);
   assert.match(integration, /missingStudentNumberContext/);
