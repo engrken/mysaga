@@ -462,9 +462,10 @@ export async function readPublicQuickCheckIdentitySnapshot(
 }
 
 /**
- * Reuses the caller's OTP-consumption transaction to authorize the subsequent
- * public grade lookup. The exact consumed challenge is rechecked after binding
- * its opaque ID and keyed hash together with the school/student selectors.
+ * Installs the exact school, student and email-challenge selectors on the
+ * caller's transaction. The callback must re-read current identity data,
+ * consume this challenge through the shared challenge service, and only then
+ * query grade rows; do not open a nested transaction or use root Prisma.
  */
 export function withPublicQuickCheckContextInTransaction<TResult>(
   transaction: Prisma.TransactionClient,
