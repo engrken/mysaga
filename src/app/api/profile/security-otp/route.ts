@@ -48,14 +48,17 @@ export async function POST(request: Request) {
 
   const code = randomInt(100000, 1000000).toString();
   const codeHash = await bcrypt.hash(code, 10);
-  await prisma.$transaction(async tx => {
+  const otp = await prisma.$transaction(async tx => {
     await tx.securityOtp.deleteMany({ where: { userId: user.id, purpose, usedAt: null } });
-    await tx.securityOtp.create({ data: { userId: user.id, purpose, target, codeHash, expiresAt: new Date(Date.now() + 10 * 60 * 1000) } });
+    return tx.securityOtp.create({
+      data: { userId: user.id, purpose, target, codeHash, expiresAt: new Date(Date.now() + 10 * 60 * 1000) },
+      select: { id: true }
+    });
   });
   try {
     await sendPortalEmail({ to: target, subject: "Your SAGA verification code", text: `Your verification code to change your SAGA password is ${code}.\n\nIt expires in 10 minutes and can be used once. If you did not request this code, you can ignore this email.` });
   } catch (error) {
-    await prisma.securityOtp.deleteMany({ where: { userId: user.id, purpose, target, usedAt: null } });
+    await prisma.securityOtp.deleteMany({ where: { id: otp.id, userId: user.id, purpose, target, usedAt: null } });
     console.error("Account security OTP email failed", error);
     return NextResponse.json({ error: "We could not send the verification code. Check the mail settings or try again later." }, { status: 503 });
   }
