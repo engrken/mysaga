@@ -3692,3 +3692,13 @@ The synthetic Google class-invitation RLS fixture now binds invitation hash + sc
 - Local disconnect deletes only CLEAR's stored connection/token row. It does not call Google revocation endpoints or change owner-managed Drive file permissions.
 - Added a source-contract regression for the tenant transaction, exact selectors, demo handling and no root-Prisma access. It has not been run.
 - No Google API call, Drive ACL change, SAGA Neon access, Production database operation, test, lint, type-check, build, workflow, migration, RLS/grant change, merge or deployment was performed.
+
+
+## 2026-12-30 — public Quick Check identity and grade transaction
+
+- Replaced the public `/api/quick-check` root-Prisma reads for StudentSchoolRemoval, StudentDirectory and candidate User data with a read-only transaction bound to the exact school and normalized student number.
+- The email-verification step now opens a Serializable transaction, binds school/student plus the exact opaque challenge ID and HMAC binding hash, and re-reads removal, directory and account state before accepting the OTP. The binding is recomputed against the current `emailIdentityChangedAt`, preventing a stale preflight challenge from surviving an account-email identity change.
+- The shared email challenge is consumed and its `usedAt` state is checked inside that same transaction before Enrollment/Subject/grade-band/category/assessment/score reads are performed through the transaction client. A failure rolls the challenge consumption back with the grade read.
+- Added a streamed 4 KiB JSON body cap (including chunked requests) before parsing.
+- Added source-contract regressions and disposable forced-RLS fixtures using two schools that share a student number. The fixture includes wrong-school, wrong-student, missing-context, wrong-challenge, wrong-binding and unconsumed-challenge denial cases, plus post-commit context cleanup.
+- Test, lint, type-check and build commands were not run; the PostgreSQL test source remains unexecuted. No SAGA Neon or Production database access, schema/migration/RLS/grant change, workflow/CircleCI, provider/email send, merge or deployment was performed. The transaction-local selectors remain context plumbing until independently reviewed Production policies and restricted-role enforcement exist.
