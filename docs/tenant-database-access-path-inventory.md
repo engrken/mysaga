@@ -396,3 +396,8 @@ The source-contract suite covers root-Prisma absence, authority helper usage, se
 ## 2026-12-30 — R2 upload issuance follow-up
 
 Upload URL issuance for all six private R2 namespaces now checks same-origin and uses streamed JSON body limits. Content Canvas pending-image deletion received matching origin/body protections. Existing session/role and tenant-specific resource checks remain in place; this tranche does not migrate those route database reads to the new locked authority helpers, so the API authorization inventory must continue to track them for tenant-context review. No R2 provider configuration or object deletion was performed.
+## 2026-12-30 — Attendance route database access-path update
+
+- Added the teacher attendance workspace's select-only subject/category/grade-band/assessment/enrollment/score/student-directory access to the session-generation-bound school transaction surface.
+- Attendance meeting creation and mark updates now use the validated principal transaction for reads, row locking, raw parameterized score upsert, writes and audit records. No root Prisma access remains in the attendance handler.
+- This records the application access path only; it does not establish Production RLS behavior, restricted-role enforcement or live database posture.
