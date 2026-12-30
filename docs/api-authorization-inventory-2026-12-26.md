@@ -336,3 +336,13 @@ The snapshot RLS probes also bind the invitation digest to the selected school a
 - The record lookup constrains both `userId` and `schoolId`; demo/stale principals fail closed, and the endpoint continues to return only a masked Google email with private no-store response headers.
 - A source-contract test was added. It has not been run; this patch does not enable RLS or certify Production role/grant enforcement.
 - The related `/api/student/google-drive/connection` GET/DELETE operations are now transaction-bound in this follow-up; demo accounts receive an empty/idempotent response without a database lookup. Local deletion removes only CLEAR's stored token/connection row and does not revoke Google grants or alter owner-managed Drive permissions.
+
+
+## 2026-12-30 follow-up — public Quick Check identity and grade scope
+
+- `POST /api/quick-check` now reads removal, StudentDirectory and candidate User data through one read-only transaction bound to `app.current_public_quick_check_school_id` and `app.current_public_quick_check_student_number`. The former root-Prisma lookups were removed.
+- The verification callback binds those same selectors plus the exact email-challenge ID and HMAC binding hash, re-reads the current identity data, recomputes the binding including `emailIdentityChangedAt`, then consumes and confirms the OTP before any grade lookup.
+- The Serializable transaction performs the Enrollment/Subject/grade-band/category/assessment/score read via the supplied transaction client. The one-time challenge update and grade lookup commit or roll back together.
+- The public request body is streamed and capped at 4 KiB before JSON parsing; oversized chunked bodies return 413.
+- Added source-contract tests and a disposable forced-RLS PostgreSQL test with cross-school same-student-number fixtures, exact challenge selectors, unconsumed challenge and missing-context negative cases. These tests have not been executed.
+- This closes the identified root-Prisma data-read gap for this endpoint at source level only. The GUC markers are not authenticated database identity by themselves; Production RLS, trusted context issuance, restricted runtime-role grants and the broader route/Server Action/raw-SQL/worker review remain open. No Production database or SAGA Neon access was used.
