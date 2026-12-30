@@ -221,7 +221,7 @@ Reviewed representative privileged, file-delivery, assessment and worker handler
 - `lms/lesson-attachments/[id]/download`: source checks school, teacher ownership or student access/progress before R2 retrieval; confirm every relation and locked lesson edge with cross-tenant negative integration tests.
 - `lms/quizzes/[id]/manual-grade`: teacher-owned subject, school predicate, request body limit and row locks are present. The item-analysis handler currently performs quiz lookup, teacher ownership check and submitted-attempt aggregation as separate root Prisma queries rather than one context-bearing transaction; move this read path into a revalidated school-principal transaction before Production RLS is considered.
 - `cron/tenant-billing-reminders`: constant-time CRON bearer check and dedicated tenant-billing worker context are present; verify job idempotency, upper bounds and partial mail-failure recovery in tests.
-- `profile/media`: authenticated and role-scoped with a 3 MiB post-parse file limit and private Blob storage. However, it calls `request.formData()` before enforcing a streamed total request-body cap. Treat this as an open resource-exhaustion hardening item: add a bounded multipart reader (including multipart overhead) and test oversized chunked requests before calling `formData()`. Do not treat the current post-parse File.size check as a hard request-body cap.
+- `profile/media`: now uses `readFormDataLimited` to enforce a streamed total-body cap of 3 MiB plus 64 KiB multipart overhead before constructing a bounded Request and invoking the platform multipart parser. Oversized chunked bodies return 413. The existing 3 MiB file-size/type check and private Blob namespace remain in place. Added valid multipart and oversized chunked-body tests in `tests/request-body-limit.test.mjs`, plus route contract assertions in `tests/department-logo-media.test.cjs`.
 - `tenant-management/schools/[schoolId]/portal-account` still has a cross-provider email delivery step after DB commit; failure cleanup and audit are explicit. Add tests for concurrent resend, email failure and token cleanup.
 
 ### Remaining route-level gates
@@ -238,3 +238,7 @@ The focused review was extended beyond the initial body-limit fixes:
 - The multipart `profile/media` handler remains an open item: a streamed total-body cap must be enforced before `request.formData()`; the 3 MiB post-parse file limit alone is insufficient.
 
 The latest feature changes require a fresh CI run on the new head. Do not treat the earlier green validation as covering this second pass.
+
+### Multipart body hardening update
+
+The profile media hardening gap identified in the first pass has now been addressed in source. The new helper reads the request stream under the configured byte ceiling, cancels the reader on overflow, reconstructs a bounded request with the original multipart content type/boundary, and only then invokes `formData()`. The new unit tests cover a valid form and a chunked oversized stream without relying on Content-Length. CI on the updated head is required before this is marked verified.
