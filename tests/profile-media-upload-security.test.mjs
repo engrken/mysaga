@@ -107,3 +107,13 @@ test("tenant session read transaction exposes only read methods needed by teache
   assert.match(tenant, /readonly bankQuestion: SelectOnlyPrismaDelegate/);
   assert.match(tenant, /readonly score: SelectOnlyPrismaDelegate/);
 });
+
+
+test("teacher subject route uses scoped reads and preserves demo write rejection", () => {
+  const route = readFileSync("src/app/api/teacher/subjects/route.ts", "utf8");
+  assert.match(route, /withSchoolSessionReadContextTransaction\(/);
+  assert.equal((route.match(/withSchoolPrincipalContextTransaction\(/g) || []).length, 2);
+  assert.equal((route.match(/isDemo: teacher\.isDemo/g) || []).length, 3);
+  assert.doesNotMatch(route, /isDemo:\s*false/);
+  assert.doesNotMatch(route, /\bprisma\./);
+});
