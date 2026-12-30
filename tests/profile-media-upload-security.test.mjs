@@ -439,3 +439,23 @@ test("teacher grade submission validates the locked gradebook and pending-work s
   assert.match(submit, /tx\.auditEvent\.create/);
   assert.doesNotMatch(submit, /\bprisma\./);
 });
+
+
+test("teacher Registrar verification and email outbox creation share a locked tenant transaction", () => {
+  const route = readFileSync("src/app/api/teacher/subjects/[subjectId]/route.ts", "utf8");
+  const patchStart = route.indexOf("export async function PATCH");
+  const verifyStart = route.indexOf('if ("verifyGrades" in input)', patchStart);
+  const draftGate = route.indexOf('if (subject.gradeStatus !== "DRAFT")', verifyStart);
+  const verify = route.slice(verifyStart, draftGate);
+  assert.ok(verifyStart >= 0 && draftGate > verifyStart);
+  assert.match(verify, /withSchoolPrincipalContextTransaction\(/);
+  assert.match(verify, /sessionVersion: teacher\.sessionVersion/);
+  assert.match(verify, /isDemo: teacher\.isDemo/);
+  assert.match(verify, /FOR UPDATE/);
+  assert.match(verify, /tx\.subject\.findFirst/);
+  assert.match(verify, /tx\.subject\.updateMany/);
+  assert.match(verify, /tx\.gradeVerificationEmailDelivery\.createMany/);
+  assert.match(verify, /tx\.auditEvent\.create/);
+  assert.match(verify, /emailVerifiedGradeNotifications/);
+  assert.doesNotMatch(verify, /\bprisma\./);
+});
