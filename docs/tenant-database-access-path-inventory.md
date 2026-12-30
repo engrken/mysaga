@@ -439,3 +439,7 @@ Upload URL issuance for all six private R2 namespaces now checks same-origin and
 ## 2026-12-30 — Submitted grade correction access-path update
 
 - Grade correction now reads current grade configuration and target enrollment scores under the locked Subject in the signed teacher-principal transaction. Enrollment change, submission-state reset, outbox supersession, grade-change history and audit event are atomic.
+
+## 2026-12-30 — Grade recall database access-path update
+
+- Grade recall now uses the signed teacher-principal transaction for subject lock/state read, reset to Draft/private state and audit event.
