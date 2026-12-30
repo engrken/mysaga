@@ -352,3 +352,9 @@ The student and teacher Drive attachment verification endpoints now enforce same
 - `POST`: same-origin mutation; 4 KiB streamed JSON ceiling; signed teacher principal with session generation and demo-write rejection; subject/category/schedule/grade-state validation, subject row lock, assessment + initial attendance scores + audit event in one transaction.
 - `PUT`: same-origin mutation; 16 KiB streamed JSON ceiling; maximum 50 unique enrollment/assessment pairs; exact subject ownership and attendance-only assessment validation in the same principal transaction as the row lock, parameterized score upsert and audit writes.
 - No root Prisma client access remains in this handler. No external provider call is made. Source-contract tests were added but intentionally not executed in this development pass.
+
+## Teacher bulk score import and grade-history route — source review checkpoint
+
+- `POST /api/teacher/subjects/[subjectId]/bulk-scores`: same-origin mutation; 2 MiB streamed JSON cap; schema maximum 5,000 cells; duplicate pair rejection; lock exact teacher/school Subject before loading enrollments and assessments; validate exact class membership, linked-activity and attendance exclusions, score maxima and score/status exclusivity; chunked parameterized upserts and audit event share one signed session-generation-bound teacher-principal transaction. Demo writes are rejected by the principal helper.
+- `GET /api/teacher/subjects/[subjectId]/grade-history`: exact enrollment + subject + teacher + school predicate; history read now uses the select-only generation-bound school transaction; private no-store response.
+- Neither handler uses the root Prisma client for tenant operations. Static regression assertions were added but not executed.
