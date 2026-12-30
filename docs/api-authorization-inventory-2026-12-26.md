@@ -447,3 +447,7 @@ The student and teacher Drive attachment verification endpoints now enforce same
 ## Teacher student remark update — source checkpoint
 
 - `PATCH remark` locks/rechecks the exact teacher-owned Subject in DRAFT, validates the enrollment, updates the remark and writes the audit event in one signed principal transaction. No root-Prisma tenant read/write remains in this operation.
+
+## Teacher grading category deletion — source checkpoint
+
+- `PATCH deleteCategoryId` uses the signed principal transaction to lock/recheck the teacher-owned DRAFT Subject, read the exact category and its assessment/child references, reject non-empty categories, then delete and audit atomically. No root-Prisma tenant access remains in this operation.
