@@ -135,7 +135,8 @@ async function verifyClassActivityAttachments(
   subjectId: string,
   teacherId: string,
   schoolId: string,
-  attachments: z.infer<typeof classActivityAttachmentSchema>[]
+  attachments: z.infer<typeof classActivityAttachmentSchema>[],
+  driveConnection: Awaited<ReturnType<typeof prisma.googleDriveConnection.findUnique>>
 ) {
   const verified: Array<{
     storageProvider: "CLOUDFLARE_R2" | "GOOGLE_DRIVE" | "EXTERNAL_LINK";
@@ -147,11 +148,6 @@ async function verifyClassActivityAttachments(
     mimeType: string;
   }> = [];
   const driveFiles = attachments.filter(file => file.storageProvider === "GOOGLE_DRIVE" && file.driveFileId);
-  const driveConnection = driveFiles.length
-    ? await prisma.googleDriveConnection.findUnique({
-        where: { schoolId_teacherId: { schoolId, teacherId } }
-      })
-    : null;
 
   for (const attachment of attachments) {
     if (attachment.storageProvider === "EXTERNAL_LINK") {
@@ -346,30 +342,42 @@ export async function POST(request: Request) {
   if (!assertActivitiesActionAllowed(input.action)) {
     return error("Exploration mode only allows saving drafts and managing the question bank. Publishing, submissions, grading, and changes to opened activities are disabled.", 423);
   }
-  if (input.action === "tag-question") {
-    const updated = await prisma.bankQuestion.updateMany({
-      where: { id: input.questionId, teacherId: teacher.id }, data: { topic: input.topic || null }
-    });
-    return updated.count ? reply({ ok: true }) : error("Question not found.", 404);
-  }
-  if (input.action === "bank") {
-    const question = await prisma.bankQuestion.create({ data: { teacherId: teacher.id, topic: input.topic || null, ...input.question },
-      select: { id: true, prompt: true, options: true, answer: true } });
-    return reply({ question }, 201);
+  if (input.action === "tag-question" || input.action === "bank") {
+    try {
+      const result = await withSchoolPrincipalContextTransaction({
+        id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER",
+        sessionVersion: teacher.sessionVersion, isDemo: teacher.isDemo
+      }, async tx => input.action === "tag-question"
+        ? { updated: await tx.bankQuestion.updateMany({
+            where: { id: input.questionId, teacherId: teacher.id },
+            data: { topic: input.topic || null }
+          }) }
+        : { question: await tx.bankQuestion.create({
+            data: { teacherId: teacher.id, topic: input.topic || null, ...input.question },
+            select: { id: true, prompt: true, options: true, answer: true }
+          }) });
+      if ("question" in result) return reply({ question: result.question }, 201);
+      return result.updated.count ? reply({ ok: true }) : error("Question not found.", 404);
+    } catch (cause) {
+      if (cause instanceof SchoolPrincipalContextError) return error("Your school account is no longer active. Sign in again.", 401);
+      throw cause;
+    }
   }
 
   let verifiedActivityAttachments: Awaited<ReturnType<typeof verifyClassActivityAttachments>> = [];
   let verifiedInlineImages: Awaited<ReturnType<typeof verifyContentImageDrafts>> = [];
   if (input.action === "draft") {
-    const subject = await prisma.subject.findFirst({
-      where: { id: input.subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
-      select: { id: true, gradeStatus: true }
-    });
-    if (!subject) return error("Class not found.", 404);
-    if (subject.gradeStatus !== "DRAFT") return error("Recall the class record to draft before making this change.", 409);
     try {
+      const driveConnection = input.attachments.some(file => file.storageProvider === "GOOGLE_DRIVE" && file.driveFileId)
+        ? await withSchoolPrincipalContextTransaction({
+            id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER",
+            sessionVersion: teacher.sessionVersion, isDemo: teacher.isDemo
+          }, tx => tx.googleDriveConnection.findUnique({
+            where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id }
+          }))
+        : null;
       verifiedActivityAttachments = await verifyClassActivityAttachments(
-        input.subjectId, teacher.id, teacher.schoolId, input.attachments
+        input.subjectId, teacher.id, teacher.schoolId, input.attachments, driveConnection
       );
       verifiedInlineImages = await verifyContentImageDrafts(
         input.subjectId, teacher.id, "CLASS_ACTIVITY", input.inlineImages
@@ -381,7 +389,10 @@ export async function POST(request: Request) {
 
   let previousR2KeysToDelete: string[] = [];
   let unusedInlineImageKeys: string[] = [];
-  const response = await prisma.$transaction(async tx => {
+  const response = await withSchoolPrincipalContextTransaction({
+    id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER",
+    sessionVersion: teacher.sessionVersion, isDemo: teacher.isDemo
+  }, async tx => {
     const locked = await tx.$queryRaw<Array<{ gradeStatus: string }>>`
       SELECT "gradeStatus" FROM "Subject"
       WHERE id = ${input.subjectId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId}
@@ -882,7 +893,9 @@ export async function POST(request: Request) {
   if (publishAccessActivityId && response.status < 400) {
     try {
       const accessNow = new Date();
-      const published = await prisma.classActivity.findFirst({
+      const published = await withSchoolPrincipalContextTransaction({
+        id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER", sessionVersion: teacher.sessionVersion, isDemo: teacher.isDemo
+      }, tx => tx.classActivity.findFirst({
         where: {
           id: publishAccessActivityId,
           subjectId: input.subjectId,
@@ -898,10 +911,12 @@ export async function POST(request: Request) {
             select: { driveFileId: true }
           }
         }
-      });
-      const driveConnection = await prisma.googleDriveConnection.findUnique({
+      }));
+      const driveConnection = await withSchoolPrincipalContextTransaction({
+        id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER", sessionVersion: teacher.sessionVersion, isDemo: teacher.isDemo
+      }, tx => tx.googleDriveConnection.findUnique({
         where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
-      });
+      }));
       if (published?.attachments.length && driveConnection) {
         const accessToken = await googleDriveAccessToken(driveConnection);
         await grantClassMaterialDriveAccess({
@@ -956,7 +971,10 @@ export async function DELETE(request: Request) {
 
   const { subjectId, activityId } = parsed.data;
   let deletedR2Keys: string[] = [];
-  const response = await prisma.$transaction(async tx => {
+  const response = await withSchoolPrincipalContextTransaction({
+    id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER",
+    sessionVersion: teacher.sessionVersion, isDemo: teacher.isDemo
+  }, async tx => {
     const locked = await tx.$queryRaw<Array<{ gradeStatus: string }>>`
       SELECT "gradeStatus" FROM "Subject"
       WHERE id = ${subjectId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId}
