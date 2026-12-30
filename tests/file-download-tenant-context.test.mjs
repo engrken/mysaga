@@ -27,5 +27,5 @@ test("lesson attachment and prerequisite reads share one school-principal transa
   assert.match(route, /SchoolPrincipalContextError/);
   assert.doesNotMatch(route, /import \{ prisma \} from/);
   assert.doesNotMatch(route, /prisma\.(lmsLessonAttachment|lmsLessonProgress)\./);
-  assert.ok(route.indexOf("withSchoolPrincipalContextTransaction") < route.indexOf("const object = await telemetry.measureStage(\"provider\", () => getR2Client().send"));
+  assert.ok(route.indexOf("access = await telemetry.measureStage") < route.indexOf("const object = await telemetry.measureStage"));
 });
