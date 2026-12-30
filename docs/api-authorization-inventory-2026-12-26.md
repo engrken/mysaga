@@ -242,3 +242,14 @@ The latest feature changes require a fresh CI run on the new head. Do not treat 
 ### Multipart body hardening update
 
 The profile media hardening gap identified in the first pass has now been addressed in source. The new helper reads the request stream under the configured byte ceiling, cancels the reader on overflow, reconstructs a bounded request with the original multipart content type/boundary, and only then invokes `formData()`. The new unit tests cover a valid form and a chunked oversized stream without relying on Content-Length. CI on the updated head is required before this is marked verified.
+
+
+### Profile identity endpoint body limits — 2026-12-30
+
+- `/api/profile/password` and `/api/profile/email-change` now parse through `readJsonBodyLimited` with a 2 KiB hard stream cap. Oversized bodies return 413 and malformed bodies return 400 before JSON parsing.
+- Regression assertions were added to `tests/auth-hardening.test.cjs`; OTP and identity mutation logic was otherwise left unchanged.
+- This closes the unbounded JSON parsing gap in these two profile identity routes only. It does not certify the remaining API handlers or inline Server Actions.
+
+### Corrected completion notes
+
+The earlier entries above describing quiz item analysis as an outstanding root-Prisma read-path issue and profile media as lacking a pre-parse multipart cap are superseded by the 2026-12-30 updates: item analysis now uses a single school-principal context transaction, and profile media now uses a streamed multipart total-body cap before parsing. Fresh CI on the latest head remains the validation gate.
