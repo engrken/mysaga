@@ -3,15 +3,26 @@ const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const read = relative => fs.readFileSync(path.join(__dirname, "..", relative), "utf8");
-test("public invitation preview validates hashed, active draft invitations and exposes only class and school labels", () => {
+test("public invitation preview resolves the hashed invitation through a read-only exact-scope helper", () => {
  const route=read("src/app/api/auth/class-invitation/route.ts");
+ const context=read("src/lib/tenant-context.ts");
  assert.match(route,/normalizeClassJoinCode/); assert.match(route,/hashClassJoinCode/);
- assert.match(route,/joinCodeExpiresAt: \{ gt: new Date\(\) \}/); assert.match(route,/gradeStatus: "DRAFT"/);
+ assert.match(route,/const subject = await findPublicClassInvitation\(digest\)/);
  assert.match(route,/if \(!subject \|\| !subject\.school\.isActive\)/);
  assert.match(route,/class: \{ code: subject\.code, title: subject\.title \}/);
  assert.match(route,/school: \{ id: subject\.school\.id, name: subject\.school\.name \}/);
  assert.match(route,/Cache-Control.*private, no-store/);
- assert.doesNotMatch(route,/enrollment\.findMany|studentDirectory|fullName/);
+ assert.doesNotMatch(route,/prisma\.subject\.(findFirst|findUnique)|enrollment\.findMany|studentDirectory|fullName/);
+
+ const helperStart=context.indexOf("export async function findPublicClassInvitation(");
+ const helperEnd=context.indexOf("export async function findPublicClassInvitationStudent(",helperStart);
+ assert.ok(helperStart >= 0 && helperEnd > helperStart);
+ const helper=context.slice(helperStart,helperEnd);
+ assert.match(helper,/SET TRANSACTION READ ONLY/);
+ assert.match(helper,/TENANT_CONTEXT_SETTING_NAMES\.publicClassInvitationHash/);
+ assert.match(helper,/joinCodeHash: normalizedHash/);
+ assert.match(helper,/joinCodeExpiresAt: \{ gt: new Date\(\) \}/);
+ assert.match(helper,/gradeStatus: "DRAFT"/);
 });
 test("registration binds the class code hash to email verification and rechecks tenant and enrollment conditions", () => {
  const route=read("src/app/api/auth/register/route.ts");
@@ -35,11 +46,24 @@ test("teachers can share a prefilled student registration link without replacing
  assert.match(component,/Copy registration link/); assert.match(component,/\/register\?classInvite=/); assert.match(component,/Copy code/);
 });
 
-test("student portal invitation enrollment revalidates the hashed code inside the enrollment transaction", () => {
+test("student portal invitation enrollment revalidates the hashed code and account generation in one transaction", () => {
  const route=read("src/app/api/student/classes/route.ts");
- assert.match(route,/enrollVerifiedStudent\(subject\.id, student\.schoolId, verified, student\.id, hash\)/);
+ assert.match(route,/withSchoolPrincipalContextTransaction\(\{/);
+ assert.match(route,/sessionVersion: student\.sessionVersion/);
+ assert.match(route,/const subject = await tx\.subject\.findFirst\(/);
+ assert.match(route,/joinCodeHash: hash, joinCodeExpiresAt: \{ gt: new Date\(\) \}, gradeStatus: "DRAFT"/);
+ assert.match(route,/const verified = await tx\.user\.findFirst\(/);
+ assert.match(route,/sessionVersion: student\.sessionVersion/);
+ assert.match(route,/enrollVerifiedStudentInTransaction\(\s*tx, subject\.id, student\.schoolId, verified, student\.id, hash\s*\)/);
+ assert.doesNotMatch(route,/enrollVerifiedStudent\(subject\.id/);
+
  const enrollment=read("src/lib/class-enrollment.ts");
- assert.match(enrollment,/requiredJoinCodeHash\?: string/);
- assert.match(enrollment,/subject\.joinCodeHash !== requiredJoinCodeHash/);
- assert.match(enrollment,/subject\.joinCodeExpiresAt <= new Date\(\)/);
+ const start=enrollment.indexOf("export async function enrollVerifiedStudentInTransaction(");
+ const end=enrollment.indexOf("export async function enrollVerifiedStudent(",start);
+ assert.ok(start >= 0 && end > start);
+ const helper=enrollment.slice(start,end);
+ assert.match(helper,/tx\.subject\.findFirst\(/);
+ assert.match(helper,/requiredJoinCodeHash\?: string/);
+ assert.match(helper,/subject\.joinCodeHash !== requiredJoinCodeHash/);
+ assert.match(helper,/subject\.joinCodeExpiresAt <= new Date\(\)/);
 });
