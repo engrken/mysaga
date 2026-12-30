@@ -1430,6 +1430,13 @@ test("public Quick Check forced RLS binds roster and grade reads to school, stud
     );
     assert.deepEqual(otherSchoolRows, [], "An unknown school selector must fail closed.");
 
+    const missingIdentityContextRows = await runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+      return transaction.$queryRawUnsafe("SELECT marker FROM pg_temp.quick_check_identity_probe");
+    });
+    assert.deepEqual(missingIdentityContextRows, [],
+      "Missing school/student context must not reveal any Quick Check identity rows.");
+
     await pool.query(
       "CREATE TEMP TABLE quick_check_grade_probe (school_id text NOT NULL, student_number text NOT NULL, challenge_id text NOT NULL, binding_hash text NOT NULL, challenge_used boolean NOT NULL, grade_label text NOT NULL) ON COMMIT PRESERVE ROWS"
     );
@@ -1469,6 +1476,12 @@ test("public Quick Check forced RLS binds roster and grade reads to school, stud
       const rows = await readGrades(schoolId, studentNumber, id, hash);
       assert.deepEqual(rows, [], label + " must not reveal grade rows.");
     }
+    const missingGradeContextRows = await runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+      return transaction.$queryRawUnsafe("SELECT grade_label FROM pg_temp.quick_check_grade_probe");
+    });
+    assert.deepEqual(missingGradeContextRows, [],
+      "Missing school/student/challenge selectors must not reveal grade rows.");
 
     const cleanup = await runTransaction(transaction => transaction.$queryRawUnsafe(
       "SELECT current_setting($1, true) AS quick_school, current_setting($2, true) AS quick_student, " +
