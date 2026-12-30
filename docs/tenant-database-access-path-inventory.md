@@ -460,3 +460,7 @@ Upload URL issuance for all six private R2 namespaces now checks same-origin and
 ## 2026-12-30 — Teacher roster update access-path update
 
 - Subject/roster/student account reads, enrollment update and audit now use the signed teacher-principal transaction. Drive entitlement cleanup and permission synchronization remain post-commit; directory enrichment uses the select-only school-session transaction.
+
+## 2026-12-30 — Teacher roster removal database access-path update
+
+- Exact Subject lock/state check, enrollment lookup, Chat membership removal, enrollment deletion and audit event now execute in the signed teacher-principal transaction. Chat membership restoration compensates failed DB commits; Drive entitlement reconciliation is post-commit.
