@@ -502,3 +502,24 @@ test("teacher roster removal holds the scoped principal transaction across Chat 
   assert.match(removal, /reconcileGoogleDrivePermissionEntitlements/);
   assert.doesNotMatch(removal, /\bprisma\./);
 });
+
+
+test("teacher grading setup copy locks both tenant subjects and copies atomically", () => {
+  const route = readFileSync("src/app/api/teacher/subjects/[subjectId]/route.ts", "utf8");
+  const patchStart = route.indexOf("export async function PATCH");
+  const copyStart = route.indexOf('if ("copyGradingFromSubjectId" in input)', patchStart);
+  const templateStart = route.indexOf('if (["LECTURE_ONLY"', copyStart);
+  const copy = route.slice(copyStart, templateStart);
+  assert.ok(copyStart >= 0 && templateStart > copyStart);
+  assert.match(copy, /withSchoolPrincipalContextTransaction\(/);
+  assert.match(copy, /sessionVersion: teacher\.sessionVersion/);
+  assert.match(copy, /isDemo: teacher\.isDemo/);
+  assert.match(copy, /ORDER BY id FOR UPDATE/);
+  assert.match(copy, /tx\.subject\.findFirst/);
+  assert.match(copy, /tx\.gradeCategory\.deleteMany/);
+  assert.match(copy, /tx\.gradeCategory\.create/);
+  assert.match(copy, /tx\.gradeBand\.deleteMany/);
+  assert.match(copy, /tx\.gradeBand\.create/);
+  assert.match(copy, /tx\.auditEvent\.create/);
+  assert.doesNotMatch(copy, /\bprisma\./);
+});
