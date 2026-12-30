@@ -396,3 +396,9 @@ The student and teacher Drive attachment verification endpoints now enforce same
 - Roster import now avoids the root-Prisma subject preflight. The signed principal transaction locks School then exact teacher-owned Subject, rechecks draft state and academic year, calculates school-wide seat usage against the current plan, checks duplicate enrollment IDs and matches existing student accounts within the school, then inserts roster rows and audit event atomically.
 - Optional Google Chat sync runs only after commit. Response roster and student-directory display-name reads use the select-only session-generation-bound transaction.
 - The assessment-creation operation remains separate and still requires transaction-bound validation and mutation review.
+
+## Teacher subject POST assessment operation — source checkpoint
+
+- Assessment creation now runs entirely through the signed teacher-principal transaction. It locks and re-reads the exact teacher-owned Subject and current categories, assessments and enrollments before validating category membership/leaf status, attendance schedule/date/override rules, duplicate attendance days and weight consistency.
+- Assessment row, initial attendance PRESENT score rows, and audit event commit atomically. No root-Prisma query remains in the POST handler; no provider side effects are required by this operation.
+- Category and roster operations in the same POST handler were also separately moved to scoped principal transactions; roster response enrichment uses the select-only read transaction.
