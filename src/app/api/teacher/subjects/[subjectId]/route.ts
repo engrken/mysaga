@@ -918,18 +918,13 @@ export async function PATCH(request: Request, context: Context) {
       throw error;
     }
   }
-  const subject = await ownedSubjectForMutation(subjectId, teacher.id, teacher.schoolId);
-  if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
   if ("deleteEnrollmentId" in input) {
-    if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "Remove students from a class only while its grade record is in draft. Recall submitted or verified grades through the approved correction process first." }, { status: 409 });
-    const enrollmentId = z.string().safeParse(input.deleteEnrollmentId); if (!enrollmentId.success) return NextResponse.json({ error: "Choose a student roster record to remove." }, { status: 400 });
-    if (!subject.enrollments.some(item => item.id === enrollmentId.data)) return NextResponse.json({ error: "Student roster record not found." }, { status: 404 });
+    const enrollmentId = z.string().safeParse(input.deleteEnrollmentId);
+    if (!enrollmentId.success) return NextResponse.json({ error: "Choose a student roster record to remove." }, { status: 400 });
 
-    // Google Chat membership is cascade-linked to Enrollment, so remove it
-    // while the enrollment exists. Hold the class-row lock first so Submit
-    // cannot win between the live Draft check and this external side effect.
-    // Google Chat is an external side effect, so restore the enrolled member
-    // if the database transaction rolls back after membership removal succeeds.
+    // Google Chat membership is cascade-linked to Enrollment. Remove it while
+    // the enrollment exists and hold the Subject lock so Submit cannot win.
+    // If the DB transaction fails, restore the provider membership.
     let chatRemovalEnrollmentId: string | null = null;
     const restoreGoogleChatMembership = async () => {
       if (!chatRemovalEnrollmentId) return;
@@ -945,7 +940,13 @@ export async function PATCH(request: Request, context: Context) {
 
     let deleted: { ok: true; studentUserId: string | null } | { ok: false; reason: "state" | "enrollment" | "chat" };
     try {
-      deleted = await prisma.$transaction(async tx => {
+      deleted = await withSchoolPrincipalContextTransaction({
+        id: teacher.id,
+        schoolId: teacher.schoolId,
+        role: "TEACHER",
+        sessionVersion: teacher.sessionVersion,
+        isDemo: teacher.isDemo
+      }, async tx => {
         if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) {
           return { ok: false as const, reason: "state" as const };
         }
@@ -954,21 +955,24 @@ export async function PATCH(request: Request, context: Context) {
           select: { id: true, studentUserId: true }
         });
         if (!currentEnrollment) return { ok: false as const, reason: "enrollment" as const };
-
-        // This is one bounded Chat membership removal. Keep it inside the
-        // serialization window; otherwise a concurrent grade submission could
-        // leave the roster intact after its external class membership was removed.
         chatRemovalEnrollmentId = currentEnrollment.id;
         const chatRemoval = await removeGoogleChatEnrollment(currentEnrollment.id, teacher.schoolId);
         if (!chatRemoval.ok) return { ok: false as const, reason: "chat" as const };
-
         const result = await tx.enrollment.deleteMany({ where: { id: currentEnrollment.id, subjectId } });
         if (!result.count) return { ok: false as const, reason: "enrollment" as const };
-        await tx.auditEvent.create({ data: { actorId: teacher.id, action: "removed student and scores from class roster", entity: "enrollment", entityId: currentEnrollment.id } });
+        await tx.auditEvent.create({
+          data: {
+            actorId: teacher.id,
+            action: "removed student and scores from class roster",
+            entity: "enrollment",
+            entityId: currentEnrollment.id
+          }
+        });
         return { ok: true as const, studentUserId: currentEnrollment.studentUserId };
-      }, { timeout: 20000 });
+      });
     } catch (cause) {
       await restoreGoogleChatMembership();
+      if (cause instanceof SchoolPrincipalContextError) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
       throw cause;
     }
     if (!deleted.ok) {
@@ -978,12 +982,15 @@ export async function PATCH(request: Request, context: Context) {
       return NextResponse.json({ error: "The class was submitted before this roster change could finish. Refresh and recall the class to Draft before retrying." }, { status: 409 });
     }
 
-    // Drive reconciliation is intentionally after the class/enrollment commit.
-    // A rejected Draft-state check must never revoke a student's file access.
     let driveAccessCleanupPending = false;
     if (deleted.studentUserId) {
       try {
-        const cleanup = await reconcileGoogleDrivePermissionEntitlements({ schoolId: teacher.schoolId, subjectId, recipientUserId: deleted.studentUserId, purpose: "CLASS_MATERIAL" });
+        const cleanup = await reconcileGoogleDrivePermissionEntitlements({
+          schoolId: teacher.schoolId,
+          subjectId,
+          recipientUserId: deleted.studentUserId,
+          purpose: "CLASS_MATERIAL"
+        });
         driveAccessCleanupPending = cleanup.pending > 0;
       } catch (cause) {
         console.error("Withdrawn student Drive permission cleanup deferred:", cause);
@@ -992,6 +999,8 @@ export async function PATCH(request: Request, context: Context) {
     }
     return NextResponse.json({ ok: true, driveAccessCleanupPending });
   }
+  const subject = await ownedSubjectForMutation(subjectId, teacher.id, teacher.schoolId);
+  if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
   if ("copyGradingFromSubjectId" in input) {
     const parsed = copyGradingSchema.safeParse(input); if (!parsed.success) return NextResponse.json({ error: "Choose a class grading setup to copy." }, { status: 400 });
     if (parsed.data.copyGradingFromSubjectId === subjectId) return NextResponse.json({ error: "Choose a different class." }, { status: 400 });
