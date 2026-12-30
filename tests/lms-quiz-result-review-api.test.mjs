@@ -21,6 +21,24 @@ test("student result review checks student, enrollment, submitted state, and tea
   assert.match(route, /attempt\.status === "SUBMITTED" && \(access\.subject\.isPublished \|\| access\.activity\.practice\)/);
 });
 
+test("teacher quiz item analysis reads quiz ownership and submitted attempts in one school-principal transaction", () => {
+  const route = read("../src/app/api/lms/quizzes/[id]/item-analysis/route.ts");
+  assert.match(route, /requireRole\("TEACHER"\)/);
+  assert.match(route, /withSchoolPrincipalContextTransaction/);
+  assert.match(route, /\{ id: teacher\.id, schoolId: teacher\.schoolId, role: "TEACHER" \}/);
+  assert.match(route, /async tx =>/);
+  assert.match(route, /tx\.lmsQuiz\.findUnique/);
+  assert.match(route, /tx\.subject\.findFirst/);
+  assert.match(route, /teacherId: teacher\.id/);
+  assert.match(route, /schoolId: teacher\.schoolId/);
+  assert.match(route, /tx\.lmsQuizAttempt\.findMany/);
+  assert.match(route, /tx\.lmsQuizAttempt\.count/);
+  assert.match(route, /SchoolPrincipalContextError/);
+  assert.doesNotMatch(route, /prisma\.(lmsQuiz|subject|lmsQuizAttempt)/);
+  assert.match(route, /take: 501/);
+  assert.match(route, /analysisLimit: 500/);
+});
+
 test("initial student quiz payload never contains explanations or answer keys", () => {
   const attempt = read("../src/app/api/lms/quizzes/[id]/attempt/route.ts");
   assert.match(attempt, /buildStudentQuestionPayload\(question, choices\[question\.id\], false\)/);
