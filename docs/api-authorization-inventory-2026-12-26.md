@@ -408,3 +408,7 @@ The student and teacher Drive attachment verification endpoints now enforce same
 - `PATCH gradeChange` now performs the exact teacher/school Subject lock and current grade-state, grade-band, category, assessment and enrollment/score reads inside the signed session-generation-bound principal transaction.
 - Grade calculation, unchanged/scale validation, enrollment override, return-to-Registrar status, stale verification-email outbox suppression, grade-change history and audit event commit atomically.
 - This operation no longer depends on the broad root-Prisma subject preflight. Recall/delete/submit and remaining PATCH operations are not covered by this change.
+
+## Teacher grade recall — source checkpoint
+
+- `PATCH recallGrades` locks and re-reads the exact teacher-owned Subject through the signed session-generation-bound principal transaction; the draft-state guard, reset of grade status/public visibility/submission/verification timestamps and audit event are atomic. No root-Prisma preflight is required.
