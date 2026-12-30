@@ -368,3 +368,8 @@ The student and teacher Drive attachment verification endpoints now enforce same
 
 - `GET /api/teacher/subjects/[subjectId]`: exact teacher/school/subject lookup and all nested category, grade-band, assessment, enrollment, score, grade-history-count and directory-name reads use the select-only session-generation-bound school transaction. Response is private/no-store.
 - The route's PATCH and POST methods are explicitly **not covered** by this GET refactor; they remain open for method-by-method authorization, origin/body-limit, transaction and provider-side-effect review.
+
+## Main teacher subject mutation ingress — source checkpoint
+
+- PATCH and POST now reject cross-origin mutation requests and parse JSON through a streamed 512 KiB ceiling.
+- **Not complete:** this large multi-operation handler still has operation-specific root-Prisma preflight reads and direct transaction blocks. Same-origin/body bounds do not replace the required signed session-generation transaction, object/parent ownership, and post-commit provider-side-effect review. Do not mark PATCH/POST complete based on this ingress change.
