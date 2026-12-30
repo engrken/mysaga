@@ -3695,3 +3695,12 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added the shared `isCrossOriginMutation` guard before session lookup and body parsing. Cross-origin requests now fail with 403 without consuming the body or reaching provider/database work.
 - Added a source-contract assertion and updated the API authorization inventory. The assertion has not been executed; the consolidated test pass remains deferred until the development tranche is complete.
 - No tests, lint, typecheck, build, Actions, Neon, R2 settings, secrets, merge or deployment were run/changed.
+
+
+## 2026-12-30 — Additional mutation boundary sweep
+
+- A follow-up scan of changed SAGA Route Handlers found several write paths that had bounded bodies or scoped authority but lacked the shared cross-origin mutation check: teacher activity create/update/delete, profile PATCH and LMS quiz submit. Added same-origin rejection before session/body processing on these paths.
+- Teacher activity POST now uses a streamed 1 MiB request cap; DELETE uses a 2 KiB cap. Removed the two unbounded `request.json()` parses. Profile PATCH retains its existing 1 MiB cap and quiz submit retains its 4 KiB cap.
+- Added source-contract assertions for the guards, body ceilings and absence of unbounded parsing; updated the API authorization inventory.
+- Important remaining gap: the large teacher activities handler still uses root-Prisma operations in multiple action branches. The new request boundary controls do not replace the needed action-by-action review/migration to a session-generation-bound tenant transaction. This remains open for the next tranche.
+- No tests, lint, typecheck, build, GitHub Actions, CircleCI, Neon, R2/provider configuration, secrets, merge or deployment were run/changed.
