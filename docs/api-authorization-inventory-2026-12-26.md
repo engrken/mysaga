@@ -377,3 +377,10 @@ The student and teacher Drive attachment verification endpoints now enforce same
 ## Teacher single-score mutation — source checkpoint
 
 - `PUT /api/teacher/scores` now rejects cross-origin mutation metadata before parsing; the existing 2 KiB streamed body ceiling and session-generation-bound principal transaction remain in place for enrollment/assessment ownership, grade-state checks, score write and audit event.
+
+## Teacher subject PATCH operation updates — source checkpoint
+
+- `updateSubject`: school-row lock serializes same-school Class ID uniqueness checks; Subject row lock + exact teacher/school read; draft-state and duplicate-ID checks; update + audit in the same signed principal transaction.
+- `saveGradeSheetComponents`: signed principal transaction, session generation + demo rejection, Subject lock and draft-state recheck; class components, optional teacher default and audit are atomic.
+- `setStudentVisibility`: signed principal transaction, Subject lock, current visibility read, update and audit atomic.
+- The legacy broad root-Prisma `ownedSubjectForMutation` read was moved below these branches. Remaining PATCH branches, including grade correction, and POST operation branches remain open and must not be treated as complete.
