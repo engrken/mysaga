@@ -560,3 +560,22 @@ test("teacher category deletion checks child and assessment references in the pr
   assert.match(deletion, /tx\.auditEvent\.create/);
   assert.doesNotMatch(deletion, /\bprisma\./);
 });
+
+
+test("teacher assessment deletion checks LMS linkage inside the principal transaction", () => {
+  const route = readFileSync("src/app/api/teacher/subjects/[subjectId]/route.ts", "utf8");
+  const patchStart = route.indexOf("export async function PATCH");
+  const deleteStart = route.indexOf('if ("deleteAssessmentId" in input)', patchStart);
+  const itemsStart = route.indexOf('if ("assessmentItems" in input)', deleteStart);
+  const deletion = route.slice(deleteStart, itemsStart);
+  assert.ok(deleteStart >= 0 && itemsStart > deleteStart);
+  assert.match(deletion, /withSchoolPrincipalContextTransaction\(/);
+  assert.match(deletion, /sessionVersion: teacher\.sessionVersion/);
+  assert.match(deletion, /lockDraftSubject\(tx/);
+  assert.match(deletion, /tx\.assessment\.findFirst/);
+  assert.match(deletion, /activity: \{ select: \{ id: true \} \}/);
+  assert.match(deletion, /lmsActivity: \{ select: \{ id: true \} \}/);
+  assert.match(deletion, /tx\.assessment\.deleteMany/);
+  assert.match(deletion, /tx\.auditEvent\.create/);
+  assert.doesNotMatch(deletion, /\bprisma\./);
+});
