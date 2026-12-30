@@ -1099,8 +1099,6 @@ export async function PATCH(request: Request, context: Context) {
       throw error;
     }
   }
-  const subject = await ownedSubjectForMutation(subjectId, teacher.id, teacher.schoolId);
-  if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
   if (["LECTURE_ONLY", "LABORATORY_ONLY", "LECTURE_LAB", "LECTURE_LAB_60_40"].includes(input.gradingTemplate)) {
     if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "Recall this class to draft before changing its grading structure." }, { status: 409 });
     if (subject.assessments.some(item => item.activity)) return NextResponse.json({ error: "The grading template cannot be replaced after graded activities are opened." }, { status: 409 });
@@ -1170,20 +1168,49 @@ export async function PATCH(request: Request, context: Context) {
     return NextResponse.json({ ok: true });
   }
   if ("remark" in input) {
-    const parsed = remarkSchema.safeParse(input); if (!parsed.success) return NextResponse.json({ error: "Choose a valid class remark." }, { status: 400 });
+    const parsed = remarkSchema.safeParse(input);
+    if (!parsed.success) return NextResponse.json({ error: "Choose a valid class remark." }, { status: 400 });
     const normalizedRemark = parsed.data.remark === null ? null : normalizeRemark(parsed.data.remark);
-    if (normalizedRemark !== null && !isClassRemark(normalizedRemark)) return NextResponse.json({ error: "Choose a valid class remark." }, { status: 400 });
-    const saved = await prisma.$transaction(async tx => {
-      if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return false;
-      const enrollment = await tx.enrollment.findFirst({ where: { id: parsed.data.enrollmentId, subjectId }, select: { id: true } });
-      if (!enrollment) return false;
-      await tx.enrollment.update({ where: { id: enrollment.id }, data: { remarks: normalizedRemark } });
-      await tx.auditEvent.create({ data: { actorId: teacher.id, action: normalizedRemark ? `set student remark ${normalizedRemark}` : "cleared student remark", entity: "enrollment", entityId: enrollment.id } });
-      return true;
-    });
-    if (!saved) return NextResponse.json({ error: "The class grade record was submitted or the roster changed. Recall it to Draft and refresh before changing remarks." }, { status: 409 });
-    return NextResponse.json({ ok: true });
+    if (normalizedRemark !== null && !isClassRemark(normalizedRemark)) {
+      return NextResponse.json({ error: "Choose a valid class remark." }, { status: 400 });
+    }
+    try {
+      const saved = await withSchoolPrincipalContextTransaction({
+        id: teacher.id,
+        schoolId: teacher.schoolId,
+        role: "TEACHER",
+        sessionVersion: teacher.sessionVersion,
+        isDemo: teacher.isDemo
+      }, async tx => {
+        if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return false;
+        const enrollment = await tx.enrollment.findFirst({
+          where: { id: parsed.data.enrollmentId, subjectId },
+          select: { id: true }
+        });
+        if (!enrollment) return false;
+        await tx.enrollment.update({
+          where: { id: enrollment.id },
+          data: { remarks: normalizedRemark }
+        });
+        await tx.auditEvent.create({
+          data: {
+            actorId: teacher.id,
+            action: normalizedRemark ? `set student remark ${normalizedRemark}` : "cleared student remark",
+            entity: "enrollment",
+            entityId: enrollment.id
+          }
+        });
+        return true;
+      });
+      if (!saved) return NextResponse.json({ error: "The class grade record was submitted or the roster changed. Recall it to Draft and refresh before changing remarks." }, { status: 409 });
+      return NextResponse.json({ ok: true });
+    } catch (error) {
+      if (error instanceof SchoolPrincipalContextError) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      throw error;
+    }
   }
+  const subject = await ownedSubjectForMutation(subjectId, teacher.id, teacher.schoolId);
+  if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
   if ("deleteCategoryId" in input) {
     const categoryId = z.string().safeParse(input.deleteCategoryId); if (!categoryId.success) return NextResponse.json({ error: "Choose a category to remove." }, { status: 400 });
     const category = subject.categories.find(item => item.id === categoryId.data);
