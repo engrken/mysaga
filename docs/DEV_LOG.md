@@ -3589,3 +3589,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Applied it to `/api/profile/media` with a 3 MiB file ceiling plus 64 KiB multipart framing allowance; oversized streamed requests return 413.
 - Added helper tests for valid multipart parsing and oversized chunked streams, plus route-level assertions that parsing occurs only through the bounded helper.
 - This closes the post-parse-only request-size gap found during the route authorization inventory. Await the fresh GitHub Actions run before treating the change as validated.
+
+
+## 2026-12-30 — profile identity endpoint body limits
+
+- Extended streamed JSON request-body enforcement to `/api/profile/password` and `/api/profile/email-change`; both reject malformed bodies with 400 and bodies above 2 KiB with 413 before JSON parsing.
+- Added `tests/auth-hardening.test.cjs` assertions for both routes, including the absence of direct `request.json()` parsing.
+- Existing OTP verification, password/email update transactions, session clearing and audit behavior were preserved; this change only bounds request parsing.
+- Await fresh automatic GitHub Actions on the new source head. No manual dispatch, SAGA Neon use, production mutation, merge or deployment.
