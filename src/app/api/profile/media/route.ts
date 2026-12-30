@@ -1,16 +1,29 @@
 import { del, put } from "@vercel/blob";
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
+import { InvalidRequestBodyError, readFormDataLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import { prisma } from "@/lib/prisma";
 
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const MAX_BYTES = 3 * 1024 * 1024;
+const MULTIPART_OVERHEAD_BYTES = 64 * 1024;
+const MAX_REQUEST_BYTES = MAX_BYTES + MULTIPART_OVERHEAD_BYTES;
 
 export async function POST(request: Request) {
   const user = await getSession();
   if (!user) return NextResponse.json({ error: "Sign in to upload a profile image." }, { status: 401 });
   let form: FormData;
-  try { form = await request.formData(); } catch { return NextResponse.json({ error: "Choose an image file." }, { status: 400 }); }
+  try {
+    form = await readFormDataLimited(request, MAX_REQUEST_BYTES);
+  } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) {
+      return NextResponse.json({ error: "Image request exceeds the 3 MiB file limit plus multipart overhead." }, { status: 413 });
+    }
+    if (error instanceof InvalidRequestBodyError) {
+      return NextResponse.json({ error: "Choose a valid multipart image file." }, { status: 400 });
+    }
+    throw error;
+  }
   const kind = form.get("kind");
   const file = form.get("file");
   if (kind !== "profile" && kind !== "school-logo" && kind !== "department-logo") return NextResponse.json({ error: "Choose a valid image type." }, { status: 400 });
