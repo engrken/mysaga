@@ -443,3 +443,7 @@ The student and teacher Drive attachment verification endpoints now enforce same
 
 - `PATCH copyGradingFromSubjectId` locks target and source Subject rows in deterministic ID order and re-reads exact teacher/school ownership, target DRAFT/empty-assessment state and source academic year in the signed principal transaction.
 - Category hierarchy remapping, grade-band replacement and audit event are atomic. No root-Prisma tenant read/write remains in this operation.
+
+## Teacher student remark update — source checkpoint
+
+- `PATCH remark` locks/rechecks the exact teacher-owned Subject in DRAFT, validates the enrollment, updates the remark and writes the audit event in one signed principal transaction. No root-Prisma tenant read/write remains in this operation.
