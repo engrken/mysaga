@@ -114,7 +114,7 @@ test("student quiz attempt JSON is stream-bounded while allowing answer payloads
   assert.match(route, /QUIZ_ATTEMPT_BODY_LIMIT = 64 \* 1024/);
   assert.match(route, /readJsonBodyLimited\(request, QUIZ_ATTEMPT_BODY_LIMIT\)/);
   assert.match(route, /RequestBodyTooLargeError/);
-  assert.match(route, /status: 413/);
+  assert.match(route, /error\("The quiz attempt payload is too large\.", 413\)/);
   assert.doesNotMatch(route, /request\.json\(/);
   assert.match(route, /action: z\.literal\("save-answer"\)/);
 });
