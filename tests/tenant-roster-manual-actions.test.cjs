@@ -89,6 +89,16 @@ test("tenant managers can create a student portal account and send a secure acti
 });
 
 
+test("tenant-manager administrator mutations bound request bodies before parsing", () => {
+  const route = read("src/app/api/tenant-management/schools/[schoolId]/administrators/route.ts");
+  assert.match(route, /ADMINISTRATOR_REQUEST_BODY_LIMIT = 2_048/);
+  assert.match(route, /readJsonBodyLimited\(request, ADMINISTRATOR_REQUEST_BODY_LIMIT\)/);
+  assert.match(route, /RequestBodyTooLargeError/);
+  assert.match(route, /InvalidRequestBodyError/);
+  assert.match(route, /status: 413/);
+  assert.doesNotMatch(route, /request\.json\(\)/);
+});
+
 test("school-level student removal is reversible, audited, and preserves academic history", () => {
   const schema = read("prisma/schema.prisma");
   const auth = read("src/lib/auth.ts");
