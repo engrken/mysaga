@@ -282,3 +282,9 @@ The earlier entries above describing quiz item analysis as an outstanding root-P
 - Failed profile security-OTP email delivery now deletes only the OTP row created by that request, using its exact ID. This avoids broad cleanup racing with a newer code.
 - Added a source regression assertion for the exact row predicate.
 - CI identified a TypeScript union issue in the new lesson download transaction result; the access union now explicitly distinguishes the success and failure shapes and narrows the guarded non-null file key. Revalidate the updated head.
+
+
+### Lesson download result type refinement — 2026-12-30
+
+- Changed the transaction result to an explicit `ok` discriminant, avoiding optional-property union ambiguity and ensuring the authorized attachment record is narrowed before R2 delivery.
+- Authorization behavior and transaction boundaries are unchanged; rerun type-check and production build on the updated head.
