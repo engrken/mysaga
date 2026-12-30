@@ -130,3 +130,15 @@ test("teacher Drive resumable upload session is same-origin, bounded and tenant-
   assert.doesNotMatch(route, /request\.json\(\)/);
   assert.doesNotMatch(route, /\bprisma\./);
 });
+
+
+test("teacher announcement mutations enforce origin, bounded body and tenant transaction", () => {
+  const route = readFileSync("src/app/api/teacher/announcements/[announcementId]/route.ts", "utf8");
+  assert.equal((route.match(/isCrossOriginMutation\(request\)/g) || []).length, 2);
+  assert.match(route, /readJsonBodyLimited\(request, MAX_ANNOUNCEMENT_REQUEST_BYTES\)/);
+  assert.match(route, /MAX_ANNOUNCEMENT_REQUEST_BYTES = 16 \* 1024/);
+  assert.equal((route.match(/withSchoolPrincipalContextTransaction\(/g) || []).length, 2);
+  assert.match(route, /sessionVersion: teacher\.sessionVersion/);
+  assert.doesNotMatch(route, /request\.json\(\)/);
+  assert.doesNotMatch(route, /\bprisma\./);
+});
