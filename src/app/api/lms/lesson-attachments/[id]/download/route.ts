@@ -35,7 +35,7 @@ type LessonAttachmentDownloadRecord = {
     activity: { module: { subject: { id: string; schoolId: string; teacherId: string } } };
   };
 };
-type LessonAttachmentAccess = { attachment: LessonAttachmentDownloadRecord } | { failure: "not-found" | "locked" };
+type LessonAttachmentAccess = { attachment: LessonAttachmentDownloadRecord; failure?: undefined } | { failure: "not-found" | "locked"; attachment?: undefined };
 
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
   return withPortalFileDeliveryTelemetry("lms-lesson-attachment-download", async telemetry => {
@@ -113,7 +113,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
           });
           if (!progress?.isCompleted) return { failure: "locked" as const };
         }
-        return { attachment };
+        return { attachment: { ...attachment, fileKey: attachment.fileKey as string } };
       }
     ));
   } catch (cause) {
