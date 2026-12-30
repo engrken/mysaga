@@ -3597,3 +3597,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added `tests/auth-hardening.test.cjs` assertions for both routes, including the absence of direct `request.json()` parsing.
 - Existing OTP verification, password/email update transactions, session clearing and audit behavior were preserved; this change only bounds request parsing.
 - Await fresh automatic GitHub Actions on the new source head. No manual dispatch, SAGA Neon use, production mutation, merge or deployment.
+
+
+## 2026-12-30 — additional profile OTP and quiz attempt body caps
+
+- Added a streamed 2 KiB JSON cap to `/api/profile/security-otp` before parsing the password-change OTP request.
+- Added a streamed 64 KiB JSON cap to `/api/lms/quizzes/[id]/attempt`; this retains room for student answer payloads while bounding the request stream and returns 413 when exceeded.
+- Added source regression tests in `tests/auth-hardening.test.cjs` and `tests/lms-quiz-result-review-api.test.mjs`.
+- Fresh automatic CI on the updated main-targeted validation head remains required; no manual workflow was dispatched.
