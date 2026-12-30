@@ -3637,3 +3637,10 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Tightened the lesson attachment authorization result to an explicit `ok: true | false` discriminant so TypeScript can safely narrow the attachment record and failure reason after the principal-context transaction.
 - This is a compile-time refinement only; the authorization predicates, prerequisite checks and provider ordering are unchanged.
 - Fresh CI is required on the new head.
+
+
+## 2026-12-30 — public Google class-invitation body cap
+
+- Added a streamed 4 KiB JSON request limit to the unauthenticated Google class-invitation initiation endpoint. Oversized streams return 413 before JSON parsing; malformed bodies return 400.
+- Added a regression assertion to `tests/auth-hardening.test.cjs`.
+- Remaining explicit gap: the endpoint's subsequent pre-session Subject, StudentSchoolRemoval, StudentDirectory and User reads still use root Prisma queries. The new public invitation context helpers are not yet wired into this route. Do not treat this endpoint's tenant-context/RLS readiness as complete; refactor and add synthetic negative tests before any Production RLS activation.
