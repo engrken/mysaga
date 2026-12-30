@@ -3630,3 +3630,10 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added a regression assertion for the exact-ID cleanup predicate.
 - Fixed the TypeScript discriminated-union/narrowing issue found by the file-download transaction CI type-check; the returned lesson attachment record now explicitly narrows its non-null object key after the guard.
 - Fresh GitHub Actions on the new head remain the final verification gate.
+
+
+## 2026-12-30 — lesson download result typing refinement
+
+- Tightened the lesson attachment authorization result to an explicit `ok: true | false` discriminant so TypeScript can safely narrow the attachment record and failure reason after the principal-context transaction.
+- This is a compile-time refinement only; the authorization predicates, prerequisite checks and provider ordering are unchanged.
+- Fresh CI is required on the new head.
