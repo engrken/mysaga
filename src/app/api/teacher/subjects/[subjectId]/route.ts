@@ -329,128 +329,148 @@ export async function PATCH(request: Request, context: Context) {
   const subject = await ownedSubjectForMutation(subjectId, teacher.id, teacher.schoolId);
   if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
   if ("gradeChange" in input) {
-    if (subject.gradeStatus !== "SUBMITTED" && subject.gradeStatus !== "VERIFIED") {
-      return NextResponse.json({ error: "Grade corrections are available only after the class record has been submitted." }, { status: 409 });
-    }
     const parsed = gradeChangeSchema.safeParse(input);
-    if (!parsed.success) return NextResponse.json({ error: "Choose a valid grade and remark, enter a reason of at least 10 characters, and confirm Registrar resubmission." }, { status: 400 });
-    const change = parsed.data.gradeChange;
-    if (!subject.enrollments.some(item => item.id === change.enrollmentId)) {
-      return NextResponse.json({ error: "Student roster record not found in this class." }, { status: 404 });
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Choose a valid grade and remark, enter a reason of at least 10 characters, and confirm Registrar resubmission." }, { status: 400 });
     }
-    const allowedGrades = new Set(["AUTO", ...subject.gradeBands.map(band => band.finalGrade)]);
+    const change = parsed.data.gradeChange;
     const normalizedChangeRemark = change.remarks === "AUTO" ? "AUTO" : normalizeRemark(change.remarks);
     const allowedRemarks = new Set(["AUTO", ...CLASS_REMARK_OPTIONS.map(option => option.value)]);
-    if (!allowedGrades.has(change.finalGrade) || !allowedRemarks.has(normalizedChangeRemark)) {
+    if (!allowedRemarks.has(normalizedChangeRemark)) {
       return NextResponse.json({ error: "Choose a grade and remark from this class's grading scale." }, { status: 400 });
     }
-
     const requestedFinalGradeOverride = change.finalGrade === "AUTO" ? null : change.finalGrade;
     const requestedRemarks = normalizedChangeRemark === "AUTO" ? null : normalizedChangeRemark;
-    const saved = await prisma.$transaction(async tx => {
-      // Serialize amendments with Registrar verification and other corrections.
-      // Read the prior grade only after this lock so concurrent requests cannot
-      // write an inaccurate previous-value entry to the correction history.
-      await tx.$queryRaw`SELECT id FROM "Subject" WHERE id = ${subjectId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId} FOR UPDATE`;
-      const currentSubject = await tx.subject.findFirst({
-        where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
-        select: { gradeStatus: true, submittedAt: true }
-      });
-      if (!currentSubject || (currentSubject.gradeStatus !== "SUBMITTED" && currentSubject.gradeStatus !== "VERIFIED")) {
-        return { ok: false as const, reason: "state" as const };
-      }
-      const nextSubmittedAt = new Date(Math.max(
-        Date.now(),
-        (currentSubject.submittedAt?.getTime() ?? 0) + 1
-      ));
 
-      const currentEnrollment = await tx.enrollment.findFirst({
-        where: { id: change.enrollmentId, subjectId },
-        select: {
-          id: true,
-          finalGradeOverride: true,
-          remarks: true,
-          scores: { select: { assessmentId: true, points: true, remark: true } }
+    try {
+      const saved = await withSchoolPrincipalContextTransaction({
+        id: teacher.id,
+        schoolId: teacher.schoolId,
+        role: "TEACHER",
+        sessionVersion: teacher.sessionVersion,
+        isDemo: teacher.isDemo
+      }, async tx => {
+        await tx.$queryRaw`SELECT id FROM "Subject" WHERE id = ${subjectId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId} FOR UPDATE`;
+        const currentSubject = await tx.subject.findFirst({
+          where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
+          select: {
+            id: true,
+            gradeStatus: true,
+            submittedAt: true,
+            categories: { select: { id: true, parentId: true, weight: true, conversionBase: true } },
+            gradeBands: { select: { finalGrade: true } },
+            assessments: {
+              select: { id: true, categoryId: true, title: true, dueDate: true, maxScore: true, weight: true }
+            }
+          }
+        });
+        if (!currentSubject) return { ok: false as const, reason: "state" as const };
+        if (currentSubject.gradeStatus !== "SUBMITTED" && currentSubject.gradeStatus !== "VERIFIED") {
+          return { ok: false as const, reason: "state" as const };
         }
-      });
-      if (!currentEnrollment) return { ok: false as const, reason: "enrollment" as const };
-
-      const calculatedBreakdown = calculateGradeBreakdown(subject.categories.map(category => ({
-        id: category.id,
-        parentId: category.parentId,
-        weight: category.weight,
-        conversionBase: category.conversionBase,
-        assessments: subject.assessments
-          .filter(item => item.categoryId === category.id)
-          .map(item => ({
-            title: item.title,
-            dueDate: item.dueDate,
-            maxScore: item.maxScore,
-            weight: item.weight,
-            scores: currentEnrollment.scores.filter(score => score.assessmentId === item.id)
-          }))
-      })));
-      const automatic = equivalentFromBands(calculatedBreakdown.rawTotalPercent, subject.gradeBands);
-      const previousFinalGrade = currentEnrollment.finalGradeOverride ?? automatic.finalGrade;
-      const previousRemarks = normalizeRemark(currentEnrollment.remarks ?? automatic.remarks);
-      const nextFinalGrade = requestedFinalGradeOverride ?? automatic.finalGrade;
-      const nextRemarks = requestedRemarks ?? normalizeRemark(automatic.remarks);
-
-      if (previousFinalGrade === nextFinalGrade && previousRemarks === nextRemarks) {
-        return { ok: false as const, reason: "unchanged" as const };
-      }
-
-      const enrollmentUpdate = await tx.enrollment.updateMany({
-        where: { id: currentEnrollment.id, subjectId },
-        data: { finalGradeOverride: requestedFinalGradeOverride, remarks: requestedRemarks }
-      });
-      if (!enrollmentUpdate.count) return { ok: false as const, reason: "enrollment" as const };
-
-      await tx.subject.update({
-        where: { id: subjectId },
-        data: { gradeStatus: "SUBMITTED", submittedAt: nextSubmittedAt, verifiedAt: null }
-      });
-      // Notices from a previous verification no longer describe the current
-      // amended sheet. Preserve SENT history and leave already-claimed SENDING
-      // deliveries to finish, but close any unsent/failed old-cycle outbox rows.
-      await tx.gradeVerificationEmailDelivery.updateMany({
-        where: { subjectId, status: { in: ["PENDING", "FAILED"] } },
-        data: {
-          status: "SKIPPED",
-          lastError: "The grade record was amended; this prior verification notice was superseded. A new notice becomes available after Registrar re-verification."
+        const allowedGrades = new Set(["AUTO", ...currentSubject.gradeBands.map(band => band.finalGrade)]);
+        if (!allowedGrades.has(change.finalGrade)) {
+          return { ok: false as const, reason: "invalid-grade" as const };
         }
-      });
-      await tx.gradeChangeHistory.create({
-        data: {
-          enrollmentId: currentEnrollment.id,
-          actorId: teacher.id,
-          previousFinalGrade,
-          previousRemarks,
-          newFinalGrade: nextFinalGrade,
-          newRemarks: nextRemarks,
-          reason: change.reason
+        const currentEnrollment = await tx.enrollment.findFirst({
+          where: { id: change.enrollmentId, subjectId },
+          select: {
+            id: true,
+            finalGradeOverride: true,
+            remarks: true,
+            scores: { select: { assessmentId: true, points: true, remark: true } }
+          }
+        });
+        if (!currentEnrollment) return { ok: false as const, reason: "enrollment" as const };
+
+        const calculatedBreakdown = calculateGradeBreakdown(currentSubject.categories.map(category => ({
+          id: category.id,
+          parentId: category.parentId,
+          weight: category.weight,
+          conversionBase: category.conversionBase,
+          assessments: currentSubject.assessments
+            .filter(item => item.categoryId === category.id)
+            .map(item => ({
+              title: item.title,
+              dueDate: item.dueDate,
+              maxScore: item.maxScore,
+              weight: item.weight,
+              scores: currentEnrollment.scores.filter(score => score.assessmentId === item.id)
+            }))
+        })));
+        const automatic = equivalentFromBands(calculatedBreakdown.rawTotalPercent, currentSubject.gradeBands);
+        const previousFinalGrade = currentEnrollment.finalGradeOverride ?? automatic.finalGrade;
+        const previousRemarks = normalizeRemark(currentEnrollment.remarks ?? automatic.remarks);
+        const nextFinalGrade = requestedFinalGradeOverride ?? automatic.finalGrade;
+        const nextRemarks = requestedRemarks ?? normalizeRemark(automatic.remarks);
+        if (previousFinalGrade === nextFinalGrade && previousRemarks === nextRemarks) {
+          return { ok: false as const, reason: "unchanged" as const };
         }
+
+        const nextSubmittedAt = new Date(Math.max(
+          Date.now(),
+          (currentSubject.submittedAt?.getTime() ?? 0) + 1
+        ));
+        const enrollmentUpdate = await tx.enrollment.updateMany({
+          where: { id: currentEnrollment.id, subjectId },
+          data: { finalGradeOverride: requestedFinalGradeOverride, remarks: requestedRemarks }
+        });
+        if (!enrollmentUpdate.count) return { ok: false as const, reason: "enrollment" as const };
+        await tx.subject.update({
+          where: { id: subjectId },
+          data: { gradeStatus: "SUBMITTED", submittedAt: nextSubmittedAt, verifiedAt: null }
+        });
+        await tx.gradeVerificationEmailDelivery.updateMany({
+          where: { subjectId, status: { in: ["PENDING", "FAILED"] } },
+          data: {
+            status: "SKIPPED",
+            lastError: "The grade record was amended; this prior verification notice was superseded. A new notice becomes available after Registrar re-verification."
+          }
+        });
+        await tx.gradeChangeHistory.create({
+          data: {
+            enrollmentId: currentEnrollment.id,
+            actorId: teacher.id,
+            previousFinalGrade,
+            previousRemarks,
+            newFinalGrade: nextFinalGrade,
+            newRemarks: nextRemarks,
+            reason: change.reason
+          }
+        });
+        await tx.auditEvent.create({
+          data: {
+            actorId: teacher.id,
+            action: `amended submitted grade from ${previousFinalGrade ?? "—"} to ${nextFinalGrade ?? "—"} and returned the class record to Registrar review: ${change.reason}`,
+            entity: "enrollment",
+            entityId: currentEnrollment.id
+          }
+        });
+        return { ok: true as const, submittedAt: nextSubmittedAt };
       });
-      await tx.auditEvent.create({
-        data: {
-          actorId: teacher.id,
-          action: `amended submitted grade from ${previousFinalGrade ?? "—"} to ${nextFinalGrade ?? "—"} and returned the class record to Registrar review: ${change.reason}`,
-          entity: "enrollment",
-          entityId: currentEnrollment.id
+      if (!saved.ok) {
+        if (saved.reason === "unchanged") {
+          return NextResponse.json({ error: "The selected grade and remark match the current record." }, { status: 400 });
         }
+        if (saved.reason === "enrollment") {
+          return NextResponse.json({ error: "Student roster record not found in this class. Refresh the class record and try again." }, { status: 404 });
+        }
+        if (saved.reason === "invalid-grade") {
+          return NextResponse.json({ error: "Choose a grade from this class's grading scale." }, { status: 400 });
+        }
+        return NextResponse.json({ error: "The class record changed before this correction could be saved. Refresh the record and try again." }, { status: 409 });
+      }
+      return NextResponse.json({
+        ok: true,
+        gradeStatus: "SUBMITTED",
+        submittedAt: saved.submittedAt,
+        verifiedAt: null,
+        registrarResubmissionRequired: true
       });
-      return { ok: true as const, submittedAt: nextSubmittedAt };
-    });
-    if (!saved.ok) {
-      if (saved.reason === "unchanged") {
-        return NextResponse.json({ error: "The selected grade and remark match the current record." }, { status: 400 });
-      }
-      if (saved.reason === "enrollment") {
-        return NextResponse.json({ error: "Student roster record not found in this class. Refresh the class record and try again." }, { status: 404 });
-      }
-      return NextResponse.json({ error: "The class record changed before this correction could be saved. Refresh the record and try again." }, { status: 409 });
+    } catch (error) {
+      if (error instanceof SchoolPrincipalContextError) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      throw error;
     }
-    return NextResponse.json({ ok: true, gradeStatus: "SUBMITTED", submittedAt: saved.submittedAt, verifiedAt: null, registrarResubmissionRequired: true });
   }
   if ("recallGrades" in input) {
     if (input.recallGrades !== true) return NextResponse.json({ error: "Confirm recall of the submitted grades." }, { status: 400 });
