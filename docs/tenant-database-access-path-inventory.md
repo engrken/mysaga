@@ -401,3 +401,8 @@ Upload URL issuance for all six private R2 namespaces now checks same-origin and
 - Added the teacher attendance workspace's select-only subject/category/grade-band/assessment/enrollment/score/student-directory access to the session-generation-bound school transaction surface.
 - Attendance meeting creation and mark updates now use the validated principal transaction for reads, row locking, raw parameterized score upsert, writes and audit records. No root Prisma access remains in the attendance handler.
 - This records the application access path only; it does not establish Production RLS behavior, restricted-role enforcement or live database posture.
+
+## 2026-12-30 — Teacher gradebook access-path updates
+
+- Bulk score import now locks the teacher-owned Subject before its enrollment/assessment preflight and performs validation, parameterized chunked upserts and audit writes in the session-generation-validated principal transaction.
+- Grade-change history reads now use the select-only school-session transaction. Both handlers no longer use the root Prisma client for tenant-scoped operations.
