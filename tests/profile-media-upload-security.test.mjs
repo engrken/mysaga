@@ -229,3 +229,16 @@ test("teacher ISO export is same-origin, streamed-bounded and tenant-session sco
   assert.doesNotMatch(route, /from ["']@\/lib\/prisma["']/);
   assert.doesNotMatch(route, /\bprisma\s*\./);
 });
+
+
+test("teacher gradebook GET reads use the generation-bound school transaction", () => {
+  const route = readFileSync("src/app/api/teacher/subjects/[subjectId]/route.ts", "utf8");
+  const start = route.indexOf("export async function GET");
+  const end = route.indexOf("const categoryValuesSchema", start);
+  const get = route.slice(start, end);
+  assert.match(get, /withSchoolSessionReadContextTransaction\(/);
+  assert.match(get, /sessionVersion: teacher\.sessionVersion/);
+  assert.match(get, /tx\.subject\.findFirst/);
+  assert.match(get, /tx\.studentDirectory\.findMany/);
+  assert.doesNotMatch(get, /\bprisma\s*\./);
+});
