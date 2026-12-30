@@ -373,3 +373,7 @@ The student and teacher Drive attachment verification endpoints now enforce same
 
 - PATCH and POST now reject cross-origin mutation requests and parse JSON through a streamed 512 KiB ceiling.
 - **Not complete:** this large multi-operation handler still has operation-specific root-Prisma preflight reads and direct transaction blocks. Same-origin/body bounds do not replace the required signed session-generation transaction, object/parent ownership, and post-commit provider-side-effect review. Do not mark PATCH/POST complete based on this ingress change.
+ 
+## Teacher single-score mutation — source checkpoint
+
+- `PUT /api/teacher/scores` now rejects cross-origin mutation metadata before parsing; the existing 2 KiB streamed body ceiling and session-generation-bound principal transaction remain in place for enrollment/assessment ownership, grade-state checks, score write and audit event.
