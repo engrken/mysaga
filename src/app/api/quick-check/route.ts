@@ -41,7 +41,7 @@ export async function POST(request: Request) {
   const networkThrottle = await checkAuthThrottle(request, `quick-check:${phase}:network`, 25);
   if (!throttle.allowed || !networkThrottle.allowed) return NextResponse.json({ error: "Too many quick-check attempts. Try again in 15 minutes." }, { status: 429 });
 
-  const { removed, profile, existingAccount } = await readPublicQuickCheckIdentitySnapshot(schoolId, studentNumber);
+  const { profile, existingAccount } = await readPublicQuickCheckIdentitySnapshot(schoolId, studentNumber);
   const binding = ["quick-check", schoolId, studentNumber, email];
   if (existingAccount?.emailIdentityChangedAt) binding.push(existingAccount.emailIdentityChangedAt.toISOString());
   const allowedEmail = existingAccount
