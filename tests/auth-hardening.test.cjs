@@ -31,3 +31,15 @@ test("failed password attempts are tracked only after resolving a same-school ac
   assert.match(route, /login-fail:\$\{user\.schoolId\}:\$\{user\.id\}/);
   assert.match(route, /identity\.type !== "STUDENT_ID" \|\| user\.role === "STUDENT"/);
 });
+
+test("profile password and email changes reject oversized or malformed JSON before parsing", () => {
+  const password = read("src/app/api/profile/password/route.ts");
+  const email = read("src/app/api/profile/email-change/route.ts");
+  for (const route of [password, email]) {
+    assert.match(route, /readJsonBodyLimited\(request, PROFILE_(?:PASSWORD|EMAIL)_CHANGE_BODY_LIMIT\)/);
+    assert.match(route, /RequestBodyTooLargeError/);
+    assert.match(route, /InvalidRequestBodyError/);
+    assert.doesNotMatch(route, /request\.json\(/);
+    assert.match(route, /status: 413/);
+  }
+});
