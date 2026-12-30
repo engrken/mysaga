@@ -1185,16 +1185,6 @@ export async function POST(request: Request, context: Context) {
   // Class creation paths do not need every historic score, grade correction
   // record or final-grade calculation. Fetch only the fields used below.
   const { subjectId } = await context.params;
-  const subject = await prisma.subject.findFirst({
-    where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
-    select: {
-      id: true, gradeStatus: true, academicYear: true, schedule: true,
-      categories: { orderBy: { sortOrder: "asc" } },
-      assessments: { select: { id: true, categoryId: true, title: true, weight: true, dueDate: true, sortOrder: true } },
-      enrollments: { select: { id: true, studentNumber: true } }
-    }
-  });
-  if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
   if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "This class record is locked after grade submission. Recall it to Draft before adding students, assessments, or grading categories." }, { status: 409 });
   const parsedBody = await readSubjectMutationBody(request);
   if (parsedBody.response) return parsedBody.response;
@@ -1206,62 +1196,139 @@ export async function POST(request: Request, context: Context) {
     const parsed = newCategorySchema.safeParse(input.category);
     if (!parsed.success) return NextResponse.json({ error: "Provide a valid subcategory name and weight." }, { status: 400 });
     const parentId = parsed.data.parentId || null;
-    if (parentId && !subject.categories.some(category => category.id === parentId)) return NextResponse.json({ error: "Parent category not found." }, { status: 404 });
-    if (parentId && subject.assessments.some(assessment => assessment.categoryId === parentId)) return NextResponse.json({ error: "Move assessment items out of this category before adding subcategories." }, { status: 409 });
-    if (subject.categories.length >= 40) return NextResponse.json({ error: "This class already has the maximum of 40 grading categories." }, { status: 400 });
-
-    // The teacher may have edited existing weights without saving the full path.
-    // Use those edits for validation and persist them atomically with the new child.
-    let existingCategories = subject.categories.map(category => ({
-      id: category.id, parentId: category.parentId, name: category.name,
-      weight: category.weight, conversionBase: category.conversionBase
-    }));
-    if ("existingCategories" in input) {
-      const draft = categoryValuesSchema.safeParse(input.existingCategories);
-      if (!draft.success) return NextResponse.json({ error: "Invalid pending grading edits. Check category names and percentages." }, { status: 400 });
-      const ids = new Set(draft.data.map(category => category.id));
-      const originalById = new Map(subject.categories.map(category => [category.id, category]));
-      if (draft.data.length !== subject.categories.length || ids.size !== subject.categories.length ||
-        draft.data.some(category => !originalById.has(category.id))) {
-        return NextResponse.json({ error: "The grading setup changed. Refresh the class before adding a subcategory." }, { status: 409 });
-      }
-      if (draft.data.some(category => (category.parentId ?? null) !== originalById.get(category.id)?.parentId)) {
-        return NextResponse.json({ error: "Cannot change category parents while adding a subcategory." }, { status: 400 });
-      }
-      existingCategories = draft.data.map(category => ({ ...category, parentId: category.parentId ?? null }));
+    const draft = "existingCategories" in input
+      ? categoryValuesSchema.safeParse(input.existingCategories)
+      : null;
+    if (draft && !draft.success) {
+      return NextResponse.json({ error: "Invalid pending grading edits. Check category names and percentages." }, { status: 400 });
     }
 
-    const names = [...existingCategories.map(category => category.name.toLocaleLowerCase()), parsed.data.name.toLocaleLowerCase()];
-    if (new Set(names).size !== names.length) return NextResponse.json({ error: "Category names must be unique within a class." }, { status: 409 });
-    const invalid = firstOverallocatedCategoryGroup(existingCategories);
-    if (invalid) {
-      const parentName = invalid.parentId ? existingCategories.find(category => category.id === invalid.parentId)?.name || "Parent" : "Course";
-      return NextResponse.json({ error: `${parentName} is over-allocated (${invalid.allocated.toFixed(2)}% / ${invalid.expected.toFixed(2)}%). Adjust the weights before adding another category.` }, { status: 400 });
-    }
-
-    const remaining = remainingChildAllocation(parentId, existingCategories);
-    const requested = parsed.data.weight ?? remaining;
-    if (requested > remaining + 0.01) {
-      return NextResponse.json({ error: `Only ${remaining.toFixed(2)}% remains ${parentId ? "within this parent" : "in the course total"}. Reduce the new subcategory weight or an existing allocation.` }, { status: 400 });
-    }
-    const siblings = existingCategories.filter(category => (category.parentId ?? null) === parentId);
-    const parentBase = parentId ? existingCategories.find(category => category.id === parentId)?.conversionBase ?? 50 : 50;
-    const category = await prisma.$transaction(async tx => {
-      if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return null;
-      const originals = new Map(subject.categories.map(item => [item.id, item]));
-      for (const item of existingCategories) {
-        const previous = originals.get(item.id)!;
-        if (previous.name !== item.name || previous.weight !== item.weight || previous.conversionBase !== item.conversionBase) {
-          await tx.gradeCategory.update({ where: { id: item.id }, data: { name: item.name, weight: item.weight, conversionBase: item.conversionBase } });
+    try {
+      const result = await withSchoolPrincipalContextTransaction({
+        id: teacher.id,
+        schoolId: teacher.schoolId,
+        role: "TEACHER",
+        sessionVersion: teacher.sessionVersion,
+        isDemo: teacher.isDemo
+      }, async tx => {
+        await tx.$queryRaw`SELECT id FROM "Subject" WHERE id = ${subjectId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId} FOR UPDATE`;
+        const current = await tx.subject.findFirst({
+          where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
+          select: {
+            id: true,
+            gradeStatus: true,
+            categories: {
+              orderBy: { sortOrder: "asc" },
+              select: { id: true, parentId: true, name: true, weight: true, conversionBase: true, sortOrder: true }
+            },
+            assessments: { select: { categoryId: true } }
+          }
+        });
+        if (!current) return { error: "Subject not found.", status: 404 as const };
+        if (current.gradeStatus !== "DRAFT") {
+          return { error: "The class was submitted before the category could be created. Recall it to Draft and retry.", status: 409 as const };
         }
-      }
-      const created = await tx.gradeCategory.create({ data: { subjectId, parentId, name: parsed.data.name, weight: requested, conversionBase: parsed.data.conversionBase ?? parentBase, sortOrder: siblings.length } });
-      await tx.auditEvent.create({ data: { actorId: teacher.id, action: "created grading category and saved pending grading edits", entity: "grade-category", entityId: created.id } });
-      return created;
-    });
-    if (!category) return NextResponse.json({ error: "The class was submitted before the category could be created. Recall it to Draft and retry." }, { status: 409 });
-    return NextResponse.json({ category }, { status: 201 });
+        if (parentId && !current.categories.some(category => category.id === parentId)) {
+          return { error: "Parent category not found.", status: 404 as const };
+        }
+        if (parentId && current.assessments.some(assessment => assessment.categoryId === parentId)) {
+          return { error: "Move assessment items out of this category before adding subcategories.", status: 409 as const };
+        }
+        if (current.categories.length >= 40) {
+          return { error: "This class already has the maximum of 40 grading categories.", status: 400 as const };
+        }
+
+        let existingCategories = current.categories.map(category => ({
+          id: category.id,
+          parentId: category.parentId,
+          name: category.name,
+          weight: category.weight,
+          conversionBase: category.conversionBase
+        }));
+        if (draft?.success) {
+          const ids = new Set(draft.data.map(category => category.id));
+          const originalById = new Map(current.categories.map(category => [category.id, category]));
+          if (draft.data.length !== current.categories.length || ids.size !== current.categories.length ||
+            draft.data.some(category => !originalById.has(category.id))) {
+            return { error: "The grading setup changed. Refresh the class before adding a subcategory.", status: 409 as const };
+          }
+          if (draft.data.some(category => (category.parentId ?? null) !== originalById.get(category.id)?.parentId)) {
+            return { error: "Cannot change category parents while adding a subcategory.", status: 400 as const };
+          }
+          existingCategories = draft.data.map(category => ({ ...category, parentId: category.parentId ?? null }));
+        }
+
+        const names = [...existingCategories.map(item => item.name.toLocaleLowerCase()), parsed.data.name.toLocaleLowerCase()];
+        if (new Set(names).size !== names.length) {
+          return { error: "Category names must be unique within a class.", status: 409 as const };
+        }
+        const invalid = firstOverallocatedCategoryGroup(existingCategories);
+        if (invalid) {
+          const parentName = invalid.parentId ? existingCategories.find(item => item.id === invalid.parentId)?.name || "Parent" : "Course";
+          return {
+            error: `${parentName} is over-allocated (${invalid.allocated.toFixed(2)}% / ${invalid.expected.toFixed(2)}%). Adjust the weights before adding another category.`,
+            status: 400 as const
+          };
+        }
+
+        const remaining = remainingChildAllocation(parentId, existingCategories);
+        const requested = parsed.data.weight ?? remaining;
+        if (requested > remaining + 0.01) {
+          return {
+            error: `Only ${remaining.toFixed(2)}% remains ${parentId ? "within this parent" : "in the course total"}. Reduce the new subcategory weight or an existing allocation.`,
+            status: 400 as const
+          };
+        }
+        const siblings = existingCategories.filter(item => (item.parentId ?? null) === parentId);
+        const parentBase = parentId ? existingCategories.find(item => item.id === parentId)?.conversionBase ?? 50 : 50;
+        const originals = new Map(current.categories.map(item => [item.id, item]));
+        for (const item of existingCategories) {
+          const previous = originals.get(item.id)!;
+          if (previous.name !== item.name || previous.weight !== item.weight || previous.conversionBase !== item.conversionBase) {
+            await tx.gradeCategory.update({
+              where: { id: item.id },
+              data: { name: item.name, weight: item.weight, conversionBase: item.conversionBase }
+            });
+          }
+        }
+        const created = await tx.gradeCategory.create({
+          data: {
+            subjectId,
+            parentId,
+            name: parsed.data.name,
+            weight: requested,
+            conversionBase: parsed.data.conversionBase ?? parentBase,
+            sortOrder: siblings.length
+          }
+        });
+        await tx.auditEvent.create({
+          data: {
+            actorId: teacher.id,
+            action: "created grading category and saved pending grading edits",
+            entity: "grade-category",
+            entityId: created.id
+          }
+        });
+        return { category: created };
+      });
+      if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });
+      return NextResponse.json({ category: result.category }, { status: 201 });
+    } catch (error) {
+      if (error instanceof SchoolPrincipalContextError) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      throw error;
+    }
   }
+  const subject = await prisma.subject.findFirst({
+    where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
+    select: {
+      id: true, gradeStatus: true, academicYear: true, schedule: true,
+      categories: { orderBy: { sortOrder: "asc" } },
+      assessments: { select: { id: true, categoryId: true, title: true, weight: true, dueDate: true, sortOrder: true } },
+      enrollments: { select: { id: true, studentNumber: true } }
+    }
+  });
+  if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
+  if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "This class record is locked after grade submission. Recall it to Draft before adding students, assessments, or grading categories." }, { status: 409 });
   if ("students" in input) {
     const parsed = rosterSchema.safeParse(input); if (!parsed.success) return NextResponse.json({ error: "Provide one or more valid student names." }, { status: 400 });
     const school = await prisma.school.findUnique({ where: { id: teacher.schoolId }, select: { plan: true } });
