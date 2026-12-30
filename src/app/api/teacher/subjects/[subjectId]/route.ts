@@ -288,20 +288,46 @@ export async function PATCH(request: Request, context: Context) {
       ...(parsed.data.saveAsDefault ? { defaultGradeSheetComponents: components } : {})
     }, { headers: { "Cache-Control": "no-store" } });
   }
-  const subject = await ownedSubjectForMutation(subjectId, teacher.id, teacher.schoolId);
-  if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
   if ("setStudentVisibility" in input) {
     const parsed = z.object({ setStudentVisibility: z.boolean() }).safeParse(input);
     if (!parsed.success) return NextResponse.json({ error: "Choose visible or hidden." }, { status: 400 });
     const visible = parsed.data.setStudentVisibility;
-    if (subject.isPublished !== visible) {
-      await prisma.$transaction([
-        prisma.subject.update({ where: { id: subjectId }, data: { isPublished: visible } }),
-        prisma.auditEvent.create({ data: { actorId: teacher.id, entity: "subject", entityId: subjectId, action: visible ? "made student grades visible" : "hid student grades" } })
-      ]);
+    try {
+      const result = await withSchoolPrincipalContextTransaction({
+        id: teacher.id,
+        schoolId: teacher.schoolId,
+        role: "TEACHER",
+        sessionVersion: teacher.sessionVersion,
+        isDemo: teacher.isDemo
+      }, async tx => {
+        await tx.$queryRaw`SELECT id FROM "Subject" WHERE id = ${subjectId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId} FOR UPDATE`;
+        const current = await tx.subject.findFirst({
+          where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
+          select: { id: true, isPublished: true }
+        });
+        if (!current) return false;
+        if (current.isPublished !== visible) {
+          await tx.subject.update({ where: { id: subjectId }, data: { isPublished: visible } });
+          await tx.auditEvent.create({
+            data: {
+              actorId: teacher.id,
+              entity: "subject",
+              entityId: subjectId,
+              action: visible ? "made student grades visible" : "hid student grades"
+            }
+          });
+        }
+        return true;
+      });
+      if (!result) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
+    } catch (error) {
+      if (error instanceof SchoolPrincipalContextError) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      throw error;
     }
     return NextResponse.json({ ok: true, isPublished: visible }, { headers: { "Cache-Control": "no-store" } });
   }
+  const subject = await ownedSubjectForMutation(subjectId, teacher.id, teacher.schoolId);
+  if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
   if ("gradeChange" in input) {
     if (subject.gradeStatus !== "SUBMITTED" && subject.gradeStatus !== "VERIFIED") {
       return NextResponse.json({ error: "Grade corrections are available only after the class record has been submitted." }, { status: 409 });
