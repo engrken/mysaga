@@ -1469,25 +1469,58 @@ export async function PATCH(request: Request, context: Context) {
     return NextResponse.json({ ok: true });
   }
   if ("gradeBands" in input) {
-    const parsed = bandsSchema.safeParse(input); if (!parsed.success) return NextResponse.json({ error: "Invalid final-grade scale." }, { status: 400 });
+    const parsed = bandsSchema.safeParse(input);
+    if (!parsed.success) return NextResponse.json({ error: "Invalid final-grade scale." }, { status: 400 });
     const values = parsed.data.gradeBands;
-    if (new Set(values.map(b => b.finalGrade)).size !== values.length || new Set(values.map(b => b.minPercent)).size !== values.length) return NextResponse.json({ error: "Each grade and threshold must be unique." }, { status: 400 });
-    if (values.filter(b => b.minPercent === 0).length !== 1) return NextResponse.json({ error: "Include exactly one grade band starting at 0%." }, { status: 400 });
-    if (values.some(band => band.id && !subject.gradeBands.some(existing => existing.id === band.id))) return NextResponse.json({ error: "A grade band does not belong to this subject." }, { status: 400 });
-    const saved = await prisma.$transaction(async tx => {
-      if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return false;
-      const retainedIds = values.flatMap(band => band.id && !band.id.startsWith("draft-") ? [band.id] : []);
-      for (const band of values) {
-        const data = { minPercent: band.minPercent, finalGrade: band.finalGrade, remarks: band.remarks };
-        if (band.id && !band.id.startsWith("draft-")) await tx.gradeBand.update({ where: { id: band.id }, data });
-        else await tx.gradeBand.create({ data: { ...data, subjectId, sortOrder: values.indexOf(band) } });
-      }
-      await tx.gradeBand.deleteMany({ where: { subjectId, ...(retainedIds.length ? { id: { notIn: retainedIds } } : {}) } });
-      await tx.auditEvent.create({ data: { actorId: teacher.id, action: "updated grade scale", entity: "subject", entityId: subjectId } });
-      return true;
-    });
-    if (!saved) return NextResponse.json({ error: "The class was submitted before the grade scale could be saved. Recall it to Draft and retry." }, { status: 409 });
-    return NextResponse.json({ ok: true });
+    if (new Set(values.map(b => b.finalGrade)).size !== values.length || new Set(values.map(b => b.minPercent)).size !== values.length) {
+      return NextResponse.json({ error: "Each grade and threshold must be unique." }, { status: 400 });
+    }
+    if (values.filter(b => b.minPercent === 0).length !== 1) {
+      return NextResponse.json({ error: "Include exactly one grade band starting at 0%." }, { status: 400 });
+    }
+    try {
+      const result = await withSchoolPrincipalContextTransaction({
+        id: teacher.id,
+        schoolId: teacher.schoolId,
+        role: "TEACHER",
+        sessionVersion: teacher.sessionVersion,
+        isDemo: teacher.isDemo
+      }, async tx => {
+        if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) {
+          return { error: "The class was submitted before the grade scale could be saved. Recall it to Draft and retry.", status: 409 as const };
+        }
+        const current = await tx.subject.findFirst({
+          where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
+          select: { id: true, gradeBands: { select: { id: true } } }
+        });
+        if (!current) return { error: "Subject not found.", status: 404 as const };
+        const currentIds = new Set(current.gradeBands.map(band => band.id));
+        if (values.some(band => band.id && !band.id.startsWith("draft-") && !currentIds.has(band.id))) {
+          return { error: "A grade band does not belong to this subject.", status: 400 as const };
+        }
+        const retainedIds = values.flatMap(band => band.id && !band.id.startsWith("draft-") ? [band.id] : []);
+        for (const [index, band] of values.entries()) {
+          const data = { minPercent: band.minPercent, finalGrade: band.finalGrade, remarks: band.remarks };
+          if (band.id && !band.id.startsWith("draft-")) {
+            await tx.gradeBand.update({ where: { id: band.id }, data });
+          } else {
+            await tx.gradeBand.create({ data: { ...data, subjectId, sortOrder: index } });
+          }
+        }
+        await tx.gradeBand.deleteMany({
+          where: { subjectId, ...(retainedIds.length ? { id: { notIn: retainedIds } } : {}) }
+        });
+        await tx.auditEvent.create({
+          data: { actorId: teacher.id, action: "updated grade scale", entity: "subject", entityId: subjectId }
+        });
+        return { ok: true as const };
+      });
+      if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });
+      return NextResponse.json({ ok: true });
+    } catch (error) {
+      if (error instanceof SchoolPrincipalContextError) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      throw error;
+    }
   }
   if ("categories" in input) {
     const parsed = categorySchema.safeParse(input); if (!parsed.success) return NextResponse.json({ error: "Invalid grading categories." }, { status: 400 });
