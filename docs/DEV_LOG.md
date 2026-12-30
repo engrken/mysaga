@@ -3614,3 +3614,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Both routes now map a failed principal revalidation to 401 and no longer import/use the root Prisma client for these protected reads.
 - Added `tests/file-download-tenant-context.test.mjs` to assert transaction-bound reads, no root Prisma access and provider access after authorization.
 - Fresh GitHub Actions validation on the updated main-targeted head is required; no SAGA Neon or R2 provider operation was used.
+
+
+## 2026-12-30 — file download transaction tests and correction
+
+- Added source-contract tests for the submission and lesson attachment download transaction boundaries and verified R2 provider access follows authorization.
+- Corrected the quiz attempt body-cap test to match the route's shared error-response helper (413 is supplied as the second argument, not a NextResponse options object).
+- Tightened the lesson-download test to compare the authorization block with the provider block rather than matching an import statement.
+- The first fresh validation run exposed only the test assertion mismatch; subsequent validation on the new head is still pending.
