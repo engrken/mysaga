@@ -260,3 +260,11 @@ The earlier entries above describing quiz item analysis as an outstanding root-P
 - `/api/profile/security-otp` now uses a streamed 2 KiB JSON cap.
 - `/api/lms/quizzes/[id]/attempt` now uses a streamed 64 KiB JSON cap to accommodate bounded free-text answer payloads while rejecting oversized chunked requests before JSON parsing.
 - Both routes have regression assertions. These are focused source-level hardening changes, not completion of the full 128-handler audit.
+
+
+### File delivery authorization transaction update — 2026-12-30
+
+- Submission file download now performs attachment/submission lookup and `canDownloadSubmissionFile` ownership verification within a single `withSchoolPrincipalContextTransaction` callback. Only the authorized object key/name leaves the transaction; signed URL creation follows commit.
+- Lesson attachment download now performs attachment authorization and student prerequisite-progress lookup through the same school-principal transaction. R2 preview retrieval or signed URL creation follows commit.
+- The two handlers no longer import/use root Prisma for these protected reads. Principal revalidation failures return 401.
+- Added `tests/file-download-tenant-context.test.mjs` for the transaction boundary and provider-order contracts. These are source-contract tests; cross-tenant negative integration coverage remains open.
