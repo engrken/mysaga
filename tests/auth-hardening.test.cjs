@@ -61,3 +61,13 @@ test("failed profile OTP delivery only cleans up the OTP created by that request
   assert.match(route, /return tx\.securityOtp\.create/);
   assert.match(route, /where: \{ id: otp\.id, userId: user\.id, purpose, target, usedAt: null \}/);
 });
+
+
+test("Google class invitation initiation rejects oversized streamed JSON before parsing", () => {
+  const route = read("src/app/api/auth/google/class-invitation/route.ts");
+  assert.match(route, /readJsonBodyLimited\(request, GOOGLE_CLASS_INVITATION_BODY_LIMIT\)/);
+  assert.match(route, /RequestBodyTooLargeError/);
+  assert.match(route, /InvalidRequestBodyError/);
+  assert.doesNotMatch(route, /request\.json\(/);
+  assert.match(route, /tooLarge \? 413 : 400/);
+});
