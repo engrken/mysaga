@@ -476,3 +476,7 @@ Upload URL issuance for all six private R2 namespaces now checks same-origin and
 ## 2026-12-30 — Grading category deletion access-path update
 
 - Category ownership, child/assessment reference checks, deletion and audit now share the signed teacher-principal transaction with Subject row lock and DRAFT-state validation.
+
+## 2026-12-30 — Assessment deletion access-path update
+
+- Subject lock/state check, assessment ownership and LMS/activity link reads, deletion and audit now use the signed teacher-principal transaction.
