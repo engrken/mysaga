@@ -18,7 +18,9 @@ export const TENANT_CONTEXT_SETTING_NAMES = Object.freeze({
   publicClassInvitationStudentNumber: "app.current_public_class_invitation_student_number",
   publicClassInvitationUserId: "app.current_public_class_invitation_user_id",
   publicEmailChallengeId: "app.current_public_email_challenge_id",
-  publicEmailChallengeBindingHash: "app.current_public_email_challenge_binding_hash"
+  publicEmailChallengeBindingHash: "app.current_public_email_challenge_binding_hash",
+  publicQuickCheckSchoolId: "app.current_public_quick_check_school_id",
+  publicQuickCheckStudentNumber: "app.current_public_quick_check_student_number"
 } as const);
 
 export type TenantContextSettingName =
