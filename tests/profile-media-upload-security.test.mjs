@@ -155,3 +155,30 @@ test("teacher subject announcement reads and creates use tenant-scoped transacti
   assert.doesNotMatch(route, /request\.json\(\)/);
   assert.doesNotMatch(route, /\bprisma\./);
 });
+
+
+test("teacher attendance reads and mutations are session-generation scoped, bounded and same-origin", () => {
+  const route = readFileSync("src/app/api/teacher/subjects/[subjectId]/attendance/route.ts", "utf8");
+  assert.match(route, /withSchoolSessionReadContextTransaction\(/);
+  assert.equal((route.match(/withSchoolPrincipalContextTransaction\(/g) || []).length, 2);
+  assert.match(route, /sessionVersion: teacher\.sessionVersion/);
+  assert.equal((route.match(/isCrossOriginMutation\(request\)/g) || []).length, 2);
+  assert.match(route, /readJsonBodyLimited\(request, maxBytes\)/);
+  assert.match(route, /SESSION_BODY_LIMIT = 4 \* 1024/);
+  assert.match(route, /MARKS_BODY_LIMIT = 16 \* 1024/);
+  assert.doesNotMatch(route, /request\.json\(\)/);
+  assert.doesNotMatch(route, /from ["']@\/lib\/prisma["']/);
+  assert.doesNotMatch(route, /\bprisma\s*\./);
+  assert.match(route, /tx\.\$queryRaw[\s\S]*?FOR UPDATE/);
+  assert.match(route, /tx\.\$executeRaw\(Prisma\.sql/);
+  assert.match(route, /tx\.auditEvent\.createMany/);
+  assert.match(route, /tx\.studentDirectory\.findMany/);
+});
+
+test("tenant session read transaction exposes only attendance lookup delegates", () => {
+  const tenant = readFileSync("src/lib/tenant-context.ts", "utf8");
+  assert.match(tenant, /readonly category: SelectOnlyPrismaDelegate/);
+  assert.match(tenant, /readonly gradeBand: SelectOnlyPrismaDelegate/);
+  assert.match(tenant, /readonly assessment: SelectOnlyPrismaDelegate/);
+  assert.match(tenant, /readonly studentDirectory: SelectOnlyPrismaDelegate/);
+});
