@@ -3656,3 +3656,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 
 - Replaced two never-reassigned `let` declarations with `const` in the transaction-bound submission download handler after CI lint flagged `prefer-const`.
 - The latest run already passed the LMS regression suite, Prisma schema validation, TypeScript type-check and integration checks; rerun lint/build and all main-targeted checks on the corrected head.
+
+
+## 2026-12-30 — Google class-invitation initiation tenant transaction
+
+- Replaced root-Prisma Subject, StudentSchoolRemoval, StudentDirectory and User reads in `/api/auth/google/class-invitation` with a read-only transaction bound to the exact invitation hash, school ID and normalized student number.
+- The transaction revalidates the active, unexpired DRAFT invitation and school subscription before reading removal, directory and candidate-account records through the same transaction client.
+- The initial hash-only invitation lookup is used only to discover the school selector; the exact invitation is revalidated inside the scoped transaction before any roster/account data is read.
+- Added a source-contract regression test. Synthetic PostgreSQL cross-tenant negative tests, full CI validation and the wider authorization inventory remain outstanding. No SAGA Neon or Production database access was used.
