@@ -171,15 +171,13 @@ export async function POST(request: Request, context: Context) {
   }
 
   const { subjectId } = await context.params;
-  let subjectAndDirectory;
-  try {
-    subjectAndDirectory = await withSchoolSessionReadContextTransaction({
+  const subjectAndDirectory = await withSchoolSessionReadContextTransaction({
       id: teacher.id,
       schoolId: teacher.schoolId,
       role: "TEACHER",
       sessionVersion: teacher.sessionVersion,
       isDemo: teacher.isDemo
-    }, async tx => {
+  }, async tx => {
       const subject = await tx.subject.findFirst({
         where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
         include: {
@@ -201,13 +199,11 @@ export async function POST(request: Request, context: Context) {
         select: { studentNumber: true, firstName: true, middleName: true, lastName: true }
       }) : [];
       return { subject, directoryNames };
-    });
-  } catch (error) {
-    if (error instanceof SchoolPrincipalContextError) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+  }).catch(error => {
+    if (error instanceof SchoolPrincipalContextError) return null;
     throw error;
-  }
+  });
+  if (!subjectAndDirectory) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { subject, directoryNames } = subjectAndDirectory;
   if (!subject) return NextResponse.json({ error: "Subject not found." }, { status: 404 });
   const orderedEnrollments = addStudentDisplayNames(sortRosterBySurname(subject.enrollments, directoryNames), directoryNames);
