@@ -363,3 +363,8 @@ The student and teacher Drive attachment verification endpoints now enforce same
 
 - `POST /api/teacher/subjects/[subjectId]/iso-export`: same-origin guard; 600,000-byte streamed JSON ceiling (not Content-Length-only); bounded Zod schema; exact teacher/school Subject lookup and associated categories, bands, assessments, enrollments, scores and student-directory enrichment through the select-only session-generation-bound school transaction.
 - The signed Python export call occurs after the database read transaction; no database mutation is performed by this handler. The provider call and HMAC payload remain server-side. Static assertions were added but not executed.
+
+## Main teacher gradebook route — GET method source checkpoint
+
+- `GET /api/teacher/subjects/[subjectId]`: exact teacher/school/subject lookup and all nested category, grade-band, assessment, enrollment, score, grade-history-count and directory-name reads use the select-only session-generation-bound school transaction. Response is private/no-store.
+- The route's PATCH and POST methods are explicitly **not covered** by this GET refactor; they remain open for method-by-method authorization, origin/body-limit, transaction and provider-side-effect review.
