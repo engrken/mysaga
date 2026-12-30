@@ -425,3 +425,8 @@ Upload URL issuance for all six private R2 namespaces now checks same-origin and
 
 - Category hierarchy validation now reads the locked subject, category rows and assessment/category links through the signed teacher-principal transaction; category edits/create and audit event commit together.
 - The root-Prisma subject snapshot was removed from the category-creation branch and retained only for the roster-import path pending its own refactor.
+
+## 2026-12-30 — Teacher roster import database access-path update
+
+- School plan and seat count, target Subject state, duplicate enrollment lookup, school student-account matching, enrollment inserts and audit event now execute through the signed teacher-principal transaction.
+- Post-commit Google Chat synchronization is best-effort. Roster response and directory-name enrichment use the session-generation-bound select-only transaction.
