@@ -312,3 +312,15 @@ The earlier entries above describing quiz item analysis as an outstanding root-P
 - The initial invitation-hash lookup only discovers the school selector. The scoped transaction rechecks the invitation digest, school, expiry and DRAFT status before roster/account reads.
 - Root Prisma data reads have been removed from this route; a source-contract test asserts the transaction and selector bindings.
 - Still required: synthetic PostgreSQL negative tests proving invitation/school/student selector mismatch and cross-tenant isolation, then full exact-head validation. This focused change does not close the remaining 128-handler, Server Action, raw SQL, OAuth callback or worker inventory.
+
+## 2026-12-30 — Google class-invitation snapshot synthetic PostgreSQL coverage
+
+Extended the disposable tests/tenant-context-postgres.integration.test.mjs fixture to model the exact pre-session read snapshot used by POST /api/auth/google/class-invitation:
+
+- Subject visibility now requires both the invitation hash and school selector, not the hash alone.
+- Separate synthetic StudentSchoolRemoval, StudentDirectory and User-like tables require both the selected school and normalized student-number marker; restored removal rows are filtered.
+- Added two-school fixtures that deliberately reuse the same student number, then assert only the selected school's records are visible.
+- Added mismatched school/hash, mismatched student number, and missing student-number-context negative cases.
+- Added an after-commit assertion that the new student-number selector is cleared on the same pooled backend.
+
+This is disposable PostgreSQL test source only; the test has not been executed. It does not enable Production RLS or prove any Production role/grant. The invitation snapshot helper remains read-only and every sensitive read still uses the same nested transaction client.
