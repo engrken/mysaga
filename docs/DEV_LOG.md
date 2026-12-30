@@ -3844,3 +3844,10 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Reworked `PATCH verifyGrades` to lock and re-read the exact teacher-owned Subject, current SUBMITTED state, submitted timestamp and enrollment IDs inside the signed principal transaction.
 - The expected-submission timestamp stale-prompt check, VERIFIED transition, audit event and verification-email outbox creation now commit atomically. Email dispatch remains post-commit and uses the existing retryable outbox workflow.
 - Removed the broad root-Prisma subject preflight from this operation; the next legacy draft-edit operations retain a separate preflight pending review. Added source-contract coverage; no validation commands were run.
+
+## 2026-12-30 — Teacher roster update moved into tenant principal transaction (source-only)
+
+- Reworked `PATCH updateEnrollment` to lock/re-read the exact teacher-owned Subject and full minimal roster snapshot through the signed principal transaction; current DRAFT state, target enrollment ownership and duplicate student number are validated under the lock.
+- Matching active student account lookup, enrollment identity/name update and audit event now share the same transaction. The previous root-Prisma student lookup and roster preflight were removed.
+- Old-student Drive entitlement reconciliation and new-student Drive permission sync remain post-commit provider operations. Roster display-name enrichment uses the select-only session-generation-bound read transaction.
+- Added source-contract coverage. No tests/typecheck/lint/build/workflows were run.
