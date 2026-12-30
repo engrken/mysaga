@@ -448,3 +448,7 @@ Upload URL issuance for all six private R2 namespaces now checks same-origin and
 
 - Subject metadata read is generation-bound and select-only; final DRAFT recheck, audit event and exact tenant-scoped deletion use the signed teacher-principal transaction.
 - Drive/Chat provider cleanup remains before cascade deletion to preserve entitlement evidence.
+
+## 2026-12-30 — Teacher grade submission access-path update
+
+- Subject/category/assessment/enrollment-score reads, pending activity/review counts, DRAFT-to-SUBMITTED state transition and audit event now share the signed teacher-principal transaction.
