@@ -3577,3 +3577,8 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Open follow-ups: `profile/media` still parses multipart FormData before a hard streamed total-body cap; quiz item analysis still uses multiple root Prisma reads rather than a single transaction-bound school-principal context. These are explicitly not marked complete.
 - No SAGA Neon/database connection, Production data operation, merge or deployment was performed. The current work remains on the Draft security feature branch.
 
+## 2026-12-30 — quiz analytics transaction boundary
+
+- Refactored teacher LMS quiz item analysis so quiz lookup, teacher/school ownership check, submitted-attempt reads and attempt count all execute through the same revalidated `withSchoolPrincipalContextTransaction` transaction client.
+- Removed the root Prisma client from that route and added a regression test asserting transaction-bound reads, explicit principal binding, school/teacher ownership and the existing 500-attempt analysis cap.
+- Profile media multipart parsing remains a known hardening gap pending a streamed multipart body limiter; do not mark Phase 2 route authorization inventory complete.
