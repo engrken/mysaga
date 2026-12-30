@@ -3737,3 +3737,11 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Added same-origin enforcement to PATCH and DELETE. Both now resolve exact school, author and subject ownership and perform their update/delete inside the same signed session-generation-bound school-principal transaction.
 - Added source-contract assertions for both origin guards, body ceiling, transaction wrappers and absence of root-Prisma operations.
 - No tests, lint, typecheck, build, Actions, CircleCI, Neon, secrets, merge or deployment were run/changed.
+
+
+## 2026-12-30 — Teacher subject announcement tenant boundaries
+
+- Migrated GET /api/teacher/subjects/[subjectId]/announcements to the select-only session-generation-bound read transaction and POST to the signed school-principal write transaction.
+- POST now rejects cross-origin requests and uses a 16 KiB streamed JSON cap before validation. Both paths check exact teacher/class ownership inside their respective transaction.
+- Extended the read-only transaction surface with the announcement delegate and added source-contract assertions.
+- No tests, lint, typecheck, build, Actions, CircleCI, Neon, secrets, merge or deployment were run/changed.
