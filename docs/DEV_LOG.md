@@ -3582,3 +3582,10 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Refactored teacher LMS quiz item analysis so quiz lookup, teacher/school ownership check, submitted-attempt reads and attempt count all execute through the same revalidated `withSchoolPrincipalContextTransaction` transaction client.
 - Removed the root Prisma client from that route and added a regression test asserting transaction-bound reads, explicit principal binding, school/teacher ownership and the existing 500-attempt analysis cap.
 - Profile media multipart parsing remains a known hardening gap pending a streamed multipart body limiter; do not mark Phase 2 route authorization inventory complete.
+
+## 2026-12-30 — multipart upload body cap
+
+- Added `readFormDataLimited` to stream and cap multipart requests before invoking the platform `formData()` parser.
+- Applied it to `/api/profile/media` with a 3 MiB file ceiling plus 64 KiB multipart framing allowance; oversized streamed requests return 413.
+- Added helper tests for valid multipart parsing and oversized chunked streams, plus route-level assertions that parsing occurs only through the bounded helper.
+- This closes the post-parse-only request-size gap found during the route authorization inventory. Await the fresh GitHub Actions run before treating the change as validated.
