@@ -3820,3 +3820,8 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Reworked `PATCH gradeChange` so it no longer relies on the broad root-Prisma subject snapshot. The signed teacher-principal transaction locks the exact Subject, re-reads current submission state, grade bands, categories, assessments and the target enrollment/scores, then validates the requested grade against the current class grading scale.
 - Automatic grade calculation, prior/new grade comparison, enrollment override update, return-to-Registrar state transition, superseded verification-email outbox handling, grade-change history and audit event now share one transaction.
 - The legacy broad `ownedSubjectForMutation` read was deferred until after this branch. Added source-contract coverage; recall/delete/submit and other PATCH operations remain separate open work. No tests/typecheck/lint/build/workflows were run.
+
+## 2026-12-30 — Grade recall moved into tenant principal transaction (source-only)
+
+- `PATCH recallGrades` no longer relies on the broad subject preflight. It now validates the explicit confirmation, locks and re-reads the exact teacher/school Subject through the signed session-generation-bound principal transaction, and atomically resets grade status/public visibility/submission timestamps with the audit event.
+- Demo writes are rejected by the principal helper. Added source-contract coverage; validation remains deferred.
