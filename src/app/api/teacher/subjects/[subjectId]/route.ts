@@ -999,35 +999,108 @@ export async function PATCH(request: Request, context: Context) {
     }
     return NextResponse.json({ ok: true, driveAccessCleanupPending });
   }
+  if ("copyGradingFromSubjectId" in input) {
+    const parsed = copyGradingSchema.safeParse(input);
+    if (!parsed.success) return NextResponse.json({ error: "Choose a class grading setup to copy." }, { status: 400 });
+    const sourceSubjectId = parsed.data.copyGradingFromSubjectId;
+    if (sourceSubjectId === subjectId) return NextResponse.json({ error: "Choose a different class." }, { status: 400 });
+    try {
+      const copied = await withSchoolPrincipalContextTransaction({
+        id: teacher.id,
+        schoolId: teacher.schoolId,
+        role: "TEACHER",
+        sessionVersion: teacher.sessionVersion,
+        isDemo: teacher.isDemo
+      }, async tx => {
+        // Lock both classes in deterministic ID order so source grading setup
+        // cannot change during copy and reciprocal copies do not invert locks.
+        await tx.$queryRaw`SELECT id FROM "Subject" WHERE id IN (${subjectId}, ${sourceSubjectId}) AND "schoolId" = ${teacher.schoolId} ORDER BY id FOR UPDATE`;
+        const target = await tx.subject.findFirst({
+          where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
+          select: {
+            id: true,
+            gradeStatus: true,
+            academicYear: true,
+            assessments: { select: { id: true } }
+          }
+        });
+        if (!target) return { error: "Subject not found.", status: 404 as const };
+        if (target.gradeStatus !== "DRAFT") {
+          return { error: "Recall submitted grades before replacing this class grading setup.", status: 409 as const };
+        }
+        if (target.assessments.length > 0) {
+          return { error: "Copy the grading setup before adding assessments; this class already has assessments.", status: 409 as const };
+        }
+        const source = await tx.subject.findFirst({
+          where: { id: sourceSubjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
+          select: {
+            id: true,
+            code: true,
+            academicYear: true,
+            categories: {
+              orderBy: { sortOrder: "asc" },
+              select: { id: true, parentId: true, name: true, weight: true, conversionBase: true, sortOrder: true }
+            },
+            gradeBands: {
+              orderBy: { sortOrder: "asc" },
+              select: { minPercent: true, finalGrade: true, remarks: true, sortOrder: true }
+            }
+          }
+        });
+        if (!source) return { error: "Source class not found.", status: 404 as const };
+        if (source.academicYear !== target.academicYear) {
+          return { error: "Choose a source class from the same academic year.", status: 409 as const };
+        }
+        await tx.gradeCategory.deleteMany({ where: { subjectId } });
+        await tx.gradeBand.deleteMany({ where: { subjectId } });
+        const categoryIds = new Map<string, string>();
+        const pending = [...source.categories];
+        while (pending.length) {
+          const index = pending.findIndex(category => !category.parentId || categoryIds.has(category.parentId));
+          if (index < 0) throw new Error("The source grading structure contains a cycle.");
+          const [category] = pending.splice(index, 1);
+          const created = await tx.gradeCategory.create({
+            data: {
+              subjectId,
+              parentId: category.parentId ? categoryIds.get(category.parentId) : null,
+              name: category.name,
+              weight: category.weight,
+              conversionBase: category.conversionBase ?? 50,
+              sortOrder: category.sortOrder
+            }
+          });
+          categoryIds.set(category.id, created.id);
+        }
+        for (const band of source.gradeBands) {
+          await tx.gradeBand.create({
+            data: {
+              subjectId,
+              minPercent: band.minPercent,
+              finalGrade: band.finalGrade,
+              remarks: band.remarks,
+              sortOrder: band.sortOrder
+            }
+          });
+        }
+        await tx.auditEvent.create({
+          data: {
+            actorId: teacher.id,
+            action: `copied grading setup from ${source.code}`,
+            entity: "subject",
+            entityId: subjectId
+          }
+        });
+        return { ok: true as const };
+      });
+      if ("error" in copied) return NextResponse.json({ error: copied.error }, { status: copied.status });
+      return NextResponse.json({ ok: true });
+    } catch (error) {
+      if (error instanceof SchoolPrincipalContextError) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      throw error;
+    }
+  }
   const subject = await ownedSubjectForMutation(subjectId, teacher.id, teacher.schoolId);
   if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
-  if ("copyGradingFromSubjectId" in input) {
-    const parsed = copyGradingSchema.safeParse(input); if (!parsed.success) return NextResponse.json({ error: "Choose a class grading setup to copy." }, { status: 400 });
-    if (parsed.data.copyGradingFromSubjectId === subjectId) return NextResponse.json({ error: "Choose a different class." }, { status: 400 });
-    if (subject.assessments.length > 0) return NextResponse.json({ error: "Copy the grading setup before adding assessments; this class already has assessments." }, { status: 409 });
-    const source = await ownedSubject(parsed.data.copyGradingFromSubjectId, teacher.id, teacher.schoolId);
-    if (!source) return NextResponse.json({ error: "Source class not found." }, { status: 404 });
-    if (source.academicYear !== subject.academicYear) return NextResponse.json({ error: "Choose a source class from the same academic year." }, { status: 409 });
-    const copied = await prisma.$transaction(async tx => {
-      if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return false;
-      await tx.gradeCategory.deleteMany({ where: { subjectId } });
-      await tx.gradeBand.deleteMany({ where: { subjectId } });
-      const categoryIds = new Map<string, string>();
-      const pending = [...source.categories];
-      while (pending.length) {
-        const index = pending.findIndex(category => !category.parentId || categoryIds.has(category.parentId));
-        if (index < 0) throw new Error("The source grading structure contains a cycle.");
-        const [category] = pending.splice(index, 1);
-        const created = await tx.gradeCategory.create({ data: { subjectId, parentId: category.parentId ? categoryIds.get(category.parentId) : null, name: category.name, weight: category.weight, conversionBase: category.conversionBase ?? 50, sortOrder: category.sortOrder } });
-        categoryIds.set(category.id, created.id);
-      }
-      for (const band of source.gradeBands) await tx.gradeBand.create({ data: { subjectId, minPercent: band.minPercent, finalGrade: band.finalGrade, remarks: band.remarks, sortOrder: band.sortOrder } });
-      await tx.auditEvent.create({ data: { actorId: teacher.id, action: `copied grading setup from ${source.code}`, entity: "subject", entityId: subjectId } });
-      return true;
-    });
-    if (!copied) return NextResponse.json({ error: "The class was submitted before its grading setup could be replaced. Recall it to Draft and retry." }, { status: 409 });
-    return NextResponse.json({ ok: true });
-  }
   if (["LECTURE_ONLY", "LABORATORY_ONLY", "LECTURE_LAB", "LECTURE_LAB_60_40"].includes(input.gradingTemplate)) {
     if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "Recall this class to draft before changing its grading structure." }, { status: 409 });
     if (subject.assessments.some(item => item.activity)) return NextResponse.json({ error: "The grading template cannot be replaced after graded activities are opened." }, { status: 409 });
