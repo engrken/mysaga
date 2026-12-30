@@ -1185,7 +1185,6 @@ export async function POST(request: Request, context: Context) {
   // Class creation paths do not need every historic score, grade correction
   // record or final-grade calculation. Fetch only the fields used below.
   const { subjectId } = await context.params;
-  if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "This class record is locked after grade submission. Recall it to Draft before adding students, assessments, or grading categories." }, { status: 409 });
   const parsedBody = await readSubjectMutationBody(request);
   if (parsedBody.response) return parsedBody.response;
   const input = parsedBody.input;
