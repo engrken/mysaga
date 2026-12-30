@@ -62,6 +62,7 @@ The route path is not itself authority. Each handler must derive the principal f
 - R2 and Google Drive provider verification and permission operations remain outside database transactions; the final write transaction revalidates the teacher session generation. Source review found no direct root-Prisma tenant query left in this handler. These are source-level findings, not executed test or live integration results.
 - `POST /api/teacher/activities/drive-upload-session` now rejects cross-origin requests, caps the streamed JSON request at 4 KiB, and resolves the exact teacher-owned class plus Google Drive connection inside the session-generation-bound select-only read transaction. OAuth token retrieval and Google resumable-session creation remain after that read transaction; no provider grants are changed.
 - `PATCH` and `DELETE /api/teacher/announcements/[announcementId]` now reject cross-origin requests, PATCH uses a 16 KiB streamed body cap, and both operations perform the author/school/subject ownership lookup and mutation inside the same signed session-generation-bound principal transaction.
+- `GET` and `POST` `/api/teacher/subjects/[subjectId]/announcements` now use session-generation-bound read/write transactions; POST rejects cross-origin requests and caps the streamed JSON body at 16 KiB. The shared read-only transaction surface now includes the announcement delegate.
 
 ## Source inventory (all 129 handlers on PR #416 review branch)
 
