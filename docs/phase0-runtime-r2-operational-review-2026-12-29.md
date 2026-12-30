@@ -46,3 +46,8 @@ The Vercel environment inventory shows `NEXT_PUBLIC_GOOGLE_OAUTH_CALLBACK_ORIGIN
 - The environment listing returned 101 entries and includes an incomplete/blank item; it is not a complete key inventory. Therefore the presence or absence of `R2_BUCKET_NAME` remains unverified. Do not add or change it based on this truncated listing.
 - `NEXT_PUBLIC_GOOGLE_OAUTH_CALLBACK_ORIGIN` is present for both Production and Preview by metadata, but its value was not retrieved. The callback-origin and Google authorized redirect/origin relationship still needs a source-flow review and provider-side comparison before any coordinated change.
 - No environment variable, Vercel setting, Cloudflare token/bucket, Neon resource, deployment or secret value was changed or accessed.
+
+
+## 2026-12-31 OAuth callback-origin comparison
+
+The non-secret Production `GOOGLE_SSO_REDIRECT_URI` metadata points to the canonical `my.sagaportal.online` Google Sign-In callback. This is a separate flow from the Drive/Chat popup callback used by `NEXT_PUBLIC_GOOGLE_OAUTH_CALLBACK_ORIGIN`; the latter is checked against `event.origin` by the popup listeners. The Drive/Chat provider redirect uses the separate `GOOGLE_REDIRECT_URI` variable, whose value was not retrieved because it is stored as an encrypted environment variable. Therefore the current legacy popup-origin value is not proven wrong: it may correctly match the Drive/Chat callback origin. Do not change either value until the exact `GOOGLE_REDIRECT_URI` origin and callback response origin are compared without exposing secrets.
