@@ -418,3 +418,8 @@ The student and teacher Drive attachment verification endpoints now enforce same
 - Metadata read now uses the select-only session-generation-bound transaction. Drive entitlement reconciliation and Google Chat member removal remain pre-delete because cascading the Subject first would discard provider permission ownership evidence.
 - Final delete locks/rechecks exact teacher/school Subject, requires DRAFT, and commits audit + exact scoped delete in the signed principal transaction. No root-Prisma tenant access remains in this branch.
 - Residual operational behavior: if external cleanup succeeds but final DB deletion fails (e.g. stale session/state change), the Subject remains but provider access may already be removed; retry after reauthorization/reconciliation.
+
+## Teacher grade submission — source checkpoint
+
+- `PATCH submitGrades` now performs all gradebook completeness, allocation, item-weight, open-activity and pending assignment/quiz review checks against a locked subject snapshot in the signed principal transaction. Submission status and audit event are atomic.
+- No root-Prisma tenant read/write remains in this operation. Registrar verification remains separate and still requires its own transaction-bound review.
