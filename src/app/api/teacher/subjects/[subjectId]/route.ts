@@ -1209,22 +1209,52 @@ export async function PATCH(request: Request, context: Context) {
       throw error;
     }
   }
+  if ("deleteCategoryId" in input) {
+    const categoryId = z.string().safeParse(input.deleteCategoryId);
+    if (!categoryId.success) return NextResponse.json({ error: "Choose a category to remove." }, { status: 400 });
+    try {
+      const result = await withSchoolPrincipalContextTransaction({
+        id: teacher.id,
+        schoolId: teacher.schoolId,
+        role: "TEACHER",
+        sessionVersion: teacher.sessionVersion,
+        isDemo: teacher.isDemo
+      }, async tx => {
+        if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) {
+          return { error: "The class was submitted before the category could be removed. Recall it to Draft and retry.", status: 409 as const };
+        }
+        const category = await tx.gradeCategory.findFirst({
+          where: { id: categoryId.data, subjectId },
+          select: {
+            id: true,
+            assessments: { select: { id: true } },
+            children: { select: { id: true } }
+          }
+        });
+        if (!category) return { error: "Category not found.", status: 404 as const };
+        if (category.assessments.length || category.children.length) {
+          return { error: "Move its assessment items and subcategories before removing it.", status: 409 as const };
+        }
+        await tx.gradeCategory.delete({ where: { id: category.id } });
+        await tx.auditEvent.create({
+          data: {
+            actorId: teacher.id,
+            action: "deleted empty grading category",
+            entity: "grade-category",
+            entityId: category.id
+          }
+        });
+        return { ok: true as const };
+      });
+      if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });
+      return NextResponse.json({ ok: true });
+    } catch (error) {
+      if (error instanceof SchoolPrincipalContextError) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      throw error;
+    }
+  }
   const subject = await ownedSubjectForMutation(subjectId, teacher.id, teacher.schoolId);
   if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
-  if ("deleteCategoryId" in input) {
-    const categoryId = z.string().safeParse(input.deleteCategoryId); if (!categoryId.success) return NextResponse.json({ error: "Choose a category to remove." }, { status: 400 });
-    const category = subject.categories.find(item => item.id === categoryId.data);
-    if (!category) return NextResponse.json({ error: "Category not found." }, { status: 404 });
-    if (subject.assessments.some(item => item.categoryId === category.id) || subject.categories.some(item => item.parentId === category.id)) return NextResponse.json({ error: "Move its assessment items and subcategories before removing it." }, { status: 409 });
-    const deleted = await prisma.$transaction(async tx => {
-      if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return false;
-      await tx.gradeCategory.delete({ where: { id: category.id } });
-      await tx.auditEvent.create({ data: { actorId: teacher.id, action: "deleted empty grading category", entity: "grade-category", entityId: category.id } });
-      return true;
-    });
-    if (!deleted) return NextResponse.json({ error: "The class was submitted before the category could be removed. Recall it to Draft and retry." }, { status: 409 });
-    return NextResponse.json({ ok: true });
-  }
   if ("deleteAssessmentId" in input) {
     const assessmentId = z.string().safeParse(input.deleteAssessmentId); if (!assessmentId.success) return NextResponse.json({ error: "Choose an assessment to remove." }, { status: 400 });
     const assessment = subject.assessments.find(item => item.id === assessmentId.data);
