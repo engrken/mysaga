@@ -1431,44 +1431,105 @@ export async function POST(request: Request, context: Context) {
       throw error;
     }
   }
-  const subject = await prisma.subject.findFirst({
-    where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
-    select: {
-      id: true, gradeStatus: true, academicYear: true, schedule: true,
-      categories: { orderBy: { sortOrder: "asc" } },
-      assessments: { select: { id: true, categoryId: true, title: true, weight: true, dueDate: true, sortOrder: true } },
-      enrollments: { select: { id: true, studentNumber: true } }
-    }
-  });
-  if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
-  if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "This class record is locked after grade submission. Recall it to Draft before adding students, assessments, or grading categories." }, { status: 409 });
-  const parsed = assessmentSchema.safeParse(input); if (!parsed.success) return NextResponse.json({ error: "Check assessment title, category and maximum score." }, { status: 400 });
-  if (!subject.categories.some(c => c.id === parsed.data.categoryId)) return NextResponse.json({ error: "Choose a category in this subject." }, { status: 400 });
-  const category = subject.categories.find(item => item.id === parsed.data.categoryId);
-  if (category && subject.categories.some(item => item.parentId === category.id)) return NextResponse.json({ error: "Choose a leaf category for assessment items." }, { status: 400 });
+  const parsed = assessmentSchema.safeParse(input);
+  if (!parsed.success) return NextResponse.json({ error: "Check assessment title, category and maximum score." }, { status: 400 });
   const isAttendance = parsed.data.title.toLocaleLowerCase().startsWith("attendance ·");
   if (isAttendance) {
     if (!parsed.data.attendanceType) return NextResponse.json({ error: "Choose Face-to-Face or Online for this attendance day." }, { status: 400 });
     const weekday = parsed.data.dueDate ? weekdayFromDate(parsed.data.dueDate.slice(0, 10)) : null;
     if (weekday === null) return NextResponse.json({ error: "Choose a valid date for this attendance day." }, { status: 400 });
-    if (!scheduleWeekdays(subject.schedule).length) return NextResponse.json({ error: "Set the class schedule before adding attendance days." }, { status: 400 });
-    if (!subject.categories.some(item => item.id === parsed.data.categoryId && item.name.toLocaleLowerCase().includes("attendance"))) return NextResponse.json({ error: "Choose a category whose name includes Attendance for attendance days." }, { status: 400 });
-    const matches = scheduleWeekdays(subject.schedule).includes(weekday);
-    if (!matches && (parsed.data.scheduleOverrideReason || "").trim().length < 4) return NextResponse.json({ error: "This date is outside the class schedule. Add a reason such as “Make-up class”." }, { status: 400 });
-    const duplicate = subject.assessments.some(item => item.title.toLocaleLowerCase().startsWith("attendance ·") && item.dueDate?.toISOString().slice(0, 10) === parsed.data.dueDate?.slice(0, 10));
-    if (duplicate) return NextResponse.json({ error: "An attendance day already exists for this date." }, { status: 409 });
+    if ((parsed.data.scheduleOverrideReason || "").trim().length < 4 && weekday === null) {
+      return NextResponse.json({ error: "Choose a valid date for this attendance day." }, { status: 400 });
+    }
   }
-  const existingItems = subject.assessments.filter(item => item.categoryId === parsed.data.categoryId);
-  if (mixesAssessmentWeights([...existingItems, parsed.data])) {
-    return NextResponse.json({ error: "Match this category’s item weighting. Use weights for every assessment or leave all item weights blank." }, { status: 400 });
+
+  try {
+    const result = await withSchoolPrincipalContextTransaction({
+      id: teacher.id,
+      schoolId: teacher.schoolId,
+      role: "TEACHER",
+      sessionVersion: teacher.sessionVersion,
+      isDemo: teacher.isDemo
+    }, async tx => {
+      await tx.$queryRaw`SELECT id FROM "Subject" WHERE id = ${subjectId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId} FOR UPDATE`;
+      const subject = await tx.subject.findFirst({
+        where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
+        select: {
+          id: true,
+          gradeStatus: true,
+          schedule: true,
+          categories: { orderBy: { sortOrder: "asc" }, select: { id: true, parentId: true, name: true } },
+          assessments: {
+            select: { id: true, categoryId: true, title: true, weight: true, dueDate: true, sortOrder: true }
+          },
+          enrollments: { select: { id: true } }
+        }
+      });
+      if (!subject) return { error: "Subject not found.", status: 404 as const };
+      if (subject.gradeStatus !== "DRAFT") {
+        return { error: "This class record is locked after grade submission. Recall it to Draft before adding assessments.", status: 409 as const };
+      }
+      const category = subject.categories.find(item => item.id === parsed.data.categoryId);
+      if (!category) return { error: "Choose a category in this subject.", status: 400 as const };
+      if (subject.categories.some(item => item.parentId === category.id)) {
+        return { error: "Choose a leaf category for assessment items.", status: 400 as const };
+      }
+      if (isAttendance) {
+        const weekday = parsed.data.dueDate ? weekdayFromDate(parsed.data.dueDate.slice(0, 10)) : null;
+        if (weekday === null) return { error: "Choose a valid date for this attendance day.", status: 400 as const };
+        if (!scheduleWeekdays(subject.schedule).length) {
+          return { error: "Set the class schedule before adding attendance days.", status: 400 as const };
+        }
+        if (!category.name.toLocaleLowerCase().includes("attendance")) {
+          return { error: "Choose a category whose name includes Attendance for attendance days.", status: 400 as const };
+        }
+        const matches = scheduleWeekdays(subject.schedule).includes(weekday);
+        if (!matches && (parsed.data.scheduleOverrideReason || "").trim().length < 4) {
+          return { error: "This date is outside the class schedule. Add a reason such as “Make-up class”.", status: 400 as const };
+        }
+        const duplicate = subject.assessments.some(item =>
+          item.title.toLocaleLowerCase().startsWith("attendance ·") &&
+          item.dueDate?.toISOString().slice(0, 10) === parsed.data.dueDate?.slice(0, 10)
+        );
+        if (duplicate) return { error: "An attendance day already exists for this date.", status: 409 as const };
+      }
+      const existingItems = subject.assessments.filter(item => item.categoryId === parsed.data.categoryId);
+      if (mixesAssessmentWeights([...existingItems, parsed.data])) {
+        return {
+          error: "Match this category’s item weighting. Use weights for every assessment or leave all item weights blank.",
+          status: 400 as const
+        };
+      }
+      const created = await tx.assessment.create({
+        data: {
+          ...parsed.data,
+          weight: parsed.data.weight ?? null,
+          subjectId,
+          sortOrder: Math.max(-1, ...existingItems.map(item => item.sortOrder)) + 1,
+          dueDate: parsed.data.dueDate ? new Date(parsed.data.dueDate) : null,
+          scheduleOverrideReason: parsed.data.scheduleOverrideReason || null,
+          attendanceType: parsed.data.attendanceType || null
+        }
+      });
+      if (isAttendance && subject.enrollments.length) {
+        await tx.score.createMany({
+          data: subject.enrollments.map(enrollment => ({
+            enrollmentId: enrollment.id,
+            assessmentId: created.id,
+            points: null,
+            remark: "PRESENT"
+          }))
+        });
+      }
+      await tx.auditEvent.create({
+        data: { actorId: teacher.id, action: "created assessment", entity: "assessment", entityId: created.id }
+      });
+      return { assessment: created };
+    });
+    if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });
+    return NextResponse.json({ assessment: result.assessment }, { status: 201 });
+  } catch (error) {
+    if (error instanceof SchoolPrincipalContextError) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    throw error;
   }
-  const assessment = await prisma.$transaction(async tx => {
-    if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return null;
-    const created = await tx.assessment.create({ data: { ...parsed.data, weight: parsed.data.weight ?? null, subjectId, sortOrder: Math.max(-1, ...subject.assessments.filter(item => item.categoryId === parsed.data.categoryId).map(item => item.sortOrder)) + 1, dueDate: parsed.data.dueDate ? new Date(parsed.data.dueDate) : null, scheduleOverrideReason: parsed.data.scheduleOverrideReason || null, attendanceType: parsed.data.attendanceType || null } });
-    if (isAttendance && subject.enrollments.length) await tx.score.createMany({ data: subject.enrollments.map(enrollment => ({ enrollmentId: enrollment.id, assessmentId: created.id, points: null, remark: "PRESENT" })) });
-    await tx.auditEvent.create({ data: { actorId: teacher.id, action: "created assessment", entity: "assessment", entityId: created.id } });
-    return created;
-  });
-  if (!assessment) return NextResponse.json({ error: "The class was submitted before the assessment could be created. Recall it to Draft and retry." }, { status: 409 });
-  return NextResponse.json({ assessment }, { status: 201 });
 }
