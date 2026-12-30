@@ -257,3 +257,14 @@ test("teacher subject PATCH and POST reject cross-origin and bound JSON bodies",
   assert.match(route, /SUBJECT_MUTATION_BODY_LIMIT = 512 \* 1024/);
   assert.match(route, /readJsonBodyLimited\(request, SUBJECT_MUTATION_BODY_LIMIT\)/);
 });
+
+
+test("teacher score mutation rejects cross-origin requests before parsing", () => {
+  const route = readFileSync("src/app/api/teacher/scores/route.ts", "utf8");
+  assert.match(route, /isCrossOriginMutation\(request\)/);
+  assert.match(route, /readJsonBodyLimited\(request, 2048\)/);
+  assert.match(route, /withSchoolPrincipalContextTransaction\(/);
+  assert.match(route, /sessionVersion: teacher\.sessionVersion/);
+  assert.ok(route.indexOf("isCrossOriginMutation(request)") < route.indexOf("readJsonBodyLimited(request, 2048)"));
+  assert.doesNotMatch(route, /\bprisma\s*\./);
+});
