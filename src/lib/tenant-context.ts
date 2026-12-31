@@ -895,6 +895,9 @@ export type SchoolSessionReadTransaction = {
   readonly activitySubmissionFile: SelectOnlyPrismaDelegate<Prisma.TransactionClient["activitySubmissionFile"]>;
   readonly activitySubmission: SelectOnlyPrismaDelegate<Prisma.TransactionClient["activitySubmission"]>;
   readonly classActivity: SelectOnlyPrismaDelegate<Prisma.TransactionClient["classActivity"]>;
+  readonly lmsModule: SelectOnlyPrismaDelegate<Prisma.TransactionClient["lmsModule"]>;
+  readonly lmsActivity: SelectOnlyPrismaDelegate<Prisma.TransactionClient["lmsActivity"]>;
+  readonly lmsLesson: SelectOnlyPrismaDelegate<Prisma.TransactionClient["lmsLesson"]>;
   readonly subject: SelectOnlyPrismaDelegate<Prisma.TransactionClient["subject"]>;
   readonly lmsLessonAttachment: SelectOnlyPrismaDelegate<Prisma.TransactionClient["lmsLessonAttachment"]>;
   readonly lmsLessonProgress: SelectOnlyPrismaDelegate<Prisma.TransactionClient["lmsLessonProgress"]>;
