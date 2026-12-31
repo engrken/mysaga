@@ -3356,3 +3356,10 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Extended the tenant roster regression suite to assert the shared `StudentDirectory` then `User` lock ordering and the in-transaction removal recheck.
 - This is a targeted race fix only. The wider public registration transaction still needs a purpose-bound capability for invitation claim, school creation, User creation and student-directory/enrollment linking before Production RLS can be considered.
 - No schema/migration, SAGA Neon endpoint/compute/branch/query, Production data, role/grant, RLS policy, R2 object/bucket, Cloudflare setting, Vercel environment, secret, provider dispatch, manual workflow or deployment was changed.
+
+## 2026-12-31 — SAGA R2 cleanup reference-coverage audit
+
+- Cross-checked every Prisma model carrying a direct `fileKey` against the cleanup query: ClassActivityAttachment, ActivitySubmission, ActivitySubmissionFile, LmsLessonAttachment and ClassChatMessage.
+- Confirmed the additional JSON attachment holders are ActivitySubmission.files and LmsQuizResponse.studentAnswerJson.attachments. Content Canvas LMS/activity images use the existing lesson/activity attachment rows, which are already part of the same query.
+- Added a schema-driven source regression that fails if a future Prisma model adds a direct fileKey without a matching reference query, or if the two JSON attachment scans/content-image prefix mapping are omitted.
+- Tests remain unrun until consolidated validation. The change is source/docs only; no SAGA Neon access, R2 bucket operation, object deletion, lifecycle change, credential use or deployment was performed.
