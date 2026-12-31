@@ -284,7 +284,9 @@ test("roster removal, restoration and school-admin entitlement changes advance t
   const removals = read("src/app/api/tenant-management/schools/[schoolId]/student-removals/route.ts");
   const administrators = read("src/app/api/tenant-management/schools/[schoolId]/administrators/route.ts");
   assert.match(removals, /"disabledAt", "sessionVersion"/);
+  assert.match(removals, /SELECT "id", "sessionVersion"[\s\S]*?FOR UPDATE/);
   assert.match(removals, /sessionVersion: account\.sessionVersion/);
+  assert.match(removals, /if \(restoredAccount\.count !== 1\) throw new Error\("REMOVAL_CHANGED"\)/);
   assert.equal([...removals.matchAll(/sessionVersion: \{ increment: 1 \}/g)].length, 2,
     "both student removal and restore must invalidate existing sessions");
   assert.match(administrators, /sessionVersion: true/);
