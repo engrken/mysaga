@@ -27,7 +27,12 @@ type StudentDriveConnection = NonNullable<
   Awaited<ReturnType<typeof prisma.googleDriveStudentConnection.findUnique>>
 >;
 type StudentDriveLookup =
-  | { kind: "not-found" | "not-open" | "locked" | "not-enrolled" | "offline" | "no-drive" }
+  | { kind: "not-found" }
+  | { kind: "not-open" }
+  | { kind: "locked" }
+  | { kind: "not-enrolled" }
+  | { kind: "offline" }
+  | { kind: "no-drive" }
   | { kind: "ready"; activity: { id: string; subjectId: string }; connection: StudentDriveConnection };
 
 export async function POST(request: Request) {
