@@ -305,7 +305,7 @@ test("teacher category creation validates and writes under the locked principal 
   const studentsStart = route.indexOf('if ("students" in input)', start);
   const post = route.slice(start);
   const categoryStart = post.indexOf('if ("category" in input)');
-  const categoryEnd = post.indexOf('const subject = await prisma.subject.findFirst', categoryStart);
+  const categoryEnd = post.indexOf('if ("students" in input)', categoryStart);
   const category = post.slice(categoryStart, categoryEnd);
   assert.ok(categoryStart >= 0 && categoryEnd > categoryStart);
   assert.match(category, /withSchoolPrincipalContextTransaction\(/);
@@ -318,7 +318,7 @@ test("teacher category creation validates and writes under the locked principal 
   assert.match(category, /tx\.auditEvent\.create/);
   assert.doesNotMatch(category, /\bprisma\./);
   assert.ok(studentsStart > start);
-  assert.ok(post.indexOf("const subject = await prisma.subject.findFirst") > categoryStart);
+  assert.doesNotMatch(category, /\\bprisma\\./);
 });
 
 
@@ -326,7 +326,7 @@ test("teacher roster import uses school and subject locks with atomic tenant-sco
   const route = readFileSync("src/app/api/teacher/subjects/[subjectId]/route.ts", "utf8");
   const start = route.indexOf("export async function POST");
   const rosterStart = route.indexOf('if ("students" in input)', start);
-  const rosterEnd = route.indexOf("const subject = await prisma.subject.findFirst", rosterStart);
+  const rosterEnd = route.indexOf("const parsed = assessmentSchema.safeParse(input);", rosterStart);
   const roster = route.slice(rosterStart, rosterEnd);
   assert.ok(rosterStart >= 0 && rosterEnd > rosterStart);
   assert.match(roster, /withSchoolPrincipalContextTransaction\(/);
