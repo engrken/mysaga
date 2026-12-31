@@ -8,7 +8,7 @@ import { withGoogleOAuthPrincipalTransaction, type GoogleOAuthStatePayload } fro
 export const GOOGLE_DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 const IDENTITY_SCOPES = ["openid", "https://www.googleapis.com/auth/userinfo.email"];
 
-type DriveTokenConnection = {
+export type DriveTokenConnection = {
   id: string;
   encryptedAccessToken: string;
   encryptedRefreshToken: string;
@@ -192,7 +192,15 @@ export async function completeGoogleDriveOAuth(code: string, state: string) {
   };
 }
 
-export async function googleDriveAccessToken(connection: DriveTokenConnection) {
+export type GoogleDriveTokenPersistence = (
+  connection: DriveTokenConnection,
+  update: { encryptedAccessToken: string; accessTokenExpiresAt: Date }
+) => Promise<void>;
+
+export async function googleDriveAccessToken(
+  connection: DriveTokenConnection,
+  persistTokenUpdate?: GoogleDriveTokenPersistence
+) {
   if (connection.accessTokenExpiresAt.getTime() > Date.now() + 60_000) {
     return decryptGoogleToken(connection.encryptedAccessToken);
   }
@@ -216,13 +224,18 @@ export async function googleDriveAccessToken(connection: DriveTokenConnection) {
     throw new Error("The Google Drive connection expired or was revoked. Ask the teacher to reconnect Google Drive.");
   }
 
-  await prisma.googleDriveConnection.update({
-    where: { id: connection.id },
-    data: {
-      encryptedAccessToken: encryptGoogleToken(data.access_token),
-      accessTokenExpiresAt: new Date(Date.now() + Math.max(60, data.expires_in ?? 3600) * 1000)
-    }
-  });
+  const tokenUpdate = {
+    encryptedAccessToken: encryptGoogleToken(data.access_token),
+    accessTokenExpiresAt: new Date(Date.now() + Math.max(60, data.expires_in ?? 3600) * 1000)
+  };
+  if (persistTokenUpdate) {
+    await persistTokenUpdate(connection, tokenUpdate);
+  } else {
+    await prisma.googleDriveConnection.update({
+      where: { id: connection.id },
+      data: tokenUpdate
+    });
+  }
   return data.access_token;
 }
 
@@ -261,8 +274,12 @@ export type GoogleDriveFile = {
   owners?: Array<{ emailAddress?: string }>;
 };
 
-export async function getGoogleDriveFile(connection: DriveTokenConnection, fileId: string) {
-  const token = await googleDriveAccessToken(connection);
+export async function getGoogleDriveFile(
+  connection: DriveTokenConnection,
+  fileId: string,
+  persistTokenUpdate?: GoogleDriveTokenPersistence
+) {
+  const token = await googleDriveAccessToken(connection, persistTokenUpdate);
   return googleDriveRequest<GoogleDriveFile>(
     token,
     `files/${encodeURIComponent(fileId)}?fields=id,name,mimeType,size,webViewLink,appProperties,owners(emailAddress)`
