@@ -2,7 +2,9 @@ import { DeleteObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction, withSchoolSessionReadContextTransaction } from "@/lib/tenant-context";
+import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
+import { isCrossOriginMutation } from "@/lib/request-origin";
 import { activityHeaders, sanitizeLessonHtml } from "@/lib/class-activities";
 import { CONTENT_IMAGE_MIME_TYPES, extractContentImageIds, normalizeContentImageUrls } from "@/lib/content-images";
 import { verifyContentImageDrafts } from "@/lib/content-image-storage";
@@ -32,6 +34,7 @@ const contentImageSchema = z.object({
 });
 
 const id = z.string().trim().min(1).max(128);
+const MAX_LMS_ACTIVITY_REQUEST_BYTES = 2 * 1024 * 1024;
 const nullableDate = z.iso.datetime({ offset: true }).nullable();
 const attachmentSchema = z.object({
   name: z.string().trim().min(1).max(255),
@@ -203,7 +206,8 @@ async function verifyLessonAttachments(
   classId: string,
   teacherId: string,
   schoolId: string,
-  attachments: z.infer<typeof attachmentSchema>[]
+  attachments: z.infer<typeof attachmentSchema>[],
+  driveConnection: Parameters<typeof googleDriveAccessToken>[0] | null
 ) {
   const verified: Array<{
     fileName: string;
@@ -214,13 +218,6 @@ async function verifyLessonAttachments(
     fileType: string;
     fileSize: bigint;
   }> = [];
-
-  const hasManagedDriveFiles = attachments.some(file => Boolean(file.driveFileId));
-  const driveConnection = hasManagedDriveFiles
-    ? await prisma.googleDriveConnection.findUnique({
-        where: { schoolId_teacherId: { schoolId, teacherId } }
-      })
-    : null;
 
   for (const attachment of attachments) {
     if (attachment.driveFileId) {
@@ -298,70 +295,86 @@ export async function GET(request: Request, context: { params: Promise<{ classId
   const { classId } = await context.params;
   const attemptId = new URL(request.url).searchParams.get("attemptId")?.trim() || "";
   if (attemptId.length > 160) return error("Invalid quiz attempt.");
-  const subject = await prisma.subject.findFirst({
-    where: { id: classId, teacherId: teacher.id, schoolId: teacher.schoolId },
-    select: { id: true, gradeStatus: true }
-  });
-  if (!subject) return error("Class not found.", 404);
 
-  const modules = await prisma.lmsModule.findMany({
-    where: { classId },
-    orderBy: [{ orderIndex: "asc" }, { createdAt: "asc" }],
-    include: {
-      activities: {
+  try {
+    const snapshot = await withSchoolSessionReadContextTransaction({
+      id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER",
+      sessionVersion: teacher.sessionVersion, isDemo: teacher.isDemo
+    }, async tx => {
+      const subject = await tx.subject.findFirst({
+        where: { id: classId, teacherId: teacher.id, schoolId: teacher.schoolId },
+        select: { id: true, gradeStatus: true }
+      });
+      if (!subject) return null;
+
+      const modules = await tx.lmsModule.findMany({
+        where: { classId },
         orderBy: [{ orderIndex: "asc" }, { createdAt: "asc" }],
         include: {
-          quiz: {
+          activities: {
+            orderBy: [{ orderIndex: "asc" }, { createdAt: "asc" }],
             include: {
-              _count: { select: { attempts: true } },
-              questions: { orderBy: [{ orderIndex: "asc" }, { id: "asc" }] },
-              attempts: {
-                ...(attemptId ? { where: { id: attemptId } } : {}),
-                orderBy: [{ startedAt: "desc" }],
-                take: attemptId ? 1 : 200,
+              quiz: {
                 include: {
-                  student: { select: { id: true, fullName: true, studentNumber: true } },
-                  enrollment: { select: { id: true, studentName: true, studentNumber: true } },
-                  responses: { orderBy: [{ answeredAt: "asc" }] }
+                  _count: { select: { attempts: true } },
+                  questions: { orderBy: [{ orderIndex: "asc" }, { id: "asc" }] },
+                  attempts: {
+                    ...(attemptId ? { where: { id: attemptId } } : {}),
+                    orderBy: [{ startedAt: "desc" }],
+                    take: attemptId ? 1 : 200,
+                    include: {
+                      student: { select: { id: true, fullName: true, studentNumber: true } },
+                      enrollment: { select: { id: true, studentName: true, studentNumber: true } },
+                      responses: { orderBy: [{ answeredAt: "asc" }] }
+                    }
+                  }
+                }
+              },
+              lesson: {
+                include: {
+                  _count: { select: { progress: true } },
+                  attachments: { orderBy: [{ createdAt: "asc" }] }
+                }
+              },
+              assessment: {
+                select: {
+                  scores: {
+                    where: { OR: [
+                      { points: { not: null }, remark: null },
+                      { points: { not: null }, remark: { not: "EXCUSED" } },
+                      { remark: { in: ["PRESENT", "LATE", "ABSENT", "DID_NOT_SUBMIT"] } }
+                    ] },
+                    select: { id: true }
+                  }
                 }
               }
             }
-          },
-          lesson: { include: {
-            _count: { select: { progress: true } },
-            attachments: { orderBy: [{ createdAt: "asc" }] }
-          } },
-          assessment: { select: {
-            scores: {
-              where: { OR: [
-  { points: { not: null }, remark: null },
-  { points: { not: null }, remark: { not: "EXCUSED" } },
-  { remark: { in: ["PRESENT", "LATE", "ABSENT", "DID_NOT_SUBMIT"] } }
-] },
-              select: { id: true }
-            }
-          } }
+          }
         }
-      }
-    }
-  });
-  const serializableModules = modules.map(module => ({
-    ...module,
-    activities: module.activities.map(({ assessment, ...activity }) => ({
-      ...activity,
-      assessedScoreCount: assessment?.scores.length ?? 0,
-      studentAttemptCount: activity.quiz?._count.attempts ?? 0,
-      lessonProgressCount: activity.lesson?._count.progress ?? 0,
-      lesson: activity.lesson ? {
-        ...activity.lesson,
-        attachments: activity.lesson.attachments.filter(file => !file.fileKey?.startsWith("content-images/lms/")).map(file => ({
-          ...file,
-          fileSize: Number(file.fileSize)
-        }))
-      } : null
-    }))
-  }));
-  return reply({ gradeStatus: subject.gradeStatus, modules: serializableModules });
+      });
+      return { gradeStatus: subject.gradeStatus, modules };
+    });
+    if (!snapshot) return error("Class not found.", 404);
+    const serializableModules = snapshot.modules.map(module => ({
+      ...module,
+      activities: module.activities.map(({ assessment, ...activity }) => ({
+        ...activity,
+        assessedScoreCount: assessment?.scores.length ?? 0,
+        studentAttemptCount: activity.quiz?._count.attempts ?? 0,
+        lessonProgressCount: activity.lesson?._count.progress ?? 0,
+        lesson: activity.lesson ? {
+          ...activity.lesson,
+          attachments: activity.lesson.attachments.filter(file => !file.fileKey?.startsWith("content-images/lms/")).map(file => ({
+            ...file, fileSize: Number(file.fileSize)
+          }))
+        } : null
+      }))
+    }));
+    return reply({ gradeStatus: snapshot.gradeStatus, modules: serializableModules });
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return error("Unauthorized.", 401);
+    throw cause;
+  }
 }
 
 export async function POST(request: Request, context: { params: Promise<{ classId: string }> }) {
