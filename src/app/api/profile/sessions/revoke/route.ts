@@ -7,7 +7,7 @@ import { isCrossOriginMutation } from "@/lib/request-origin";
 import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import {
   SchoolPrincipalContextError,
-  withSchoolPrincipalContextTransaction
+  withSchoolPrincipalContextForUpdateTransaction
 } from "@/lib/tenant-context";
 
 const MAX_REQUEST_BYTES = 2048;
@@ -68,7 +68,7 @@ export async function POST(request: Request) {
   } as const;
 
   try {
-    const outcome = await withSchoolPrincipalContextTransaction(principal, async transaction => {
+    const outcome = await withSchoolPrincipalContextForUpdateTransaction(principal, async transaction => {
       const account = await transaction.user.findFirst({
         where: {
           id: user.id,
