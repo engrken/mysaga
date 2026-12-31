@@ -140,8 +140,8 @@ export async function POST(request: Request, { params }: Context) {
       if (existing && !existing.restoredAt) throw new Error("ALREADY_REMOVED");
 
       // Re-read/lock the portal account that may have been created concurrently.
-      const accounts = await tx.$queryRaw<Array<{ id: string; fullName: string; email: string; updatedAt: Date; disabledAt: Date | null }>>`
-        SELECT "id", "fullName", "email", "updatedAt", "disabledAt"
+      const accounts = await tx.$queryRaw<Array<{ id: string; fullName: string; email: string; updatedAt: Date; disabledAt: Date | null; sessionVersion: number }>>`
+        SELECT "id", "fullName", "email", "updatedAt", "disabledAt", "sessionVersion"
         FROM "User"
         WHERE "schoolId" = ${schoolId}
           AND "role" = 'STUDENT'
@@ -181,8 +181,14 @@ export async function POST(request: Request, { params }: Context) {
       });
       if (account) {
         const disabled = await tx.user.updateMany({
-          where: { id: account.id, schoolId, role: "STUDENT", disabledAt: null, updatedAt: account.updatedAt },
-          data: { disabledAt: now, emailVerifiedAt: null, emailIdentityChangedAt: now, passwordChangedAt: now },
+          where: {
+            id: account.id, schoolId, role: "STUDENT", disabledAt: null,
+            updatedAt: account.updatedAt, sessionVersion: account.sessionVersion
+          },
+          data: {
+            disabledAt: now, emailVerifiedAt: null, emailIdentityChangedAt: now,
+            passwordChangedAt: now, sessionVersion: { increment: 1 }
+          },
         });
         if (disabled.count !== 1) throw new Error("ROSTER_CHANGED");
         await tx.passwordResetToken.deleteMany({ where: { userId: account.id } });
@@ -293,8 +299,14 @@ export async function PATCH(request: Request, { params }: Context) {
       if (restored.count !== 1) throw new Error("REMOVAL_CHANGED");
       if (account) {
         await tx.user.updateMany({
-          where: { id: account.id, schoolId, role: "STUDENT" },
-          data: { disabledAt: null, emailVerifiedAt: null, emailIdentityChangedAt: now, passwordChangedAt: now },
+          where: {
+            id: account.id, schoolId, role: "STUDENT",
+            sessionVersion: account.sessionVersion
+          },
+          data: {
+            disabledAt: null, emailVerifiedAt: null, emailIdentityChangedAt: now,
+            passwordChangedAt: now, sessionVersion: { increment: 1 }
+          },
         });
         await tx.passwordResetToken.deleteMany({ where: { userId: account.id } });
         await tx.emailChangeToken.deleteMany({ where: { userId: account.id } });
