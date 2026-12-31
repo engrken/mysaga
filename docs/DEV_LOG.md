@@ -1,3 +1,13 @@
+## 2026-12-31 — Teacher subject grading PATCH mutations moved into generation-bound transactions
+
+- Completed the remaining three grading-structure branches in `PATCH /api/teacher/subjects/[subjectId]`: grading-template replacement, assessment bulk edits and category-tree edits.
+- Each operation now validates the signed teacher session generation, locks the exact teacher/school Subject row, loads its current categories/assessments/roster-score or linked LMS snapshot through the same Prisma transaction client, performs ownership and grading-state checks against that snapshot, and writes all related gradebook/LMS/audit changes atomically.
+- Assessment bulk edits retain linked Class Activity and Learning Management synchronization, quiz-attempt/history protections, question-point rescaling, and due-date time preservation. Category updates retain parent membership, leaf-category, allocation, cycle and assessment-parent guards.
+- Removed the legacy broad `ownedSubjectForMutation` root-Prisma snapshot helper and the route's root Prisma import. The teacher Subject PATCH route now contains no root-Prisma usage.
+- Added source-contract tests for each branch's session-generation binding, lock/read/write order, transaction-client-only database access and audit path.
+- This closes the known operation-specific root-Prisma gap in these three PATCH branches; it does not certify the wider 129-handler/API, Server Action, worker, raw SQL or provider-action inventory.
+- No tests, lint, typecheck, build, GitHub Actions, CircleCI, SAGA Neon/Production DB, R2, secrets, provider grants, merge or deployment was run. Consolidated validation remains deferred.
+
 ## 2026-12-31 — Teacher grading-template replacement moved into generation-bound transaction
 
 - Removed the root-Prisma subject preflight and separate root-Prisma write transaction from the grading-template replacement operation in `src/app/api/teacher/subjects/[subjectId]/route.ts`.
