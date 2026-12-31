@@ -1,3 +1,11 @@
+## 2026-12-31 — Student Google Drive assignment routes use tenant-bound reads and bounded JSON
+
+- Moved the assignment publication/availability/grade-state lookup, student enrollment resolution, offline-submission check and Drive connection lookup in both `/api/submissions/drive-attachment` and `/api/submissions/drive-upload-session` into one `withSchoolPrincipalContextTransaction` callback.
+- The authenticated Student and School are revalidated/locked before the protected assignment and connection reads. Root Prisma no longer reads these protected models in either endpoint.
+- Both small JSON payloads are streamed under a shared 4 KiB byte cap. Existing not-found, not-open, grade-lock, no-enrollment, offline-work and missing-Drive responses are preserved.
+- Google Drive metadata verification and resumable-upload initialization remain external network calls after the DB transaction commits; final submission persistence retains its separate authorization check.
+- Added source regression coverage for body cap, exact principal transaction, all four scoped reads and absence of root Prisma reads. Tests were not executed; generation-bound checks still await ordered #416 integration.
+
 ## 2026-12-31 — Google class-invitation callback now uses exact public tenant/user contexts
 
 - Replaced the plain root `prisma.$transaction` in `completeGoogleClassInvitationOAuth` with `withPublicGoogleClassInvitationContextTransaction`, binding the signed invitation hash, school, verified Google email and normalized Student ID for the entire account/identity/enrollment transaction.
