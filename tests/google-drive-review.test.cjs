@@ -175,3 +175,20 @@ test("student Drive token refresh rechecks account and connection before a compa
   assert.match(refresh, /const latest = await transaction\.googleDriveStudentConnection\.findUnique/);
   assert.doesNotMatch(refresh, /prisma\.googleDriveStudentConnection\./);
 });
+
+test("student Drive submission lookup is tenant-bound and JSON bodies are limited", () => {
+  for (const file of [
+    "../src/app/api/submissions/drive-attachment/route.ts",
+    "../src/app/api/submissions/drive-upload-session/route.ts"
+  ]) {
+    const route = read(file);
+    assert.match(route, /readJsonBodyLimited\(request, 4 \* 1024\)/, file);
+    assert.match(route, /withSchoolPrincipalContextTransaction\(/, file);
+    assert.match(route, /tx\.classActivity\.findFirst\(/, file);
+    assert.match(route, /tx\.enrollment\.findMany\(/, file);
+    assert.match(route, /tx\.activitySubmission\.findUnique\(/, file);
+    assert.match(route, /tx\.googleDriveStudentConnection\.findUnique\(/, file);
+    assert.match(route, /SchoolPrincipalContextError/, file);
+    assert.doesNotMatch(route, /prisma\.(?:classActivity|enrollment|activitySubmission|googleDriveStudentConnection)\./, file);
+  }
+});
