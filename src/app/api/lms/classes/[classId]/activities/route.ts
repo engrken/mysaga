@@ -870,15 +870,22 @@ export async function POST(request: Request, context: { params: Promise<{ classI
 
 
 export async function PUT(request: Request, context: { params: Promise<{ classId: string }> }) {
-  const payload = await request.clone().json().catch(() => null) as { activityId?: unknown } | null;
-  if (!payload || typeof payload.activityId !== "string" || !payload.activityId.trim()) {
-    return error("An activity ID is required to update an existing LMS draft.");
+  if (isCrossOriginMutation(request)) return error("Cross-origin mutation is not allowed.", 403);
+  let payload: unknown;
+  try {
+    payload = await readJsonBodyLimited(request.clone(), MAX_LMS_ACTIVITY_REQUEST_BYTES);
+  } catch (cause) {
+    if (cause instanceof RequestBodyTooLargeError) return error("The LMS activity request exceeds the 2 MB limit.", 413);
+    return error("Invalid JSON request body.", 400);
   }
+  const parsed = z.object({ activityId: id }).safeParse(payload);
+  if (!parsed.success) return error("An activity ID is required to update an existing LMS draft.");
   return POST(request, context);
 }
 
 
 export async function PATCH(request: Request, context: { params: Promise<{ classId: string }> }) {
+  if (isCrossOriginMutation(request)) return error("Cross-origin mutation is not allowed.", 403);
   const teacher = await requireRole("TEACHER");
   if (!teacher) return error("Unauthorized.", 401);
   if (teacher.isDemo) return error("Demo teacher accounts are read-only.", 423);
@@ -889,12 +896,20 @@ export async function PATCH(request: Request, context: { params: Promise<{ class
     return error("Moving published LMS items to Draft is disabled in the current Activities mode.", 423);
   }
 
-  const parsed = z.object({ activityId: id }).safeParse(await request.json().catch(() => null));
+  let requestBody: unknown;
+  try {
+    requestBody = await readJsonBodyLimited(request, 4096);
+  } catch (cause) {
+    if (cause instanceof RequestBodyTooLargeError) return error("The request exceeds the 4 KiB limit.", 413);
+    return error("Invalid JSON request body.", 400);
+  }
+  const parsed = z.object({ activityId: id }).safeParse(requestBody);
   if (!parsed.success) return error("Choose a valid published LMS item to move to Draft.");
   const { classId } = await context.params;
+  const principal = { id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER" as const, sessionVersion: teacher.sessionVersion, isDemo: teacher.isDemo };
 
   try {
-    const result = await prisma.$transaction(async tx => {
+    const result = await withSchoolPrincipalContextTransaction(principal, async tx => {
       const locked = await tx.$queryRaw<Array<{ gradeStatus: string }>>`
         SELECT "gradeStatus" FROM "Subject"
         WHERE id = ${classId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId}
@@ -928,6 +943,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ class
     }
     return reply({ ok: true, activityId: result.activityId });
   } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return error("Unauthorized.", 401);
     const message = cause instanceof Error ? cause.message : "";
     console.error("LMS move-to-draft failed:", message);
     return error("The LMS learning item could not be moved to Draft. Try again or contact your school administrator.", 500);
@@ -935,6 +951,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ class
 }
 
 export async function DELETE(request: Request, context: { params: Promise<{ classId: string }> }) {
+  if (isCrossOriginMutation(request)) return error("Cross-origin mutation is not allowed.", 403);
   const teacher = await requireRole("TEACHER");
   if (!teacher) return error("Unauthorized.", 401);
   if (teacher.isDemo) return error("Demo teacher accounts are read-only.", 423);
@@ -945,13 +962,21 @@ export async function DELETE(request: Request, context: { params: Promise<{ clas
     return error("Removing LMS drafts is disabled in the current Activities mode.", 423);
   }
 
-  const parsed = z.object({ activityId: id }).safeParse(await request.json().catch(() => null));
+  let requestBody: unknown;
+  try {
+    requestBody = await readJsonBodyLimited(request, 4096);
+  } catch (cause) {
+    if (cause instanceof RequestBodyTooLargeError) return error("The request exceeds the 4 KiB limit.", 413);
+    return error("Invalid JSON request body.", 400);
+  }
+  const parsed = z.object({ activityId: id }).safeParse(requestBody);
   if (!parsed.success) return error("Choose a valid LMS draft to remove.");
   const { classId } = await context.params;
+  const principal = { id: teacher.id, schoolId: teacher.schoolId, role: "TEACHER" as const, sessionVersion: teacher.sessionVersion, isDemo: teacher.isDemo };
   const activityId = parsed.data.activityId;
 
   try {
-    const result = await prisma.$transaction(async tx => {
+    const result = await withSchoolPrincipalContextTransaction(principal, async tx => {
       const locked = await tx.$queryRaw<Array<{ gradeStatus: string }>>`
         SELECT "gradeStatus" FROM "Subject"
         WHERE id = ${classId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId}
@@ -1046,6 +1071,7 @@ export async function DELETE(request: Request, context: { params: Promise<{ clas
     }
     return reply({ ok: true, activityId: result.activityId });
   } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return error("Unauthorized.", 401);
     const message = cause instanceof Error ? cause.message : "";
     console.error("LMS draft removal failed:", message);
     return error("The LMS draft could not be removed. Try again or contact your school administrator.", 500);
