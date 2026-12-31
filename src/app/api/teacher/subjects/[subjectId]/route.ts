@@ -1602,62 +1602,133 @@ export async function PATCH(request: Request, context: Context) {
     }
   }
   if ("categories" in input) {
-  const subject = await ownedSubjectForMutation(subjectId, teacher.id, teacher.schoolId);
-  if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
-    const parsed = categorySchema.safeParse(input); if (!parsed.success) return NextResponse.json({ error: "Invalid grading categories." }, { status: 400 });
+    const parsed = categorySchema.safeParse(input);
+    if (!parsed.success) return NextResponse.json({ error: "Invalid grading categories." }, { status: 400 });
     const values = parsed.data.categories;
     if (new Set(values.map(category => category.id)).size !== values.length) {
       return NextResponse.json({ error: "Each grading category can only appear once in the update." }, { status: 400 });
     }
-    if (new Set(values.map(c => c.name.toLocaleLowerCase())).size !== values.length) return NextResponse.json({ error: "Category names must be unique within a class." }, { status: 400 });
-    if (values.some(c => !subject.categories.some(existing => existing.id === c.id) || (c.parentId && !values.some(parent => parent.id === c.parentId)))) return NextResponse.json({ error: "A category or parent does not belong to this class." }, { status: 400 });
-    if (values.some(c => c.parentId && subject.assessments.some(a => a.categoryId === c.parentId))) return NextResponse.json({ error: "Move assessment items out of a category before nesting other categories under it." }, { status: 409 });
-    for (const category of values) if (category.id === category.parentId) return NextResponse.json({ error: "A category cannot be its own parent." }, { status: 400 });
-    const byId = new Map(values.map(category => [category.id, category]));
-    for (const category of values) {
-      const ancestors = new Set([category.id]); let parentId = category.parentId ?? null;
-      while (parentId) { if (ancestors.has(parentId)) return NextResponse.json({ error: "Grading categories cannot contain a cycle." }, { status: 400 }); ancestors.add(parentId); parentId = byId.get(parentId)?.parentId ?? null; }
+    if (new Set(values.map(category => category.name.toLocaleLowerCase())).size !== values.length) {
+      return NextResponse.json({ error: "Category names must be unique within a class." }, { status: 400 });
     }
-    const parents = new Set(values.map(category => category.parentId ?? "root"));
-    for (const parentKey of parents) {
-      const siblings = values.filter(category => (category.parentId ?? "root") === parentKey);
-      const total = siblings.reduce((sum, category) => sum + category.weight, 0);
-      const parentId = parentKey === "root" ? null : parentKey;
-      const expected = expectedChildAllocation(parentId, values);
-      if (Math.abs(total - expected) > 0.01) {
-        const parent = parentId ? byId.get(parentId) : null;
-        const message = !parentId
-          ? `Top-level course groups total ${total.toFixed(2)}%, but must equal 100%.`
-          : `Children of ${parent?.name ?? "Parent"} total ${total.toFixed(2)}%, but must equal the parent's configured allocation of ${expected}%.`;
-        return NextResponse.json({ error: message }, { status: 400 });
-      }
-    }
-    for (const category of values) {
-      const existing = subject.categories.find(c => c.id === category.id)!;
-      if ((category.parentId ?? null) !== (existing.parentId ?? null) && subject.assessments.some(a => a.categoryId === existing.id)) return NextResponse.json({ error: "Move assessments before changing a category that contains them." }, { status: 409 });
-    }
-    const changed = values.filter(category => {
-      const old = subject.categories.find(item => item.id === category.id)!;
-      return (category.parentId ?? null) !== (old.parentId ?? null) || category.name !== old.name ||
-        category.weight !== old.weight || category.conversionBase !== old.conversionBase || (category.sortOrder !== undefined && category.sortOrder !== old.sortOrder);
-    });
-    if (changed.length) {
-      const saved = await prisma.$transaction(async tx => {
-        if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return false;
+
+    try {
+      const result = await withSchoolPrincipalContextTransaction({
+        id: teacher.id,
+        schoolId: teacher.schoolId,
+        role: "TEACHER",
+        sessionVersion: teacher.sessionVersion,
+        isDemo: teacher.isDemo
+      }, async tx => {
+        const gradeStatus = await lockSubjectAndReadGradeStatus(tx, subjectId, teacher.id, teacher.schoolId);
+        if (!gradeStatus) return { error: "Subject not found.", status: 404 as const };
+        if (gradeStatus !== "DRAFT") {
+          return { error: "The class was submitted before the grading path could be saved. Recall it to Draft and retry.", status: 409 as const };
+        }
+        const subject = await tx.subject.findFirst({
+          where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
+          select: {
+            categories: {
+              orderBy: { sortOrder: "asc" },
+              select: { id: true, name: true, parentId: true, weight: true, conversionBase: true, sortOrder: true }
+            },
+            assessments: { select: { id: true, categoryId: true } }
+          }
+        });
+        if (!subject) return { error: "Subject not found.", status: 404 as const };
+
+        const currentById = new Map(subject.categories.map(category => [category.id, category]));
+        if (values.some(category => !currentById.has(category.id) ||
+          (category.parentId && !values.some(parent => parent.id === category.parentId)))) {
+          return { error: "A category or parent does not belong to this class.", status: 400 as const };
+        }
+        if (values.some(category => category.parentId &&
+          subject.assessments.some(assessment => assessment.categoryId === category.parentId))) {
+          return { error: "Move assessment items out of a category before nesting other categories under it.", status: 409 as const };
+        }
+        if (values.some(category => category.id === category.parentId)) {
+          return { error: "A category cannot be its own parent.", status: 400 as const };
+        }
+
+        const byId = new Map(values.map(category => [category.id, category]));
+        for (const category of values) {
+          const ancestors = new Set([category.id]);
+          let parentId = category.parentId ?? null;
+          while (parentId) {
+            if (ancestors.has(parentId)) {
+              return { error: "Grading categories cannot contain a cycle.", status: 400 as const };
+            }
+            ancestors.add(parentId);
+            parentId = byId.get(parentId)?.parentId ?? null;
+          }
+        }
+
+        const parents = new Set(values.map(category => category.parentId ?? "root"));
+        for (const parentKey of parents) {
+          const siblings = values.filter(category => (category.parentId ?? "root") === parentKey);
+          const total = siblings.reduce((sum, category) => sum + category.weight, 0);
+          const parentId = parentKey === "root" ? null : parentKey;
+          const expected = expectedChildAllocation(parentId, values);
+          if (Math.abs(total - expected) > 0.01) {
+            const parent = parentId ? byId.get(parentId) : null;
+            const message = !parentId
+              ? "Top-level course groups total " + total.toFixed(2) + "%, but must equal 100%."
+              : "Children of " + (parent?.name ?? "Parent") + " total " + total.toFixed(2) +
+                "%, but must equal the parent's configured allocation of " + expected + "%.";
+            return { error: message, status: 400 as const };
+          }
+        }
+
+        for (const category of values) {
+          const existing = currentById.get(category.id)!;
+          if ((category.parentId ?? null) !== (existing.parentId ?? null) &&
+            subject.assessments.some(assessment => assessment.categoryId === existing.id)) {
+            return { error: "Move assessments before changing a category that contains them.", status: 409 as const };
+          }
+        }
+
+        const changed = values.filter(category => {
+          const old = currentById.get(category.id)!;
+          return (category.parentId ?? null) !== (old.parentId ?? null) ||
+            category.name !== old.name ||
+            category.weight !== old.weight ||
+            category.conversionBase !== old.conversionBase ||
+            (category.sortOrder !== undefined && category.sortOrder !== old.sortOrder);
+        });
         for (const category of changed) {
-          const existing = subject.categories.find(item => item.id === category.id)!;
+          const existing = currentById.get(category.id)!;
           await tx.gradeCategory.update({
             where: { id: category.id },
-            data: { parentId: category.parentId ?? null, name: category.name, weight: category.weight, conversionBase: category.conversionBase, sortOrder: category.sortOrder ?? existing.sortOrder }
+            data: {
+              parentId: category.parentId ?? null,
+              name: category.name,
+              weight: category.weight,
+              conversionBase: category.conversionBase,
+              sortOrder: category.sortOrder ?? existing.sortOrder
+            }
           });
         }
-        await tx.auditEvent.create({ data: { actorId: teacher.id, action: "updated grading category structure, weights, or order", entity: "subject", entityId: subjectId } });
-        return true;
+        if (changed.length) {
+          await tx.auditEvent.create({
+            data: {
+              actorId: teacher.id,
+              action: "updated grading category structure, weights, or order",
+              entity: "subject",
+              entityId: subjectId
+            }
+          });
+        }
+        return { ok: true as const };
       });
-      if (!saved) return NextResponse.json({ error: "The class was submitted before the grading path could be saved. Recall it to Draft and retry." }, { status: 409 });
+
+      if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });
+      return NextResponse.json({ ok: true });
+    } catch (error) {
+      if (error instanceof SchoolPrincipalContextError) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      throw error;
     }
-    return NextResponse.json({ ok: true });
   }
+
   return NextResponse.json({ error: "Unsupported update." }, { status: 400 });
 }
 
