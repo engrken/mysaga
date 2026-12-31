@@ -293,3 +293,29 @@ test("roster removal, restoration and school-admin entitlement changes advance t
   assert.match(administrators, /sessionVersion: teacher\.sessionVersion/);
   assert.match(administrators, /sessionVersion: \{ increment: 1 \}/);
 });
+
+
+test("teacher grading-template replacement is bound to the signed principal and locked subject snapshot", () => {
+  const route = read("src/app/api/teacher/subjects/[subjectId]/route.ts");
+  const start = route.indexOf('if (["LECTURE_ONLY", "LABORATORY_ONLY", "LECTURE_LAB", "LECTURE_LAB_60_40"].includes(input.gradingTemplate))');
+  const end = route.indexOf('if ("remark" in input)', start);
+  assert.ok(start >= 0 && end > start, "grading-template branch must remain independently identifiable");
+  const branch = route.slice(start, end);
+
+  assert.match(branch, /withSchoolPrincipalContextTransaction/);
+  assert.match(branch, /sessionVersion: teacher\\.sessionVersion/);
+  assert.match(branch, /lockSubjectAndReadGradeStatus\\(tx, subjectId, teacher\\.id, teacher\\.schoolId\\)/);
+  assert.match(branch, /tx\\.subject\\.findFirst/);
+  assert.match(branch, /tx\\.gradeCategory\\.update/);
+  assert.match(branch, /tx\\.gradeCategory\\.create/);
+  assert.match(branch, /tx\\.assessment\\.update/);
+  assert.match(branch, /tx\\.auditEvent\\.create/);
+  assert.match(branch, /const visited = new Set<string>\\(\\)/);
+  assert.doesNotMatch(branch, /\\bprisma\\s*\\./);
+  assert.doesNotMatch(branch, /ownedSubjectForMutation/);
+
+  assert.ok(branch.indexOf("withSchoolPrincipalContextTransaction") < branch.indexOf("lockSubjectAndReadGradeStatus"));
+  assert.ok(branch.indexOf("lockSubjectAndReadGradeStatus") < branch.indexOf("tx.subject.findFirst"));
+  assert.ok(branch.indexOf("tx.subject.findFirst") < branch.indexOf("tx.gradeCategory.update"));
+  assert.ok(branch.indexOf("tx.assessment.update") < branch.indexOf("tx.auditEvent.create"));
+});
