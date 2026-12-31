@@ -464,3 +464,8 @@ The student and teacher Drive attachment verification endpoints now enforce same
 
 - The broad teacher-owned subject snapshot is now loaded only within the three still-unconverted PATCH branches: grading-template replacement, assessment bulk edits and category-tree edits. Converted operations no longer perform an unnecessary root-Prisma preflight.
 - These three branches remain open; do not mark the PATCH handler fully transaction-scoped until their reads and writes are moved into the signed principal transaction.
+
+
+## 2026-12-31 follow-up — Teacher grading-template replacement transaction
+
+The grading-template replacement operation in `PATCH /api/teacher/subjects/[subjectId]` has been moved to `withSchoolPrincipalContextTransaction`. It now validates the signed `sessionVersion`, locks the exact teacher/school Subject row, fetches its current category and assessment graph through the transaction client, and applies category replacement, assessment reassignment and the audit event in that same transaction. The branch no longer uses `ownedSubjectForMutation` or root Prisma. A source-contract test was added. The separate assessment-bulk-edit and category-tree-edit branches in this handler still use the legacy preflight/write pattern and remain open. No validation was run.
