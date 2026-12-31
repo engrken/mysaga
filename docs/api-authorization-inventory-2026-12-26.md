@@ -358,3 +358,9 @@ This closes the source-level gap where the account could be disabled or removed 
 Access-token refresh is an external provider round-trip, so its result is now persisted only after a fresh school-context transaction. The callback rechecks the Student row, school lifecycle and active removal status, reloads the exact connection and then uses a conditional update bound to the connection ID, tenant/student, Google subject, expected refresh-token ciphertext and previous expiry. A concurrent refresh that commits first causes a stale compare-and-set to miss; the callback then returns the newer token from the still-matching connection or fails closed if the connection changed/disappeared. No root Prisma write remains in the refresh function.
 
 This is application/source coverage only. It does not revoke Google-side grants and does not claim that already-authorized in-flight file requests are forcibly aborted.
+
+## 2026-12-31 — Google class-invitation OAuth transaction authorization
+
+The final Google class-invitation callback now runs in `withPublicGoogleClassInvitationContextTransaction`, which binds the invitation digest, school ID, verified Google email and normalized Student ID for the full writable transaction. School and invitation Subject rows are locked and revalidated, the approved StudentDirectory row is locked, and the exact matching/created User is locked before identity writes. The callback adds the exact User ID context before GoogleIdentity reads/upsert and enrollment; the User update is conditional on same school, role, Student ID, email and non-disabled status and checks the one-row result.
+
+This is a transaction-context/source hardening improvement, not Production RLS evidence. The base branch still predates the account `sessionVersion` schema on PR #416; after the ordered restack, carry the generation into the OAuth state/callback so revocation during an external Google round-trip also fails closed.
