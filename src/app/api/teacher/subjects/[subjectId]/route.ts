@@ -5,7 +5,6 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { isCrossOriginMutation } from "@/lib/request-origin";
 import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
-import { prisma } from "@/lib/prisma";
 import {
   SchoolPrincipalContextError,
   withSchoolPrincipalContextTransaction,
@@ -49,20 +48,6 @@ async function lockSubjectAndReadGradeStatus(tx: Prisma.TransactionClient, subje
 
 async function lockDraftSubject(tx: Prisma.TransactionClient, subjectId: string, teacherId: string, schoolId: string): Promise<boolean> {
   return (await lockSubjectAndReadGradeStatus(tx, subjectId, teacherId, schoolId)) === "DRAFT";
-}
-async function ownedSubjectForMutation(subjectId: string, teacherId: string, schoolId: string) {
-  return prisma.subject.findFirst({
-    where: { id: subjectId, teacherId, schoolId },
-    include: {
-      categories: { orderBy: { sortOrder: "asc" } },
-      gradeBands: { orderBy: { sortOrder: "asc" } },
-      assessments: { orderBy: [{ categoryId: "asc" }, { sortOrder: "asc" }, { createdAt: "asc" }], include: { activity: { select: { id: true } }, lmsActivity: { select: { id: true, type: true } } } },
-      enrollments: { select: {
-        id: true, studentName: true, studentNumber: true, studentUserId: true, remarks: true, finalGradeOverride: true,
-        scores: { select: { assessmentId: true, points: true, remark: true } }
-      } }
-    }
-  });
 }
 export async function GET(_request: Request, context: Context) {
   const teacher = await requireRole("TEACHER");
@@ -1381,53 +1366,134 @@ export async function PATCH(request: Request, context: Context) {
     }
   }
   if ("assessmentItems" in input) {
-  const subject = await ownedSubjectForMutation(subjectId, teacher.id, teacher.schoolId);
-  if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
-    const parsed = assessmentUpdatesSchema.safeParse(input); if (!parsed.success) return NextResponse.json({ error: "Check assessment names, maximum points, and item weights." }, { status: 400 });
+    const parsed = assessmentUpdatesSchema.safeParse(input);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Check assessment names, maximum points, and item weights." }, { status: 400 });
+    }
     const items = parsed.data.assessmentItems;
-    if (items.length !== subject.assessments.length || new Set(items.map(item => item.id)).size !== items.length || items.some(item => !subject.assessments.some(existing => existing.id === item.id))) return NextResponse.json({ error: "The assessment list changed. Refresh and try again." }, { status: 409 });
-    if (items.some(item => !subject.categories.some(category => category.id === item.categoryId) || subject.categories.some(category => category.parentId === item.categoryId))) return NextResponse.json({ error: "Choose a leaf category for every assessment item." }, { status: 400 });
-    for (const item of items.filter(value => value.title.toLocaleLowerCase().startsWith("attendance ·"))) {
-      const weekday = item.dueDate ? weekdayFromDate(item.dueDate.slice(0, 10)) : null;
-      if (weekday === null) return NextResponse.json({ error: `Choose a date for ${item.title}.` }, { status: 400 });
-      if (!subject.categories.some(category => category.id === item.categoryId && category.name.toLocaleLowerCase().includes("attendance"))) return NextResponse.json({ error: "Attendance days must use a category whose name includes Attendance." }, { status: 400 });
-      if (!scheduleWeekdays(subject.schedule).includes(weekday) && (item.scheduleOverrideReason || "").trim().length < 4) return NextResponse.json({ error: `${item.title} is outside the class schedule. Add a make-up class reason or select a scheduled day.` }, { status: 400 });
-    }
-    const attendanceDates = items.filter(item => item.title.toLocaleLowerCase().startsWith("attendance ·")).map(item => item.dueDate?.slice(0, 10));
-    if (attendanceDates.some((date, index) => date && attendanceDates.indexOf(date) !== index)) return NextResponse.json({ error: "Only one attendance day can be recorded per date." }, { status: 409 });
-    if (items.some(item => item.maxScore < Math.max(0, ...subject.enrollments.flatMap(enrollment => enrollment.scores.filter(score => score.assessmentId === item.id).map(score => score.points ?? 0))))) return NextResponse.json({ error: "Perfect score cannot be lower than a score already entered." }, { status: 400 });
-    // An onBlur edit usually changes a single row. Do not send up to 200
-    // identical UPDATE statements to Neon on each edit.
-    const existingById = new Map(subject.assessments.map(item => [item.id, item]));
-    const changedWeightCategories = new Set<string>();
-    for (const item of items) {
-      const previous = existingById.get(item.id)!;
-      if (item.categoryId !== previous.categoryId || (item.weight ?? null) !== previous.weight) {
-        changedWeightCategories.add(item.categoryId);
-        changedWeightCategories.add(previous.categoryId);
-      }
-    }
-    for (const categoryId of changedWeightCategories) {
-      if (mixesAssessmentWeights(items.filter(item => item.categoryId === categoryId))) {
-        return NextResponse.json({ error: "Use item weights for every assessment in a category, or leave all item weights blank." }, { status: 400 });
-      }
-    }
-    const changed = items.filter(item => {
-      const previous = existingById.get(item.id)!;
-      return item.categoryId !== previous.categoryId || item.title !== previous.title ||
-        item.maxScore !== previous.maxScore || (item.weight ?? null) !== (previous.weight ?? null) ||
-        (item.dueDate?.slice(0, 10) || null) !== (previous.dueDate?.toISOString().slice(0, 10) || null) ||
-        (item.scheduleOverrideReason || null) !== (previous.scheduleOverrideReason || null) ||
-        (item.attendanceType || null) !== (previous.attendanceType || null) ||
-        (item.sortOrder !== undefined && item.sortOrder !== previous.sortOrder);
-    });
-    if (changed.length) {
-      const synchronized = await prisma.$transaction(async tx => {
-        if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) {
-          return { error: "The class was submitted before assessment changes could be saved. Recall it to Draft and retry." };
+
+    try {
+      const result = await withSchoolPrincipalContextTransaction({
+        id: teacher.id,
+        schoolId: teacher.schoolId,
+        role: "TEACHER",
+        sessionVersion: teacher.sessionVersion,
+        isDemo: teacher.isDemo
+      }, async tx => {
+        const gradeStatus = await lockSubjectAndReadGradeStatus(tx, subjectId, teacher.id, teacher.schoolId);
+        if (!gradeStatus) return { error: "Subject not found.", status: 404 as const };
+        if (gradeStatus !== "DRAFT") {
+          return { error: "The class was submitted before assessment changes could be saved. Recall it to Draft and retry.", status: 409 as const };
         }
-        // Validate LMS quiz score changes before writing anything. Assessment ID
-        // is the stable one-to-one link; titles are editable display labels.
+
+        // The complete assessment/category/score snapshot is loaded only
+        // after the signed principal generation and subject row are locked.
+        const subject = await tx.subject.findFirst({
+          where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
+          select: {
+            schedule: true,
+            categories: { select: { id: true, name: true, parentId: true } },
+            assessments: {
+              orderBy: [{ categoryId: "asc" }, { sortOrder: "asc" }, { createdAt: "asc" }],
+              select: {
+                id: true,
+                categoryId: true,
+                title: true,
+                maxScore: true,
+                weight: true,
+                dueDate: true,
+                scheduleOverrideReason: true,
+                attendanceType: true,
+                sortOrder: true,
+                activity: { select: { id: true } },
+                lmsActivity: { select: { id: true, type: true } }
+              }
+            },
+            enrollments: {
+              select: {
+                scores: { select: { assessmentId: true, points: true } }
+              }
+            }
+          }
+        });
+        if (!subject) return { error: "Subject not found.", status: 404 as const };
+
+        if (items.length !== subject.assessments.length ||
+          new Set(items.map(item => item.id)).size !== items.length ||
+          items.some(item => !subject.assessments.some(existing => existing.id === item.id))) {
+          return { error: "The assessment list changed. Refresh and try again.", status: 409 as const };
+        }
+        if (items.some(item =>
+          !subject.categories.some(category => category.id === item.categoryId) ||
+          subject.categories.some(category => category.parentId === item.categoryId)
+        )) {
+          return { error: "Choose a leaf category for every assessment item.", status: 400 as const };
+        }
+
+        for (const item of items.filter(value => value.title.toLocaleLowerCase().startsWith("attendance ·"))) {
+          const weekday = item.dueDate ? weekdayFromDate(item.dueDate.slice(0, 10)) : null;
+          if (weekday === null) {
+            return { error: "Choose a date for " + item.title + ".", status: 400 as const };
+          }
+          if (!subject.categories.some(category =>
+            category.id === item.categoryId && category.name.toLocaleLowerCase().includes("attendance")
+          )) {
+            return { error: "Attendance days must use a category whose name includes Attendance.", status: 400 as const };
+          }
+          if (!scheduleWeekdays(subject.schedule).includes(weekday) &&
+            (item.scheduleOverrideReason || "").trim().length < 4) {
+            return {
+              error: item.title + " is outside the class schedule. Add a make-up class reason or select a scheduled day.",
+              status: 400 as const
+            };
+          }
+        }
+
+        const attendanceDates = items
+          .filter(item => item.title.toLocaleLowerCase().startsWith("attendance ·"))
+          .map(item => item.dueDate?.slice(0, 10));
+        if (attendanceDates.some((date, index) => date && attendanceDates.indexOf(date) !== index)) {
+          return { error: "Only one attendance day can be recorded per date.", status: 409 as const };
+        }
+        if (items.some(item => item.maxScore < Math.max(0, ...subject.enrollments.flatMap(enrollment =>
+          enrollment.scores.filter(score => score.assessmentId === item.id).map(score => score.points ?? 0)
+        )))) {
+          return { error: "Perfect score cannot be lower than a score already entered.", status: 400 as const };
+        }
+
+        // An onBlur edit usually changes a single row. Do not send up to 200
+        // identical UPDATE statements to the database on each edit.
+        const existingById = new Map(subject.assessments.map(item => [item.id, item]));
+        const changedWeightCategories = new Set<string>();
+        for (const item of items) {
+          const previous = existingById.get(item.id)!;
+          if (item.categoryId !== previous.categoryId || (item.weight ?? null) !== previous.weight) {
+            changedWeightCategories.add(item.categoryId);
+            changedWeightCategories.add(previous.categoryId);
+          }
+        }
+        for (const categoryId of changedWeightCategories) {
+          if (mixesAssessmentWeights(items.filter(item => item.categoryId === categoryId))) {
+            return {
+              error: "Use item weights for every assessment in a category, or leave all item weights blank.",
+              status: 400 as const
+            };
+          }
+        }
+
+        const changed = items.filter(item => {
+          const previous = existingById.get(item.id)!;
+          return item.categoryId !== previous.categoryId || item.title !== previous.title ||
+            item.maxScore !== previous.maxScore || (item.weight ?? null) !== (previous.weight ?? null) ||
+            (item.dueDate?.slice(0, 10) || null) !== (previous.dueDate?.toISOString().slice(0, 10) || null) ||
+            (item.scheduleOverrideReason || null) !== (previous.scheduleOverrideReason || null) ||
+            (item.attendanceType || null) !== (previous.attendanceType || null) ||
+            (item.sortOrder !== undefined && item.sortOrder !== previous.sortOrder);
+        });
+        if (!changed.length) return { ok: true as const };
+
+        // Validate linked LMS quiz score changes before writing anything.
+        // Assessment ID is the stable one-to-one link; titles are display labels.
         const quizQuestionUpdates = new Map<string, Array<{ id: string; points: number }>>();
         for (const item of changed) {
           const previous = existingById.get(item.id)!;
@@ -1443,18 +1509,30 @@ export async function PATCH(request: Request, context: Context) {
             }
           });
           if (!quiz || !quiz.questions.length) {
-            return { error: "The linked LMS quiz has no editable questions. Update its questions in Learning Management before changing its perfect score." };
+            return {
+              error: "The linked LMS quiz has no editable questions. Update its questions in Learning Management before changing its perfect score.",
+              status: 409 as const
+            };
           }
           if (quiz.attempts.length) {
-            return { error: "The linked LMS quiz already has a student attempt. Its perfect score can only be changed before the first attempt so previously recorded grades remain accurate." };
+            return {
+              error: "The linked LMS quiz already has a student attempt. Its perfect score can only be changed before the first attempt so previously recorded grades remain accurate.",
+              status: 409 as const
+            };
           }
           if (quiz.questionPoolSize !== null && quiz.questionPoolSize < quiz.questions.length) {
-            return { error: "This LMS quiz uses a randomized question pool. Change its question points in Learning Management so every possible question set retains the intended perfect score." };
+            return {
+              error: "This LMS quiz uses a randomized question pool. Change its question points in Learning Management so every possible question set retains the intended perfect score.",
+              status: 409 as const
+            };
           }
 
           const currentTotal = quiz.questions.reduce((sum, question) => sum + question.points, 0);
           if (!Number.isFinite(currentTotal) || currentTotal <= 0) {
-            return { error: "The linked LMS quiz has an invalid question-point total. Correct its question points before changing the perfect score." };
+            return {
+              error: "The linked LMS quiz has an invalid question-point total. Correct its question points before changing the perfect score.",
+              status: 409 as const
+            };
           }
 
           let allocated = 0;
@@ -1466,7 +1544,10 @@ export async function PATCH(request: Request, context: Context) {
             return { id: question.id, points };
           });
           if (scaled.some(question => !Number.isFinite(question.points) || question.points < 0)) {
-            return { error: "The requested perfect score cannot be distributed across the linked LMS quiz questions." };
+            return {
+              error: "The requested perfect score cannot be distributed across the linked LMS quiz questions.",
+              status: 409 as const
+            };
           }
           quizQuestionUpdates.set(item.id, scaled);
         }
@@ -1494,7 +1575,7 @@ export async function PATCH(request: Request, context: Context) {
               dueDate: nextDueDate,
               scheduleOverrideReason: item.scheduleOverrideReason || null,
               attendanceType: item.attendanceType || null,
-              sortOrder: item.sortOrder ?? existingById.get(item.id)!.sortOrder
+              sortOrder: item.sortOrder ?? previous.sortOrder
             }
           });
 
@@ -1541,11 +1622,12 @@ export async function PATCH(request: Request, context: Context) {
         return { ok: true as const };
       });
 
-      if ("error" in synchronized) {
-        return NextResponse.json({ error: synchronized.error }, { status: 409 });
-      }
+      if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });
+      return NextResponse.json({ ok: true });
+    } catch (error) {
+      if (error instanceof SchoolPrincipalContextError) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      throw error;
     }
-    return NextResponse.json({ ok: true });
   }
   if ("gradeBands" in input) {
     const parsed = bandsSchema.safeParse(input);
