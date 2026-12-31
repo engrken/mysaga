@@ -229,3 +229,25 @@ test("security remediation validator is branch-scoped, manual, read-only and non
   assert.doesNotMatch(workflow, /contents:\s*write|git push/);
   assert.match(workflow, /npm install --package-lock-only[\s\S]*git diff --exit-code -- package-lock\.json/);
 });
+
+test("account-wide session revocation takes an exclusive User lock before validating password and incrementing generation", () => {
+  const context = read("src/lib/tenant-context.ts");
+  const route = read("src/app/api/profile/sessions/revoke/route.ts");
+  const helperStart = context.indexOf("export function withSchoolPrincipalContextForUpdateTransaction");
+  const helperEnd = context.indexOf("type SelectOnlyPrismaDelegate", helperStart);
+  assert.ok(helperStart >= 0 && helperEnd > helperStart, "exclusive principal transaction helper must remain a bounded API");
+  const helper = context.slice(helperStart, helperEnd);
+  assert.match(helper, /runWithValidatedSchoolPrincipal\(transaction, principal, operation, true\)/);
+  const validatorStart = context.indexOf("async function runWithValidatedSchoolPrincipal");
+  const validatorEnd = context.indexOf("export function withSchoolPrincipalContextInTransaction", validatorStart);
+  const validator = context.slice(validatorStart, validatorEnd);
+  assert.match(validator, /lockUserForUpdate/);
+  assert.match(validator, /FOR UPDATE/);
+  assert.match(validator, /FOR SHARE/);
+  assert.match(route, /withSchoolPrincipalContextForUpdateTransaction\(principal/);
+  assert.ok(route.indexOf("withSchoolPrincipalContextForUpdateTransaction(principal") <
+    route.indexOf("bcrypt.compare(parsed.data.currentPassword"));
+  assert.ok(route.indexOf("bcrypt.compare(parsed.data.currentPassword") <
+    route.indexOf("sessionVersion: \{ increment: 1 \}"));
+  assert.match(route, /transaction\.auditEvent\.create/);
+});
