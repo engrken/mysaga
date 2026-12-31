@@ -1,3 +1,11 @@
+## 2026-12-31 — Account generation also covers administrative entitlement and roster transitions
+
+- Student roster removal and restoration now increment the affected student's `sessionVersion` together with disabled/verification/identity timestamp changes; each conditional update binds the version obtained from the row lock.
+- School administrator appointment/removal now increments the target teacher's `sessionVersion` and requires the expected current version in the conditional update.
+- These controls close the stale-cookie window after account restoration and privilege changes, using the same generation check already enforced by protected principal transactions.
+- Added source regression assertions covering both student transition increments and school-admin entitlement generation bump.
+- No tests/build/lint, GitHub Actions, database/Neon operations, migration, secret access, R2 operation, deployment or merge was performed.
+
 ## 2026-12-31 — Credential changes advance the account session generation
 
 - Added an atomic `sessionVersion` increment to self-service password change, self-service email change and public password-reset completion.
