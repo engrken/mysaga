@@ -283,8 +283,8 @@ export async function PATCH(request: Request, { params }: Context) {
       if (!removal || removal.restoredAt || removal.removedAt.getTime() !== new Date(parsed.data.updatedAt).getTime()) {
         throw new Error("REMOVAL_CHANGED");
       }
-      const accounts = await tx.$queryRaw<Array<{ id: string }>>`
-        SELECT "id"
+      const accounts = await tx.$queryRaw<Array<{ id: string; sessionVersion: number }>>`
+        SELECT "id", "sessionVersion"
         FROM "User"
         WHERE "schoolId" = ${schoolId}
           AND "role" = 'STUDENT'
@@ -298,7 +298,7 @@ export async function PATCH(request: Request, { params }: Context) {
       });
       if (restored.count !== 1) throw new Error("REMOVAL_CHANGED");
       if (account) {
-        await tx.user.updateMany({
+        const restoredAccount = await tx.user.updateMany({
           where: {
             id: account.id, schoolId, role: "STUDENT",
             sessionVersion: account.sessionVersion
@@ -308,6 +308,7 @@ export async function PATCH(request: Request, { params }: Context) {
             passwordChangedAt: now, sessionVersion: { increment: 1 }
           },
         });
+        if (restoredAccount.count !== 1) throw new Error("REMOVAL_CHANGED");
         await tx.passwordResetToken.deleteMany({ where: { userId: account.id } });
         await tx.emailChangeToken.deleteMany({ where: { userId: account.id } });
         await tx.securityOtp.deleteMany({ where: { userId: account.id } });
