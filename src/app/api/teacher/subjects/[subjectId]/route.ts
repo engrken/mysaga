@@ -1100,74 +1100,151 @@ export async function PATCH(request: Request, context: Context) {
     }
   }
   if (["LECTURE_ONLY", "LABORATORY_ONLY", "LECTURE_LAB", "LECTURE_LAB_60_40"].includes(input.gradingTemplate)) {
-  const subject = await ownedSubjectForMutation(subjectId, teacher.id, teacher.schoolId);
-  if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
-    if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "Recall this class to draft before changing its grading structure." }, { status: 409 });
-    if (subject.assessments.some(item => item.activity)) return NextResponse.json({ error: "The grading template cannot be replaced after graded activities are opened." }, { status: 409 });
     const lectureOnly = input.gradingTemplate === "LECTURE_ONLY";
     const laboratoryOnly = input.gradingTemplate === "LABORATORY_ONLY";
     const legacyTemplate = input.gradingTemplate === "LECTURE_LAB_60_40";
     const lectureWeight = lectureOnly ? 100 : laboratoryOnly ? 0 : input.lectureWeight ?? (legacyTemplate ? 60 : undefined);
     const laboratoryWeight = laboratoryOnly ? 100 : lectureOnly ? 0 : input.laboratoryWeight ?? (legacyTemplate ? 40 : undefined);
-    const validWeights = lectureOnly ? lectureWeight === 100 : laboratoryOnly ? laboratoryWeight === 100 : typeof lectureWeight === "number" && typeof laboratoryWeight === "number" && lectureWeight >= 1 && laboratoryWeight >= 1 && Math.abs(lectureWeight + laboratoryWeight - 100) <= 0.01;
+    const validWeights = lectureOnly ? lectureWeight === 100 : laboratoryOnly ? laboratoryWeight === 100 :
+      typeof lectureWeight === "number" && typeof laboratoryWeight === "number" &&
+      lectureWeight >= 1 && laboratoryWeight >= 1 && Math.abs(lectureWeight + laboratoryWeight - 100) <= 0.01;
     if (typeof lectureWeight !== "number" || typeof laboratoryWeight !== "number" || !validWeights) {
       return NextResponse.json({ error: "Enter Lecture and Laboratory weights that total exactly 100%." }, { status: 400 });
     }
-    const templateSource = lectureOnly ? LECTURE_ONLY_GRADING_TEMPLATE : laboratoryOnly ? LABORATORY_ONLY_GRADING_TEMPLATE : LECTURE_LAB_GRADING_TEMPLATE;
+    const templateSource = lectureOnly ? LECTURE_ONLY_GRADING_TEMPLATE :
+      laboratoryOnly ? LABORATORY_ONLY_GRADING_TEMPLATE : LECTURE_LAB_GRADING_TEMPLATE;
     const template = scaleGradingTemplateWeights(templateSource, { lecture: lectureWeight, laboratory: laboratoryWeight });
-    const categoryById = new Map(subject.categories.map(category => [category.id, category]));
-    const categoryPathFor = (categoryId: string) => {
-      const path: string[] = [];
-      let category = categoryById.get(categoryId);
-      while (category) { path.unshift(category.name); category = category.parentId ? categoryById.get(category.parentId) : undefined; }
-      return path.join(" ").toLocaleLowerCase().replace(/[\s_-]+/g, " ");
-    };
-    const remap = subject.assessments.map(item => {
-      const source = categoryPathFor(item.categoryId);
-      const label = `${source} ${item.title.toLocaleLowerCase()}`.replace(/[\s_-]+/g, " ");
-      const isLab = /\blab(?:oratory)?\b/.test(label);
-      let key: string | null = null;
-      if (isLab && /\b(?:exam|examination|test|practical)\b/.test(label)) key = "laboratory-exam";
-      else if (isLab && /\b(?:exercise|activity|activities)\b/.test(label)) key = "laboratory-exercise";
-      else if (isLab && /\b(?:mid\s*term|finals?)\b/.test(label)) key = "laboratory-exam";
-      else if (/\bprelim(?:inary)?\b/.test(label)) key = "prelim";
-      else if (/\bmid\s*term\b/.test(label)) key = "midterm";
-      else if (/\bfinals?\b/.test(label)) key = "finals";
-      else if (/self evaluation|self eval/.test(label)) key = "self-evaluation";
-      else if (/\bquiz(?:zes)?\b|\bassignments?\b/.test(label)) key = "quizzes-assignments";
-      else if (/\battendance\b|\bparticipation\b/.test(label)) key = "attendance-participation";
-      return { assessmentId: item.id, title: item.title, key };
-    });
-    const templateKeys = new Set<string>(template.map(category => category.key));
-    const unmapped = remap.filter(item => !item.key || !templateKeys.has(item.key));
-    if (unmapped.length) return NextResponse.json({ error: `Could not safely place these assessment items: ${unmapped.map(item => item.title).join(", ")}. Rename or move them to a clear grading category first; no changes were made.` }, { status: 409 });
-    const applied = await prisma.$transaction(async tx => {
-      if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return false;
-      const oldCategoryIds = subject.categories.map(category => category.id);
-      for (const category of subject.categories) await tx.gradeCategory.update({ where: { id: category.id }, data: { name: `__template_replaced_${category.id}` } });
-      const categoryIds = new Map<string, string>();
-      const siblingOrder = new Map<string, number>();
-      for (const category of template) {
-        const parentId = category.parentKey ? categoryIds.get(category.parentKey) : null;
-        if (category.parentKey && !parentId) throw new Error(`Missing template parent: ${category.parentKey}`);
-        const siblingKey = category.parentKey ?? "root";
-        const sortOrder = siblingOrder.get(siblingKey) ?? 0;
-        const created = await tx.gradeCategory.create({ data: { subjectId, parentId: parentId ?? null, name: category.name, weight: category.weight, conversionBase: 70, sortOrder } });
-        categoryIds.set(category.key, created.id);
-        siblingOrder.set(siblingKey, sortOrder + 1);
+
+    try {
+      const result = await withSchoolPrincipalContextTransaction({
+        id: teacher.id,
+        schoolId: teacher.schoolId,
+        role: "TEACHER",
+        sessionVersion: teacher.sessionVersion,
+        isDemo: teacher.isDemo
+      }, async tx => {
+        const gradeStatus = await lockSubjectAndReadGradeStatus(tx, subjectId, teacher.id, teacher.schoolId);
+        if (!gradeStatus) return { kind: "missing" as const };
+        if (gradeStatus !== "DRAFT") return { kind: "locked" as const };
+
+        // Read the category tree and assessment links only after the signed
+        // principal generation and exact subject row have been locked.
+        const subject = await tx.subject.findFirst({
+          where: { id: subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },
+          select: {
+            categories: {
+              orderBy: { sortOrder: "asc" },
+              select: { id: true, name: true, parentId: true }
+            },
+            assessments: {
+              orderBy: [{ categoryId: "asc" }, { sortOrder: "asc" }, { createdAt: "asc" }],
+              select: {
+                id: true,
+                title: true,
+                categoryId: true,
+                activity: { select: { id: true } }
+              }
+            }
+          }
+        });
+        if (!subject) return { kind: "missing" as const };
+        if (subject.assessments.some(item => item.activity)) return { kind: "activity" as const };
+
+        const categoryById = new Map(subject.categories.map(category => [category.id, category]));
+        const categoryPathFor = (categoryId: string) => {
+          const path: string[] = [];
+          let category = categoryById.get(categoryId);
+          const visited = new Set<string>();
+          while (category) {
+            if (visited.has(category.id)) return null;
+            visited.add(category.id);
+            path.unshift(category.name);
+            category = category.parentId ? categoryById.get(category.parentId) : undefined;
+          }
+          return path.join(" ").toLocaleLowerCase().replace(/[\s_-]+/g, " ");
+        };
+        const remap = subject.assessments.map(item => {
+          const categoryPath = categoryPathFor(item.categoryId);
+          if (categoryPath === null) return { assessmentId: item.id, title: item.title, key: null as string | null };
+          const label = (categoryPath + " " + item.title.toLocaleLowerCase()).replace(/[\s_-]+/g, " ");
+          const isLab = /\blab(?:oratory)?\b/.test(label);
+          let key: string | null = null;
+          if (isLab && /\b(?:exam|examination|test|practical)\b/.test(label)) key = "laboratory-exam";
+          else if (isLab && /\b(?:exercise|activity|activities)\b/.test(label)) key = "laboratory-exercise";
+          else if (isLab && /\b(?:mid\s*term|finals?)\b/.test(label)) key = "laboratory-exam";
+          else if (/\bprelim(?:inary)?\b/.test(label)) key = "prelim";
+          else if (/\bmid\s*term\b/.test(label)) key = "midterm";
+          else if (/\bfinals?\b/.test(label)) key = "finals";
+          else if (/self evaluation|self eval/.test(label)) key = "self-evaluation";
+          else if (/\bquiz(?:zes)?\b|\bassignments?\b/.test(label)) key = "quizzes-assignments";
+          else if (/\battendance\b|\bparticipation\b/.test(label)) key = "attendance-participation";
+          return { assessmentId: item.id, title: item.title, key };
+        });
+        const templateKeys = new Set<string>(template.map(category => category.key));
+        const unmapped = remap.filter(item => !item.key || !templateKeys.has(item.key));
+        if (unmapped.length) return { kind: "unmapped" as const, titles: unmapped.map(item => item.title) };
+
+        const oldCategoryIds = subject.categories.map(category => category.id);
+        for (const category of subject.categories) {
+          await tx.gradeCategory.update({
+            where: { id: category.id },
+            data: { name: "__template_replaced_" + category.id }
+          });
+        }
+        const categoryIds = new Map<string, string>();
+        const siblingOrder = new Map<string, number>();
+        for (const category of template) {
+          const parentId = category.parentKey ? categoryIds.get(category.parentKey) : null;
+          if (category.parentKey && !parentId) throw new Error("Missing template parent: " + category.parentKey);
+          const siblingKey = category.parentKey ?? "root";
+          const sortOrder = siblingOrder.get(siblingKey) ?? 0;
+          const created = await tx.gradeCategory.create({
+            data: {
+              subjectId,
+              parentId: parentId ?? null,
+              name: category.name,
+              weight: category.weight,
+              conversionBase: 70,
+              sortOrder
+            }
+          });
+          categoryIds.set(category.key, created.id);
+          siblingOrder.set(siblingKey, sortOrder + 1);
+        }
+        for (const item of remap) {
+          const categoryId = item.key ? categoryIds.get(item.key) : null;
+          if (!categoryId) throw new Error("Missing template category for assessment: " + item.title);
+          await tx.assessment.update({ where: { id: item.assessmentId }, data: { categoryId } });
+        }
+        if (oldCategoryIds.length) {
+          await tx.gradeCategory.deleteMany({ where: { subjectId, id: { in: oldCategoryIds } } });
+        }
+        const action = lectureOnly ? "applied lecture-only grading template" :
+          laboratoryOnly ? "applied laboratory-only grading template" :
+          "applied Lecture " + lectureWeight + "% / Laboratory " + laboratoryWeight + "% grading template";
+        await tx.auditEvent.create({
+          data: { actorId: teacher.id, action, entity: "subject", entityId: subjectId }
+        });
+        return { kind: "applied" as const };
+      });
+
+      if (result.kind === "missing") return NextResponse.json({ error: "Subject not found" }, { status: 404 });
+      if (result.kind === "locked") {
+        return NextResponse.json({ error: "Recall this class to draft before changing its grading structure." }, { status: 409 });
       }
-      for (const item of remap) {
-        const categoryId = item.key ? categoryIds.get(item.key) : null;
-        if (!categoryId) throw new Error(`Missing template category for assessment: ${item.title}`);
-        await tx.assessment.update({ where: { id: item.assessmentId }, data: { categoryId } });
+      if (result.kind === "activity") {
+        return NextResponse.json({ error: "The grading template cannot be replaced after graded activities are opened." }, { status: 409 });
       }
-      if (oldCategoryIds.length) await tx.gradeCategory.deleteMany({ where: { subjectId, id: { in: oldCategoryIds } } });
-      const action = lectureOnly ? "applied lecture-only grading template" : laboratoryOnly ? "applied laboratory-only grading template" : `applied Lecture ${lectureWeight}% / Laboratory ${laboratoryWeight}% grading template`;
-      await tx.auditEvent.create({ data: { actorId: teacher.id, action, entity: "subject", entityId: subjectId } });
-      return true;
-    });
-    if (!applied) return NextResponse.json({ error: "The class was submitted before the grading template could be applied. Recall it to Draft and retry." }, { status: 409 });
-    return NextResponse.json({ ok: true });
+      if (result.kind === "unmapped") {
+        return NextResponse.json({
+          error: "Could not safely place these assessment items: " + result.titles.join(", ") + ". Rename or move them to a clear grading category first; no changes were made."
+        }, { status: 409 });
+      }
+      return NextResponse.json({ ok: true });
+    } catch (error) {
+      if (error instanceof SchoolPrincipalContextError) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      throw error;
+    }
   }
   if ("remark" in input) {
     const parsed = remarkSchema.safeParse(input);
