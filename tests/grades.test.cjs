@@ -920,18 +920,18 @@ test("roster deletion serializes Google Chat removal with the Draft check and de
   assert.ok(start >= 0 && end > start);
   const handler = route.slice(start, end);
 
-  const transactionStart = handler.indexOf("deleted = await prisma.$transaction");
+  const transactionStart = handler.indexOf("deleted = await withSchoolPrincipalContextTransaction");
   const lock = handler.indexOf("lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)", transactionStart);
   const enrollmentRead = handler.indexOf("tx.enrollment.findFirst", lock);
   const chatRemoval = handler.indexOf("removeGoogleChatEnrollment(currentEnrollment.id, teacher.schoolId)", lock);
   const enrollmentDelete = handler.indexOf("tx.enrollment.deleteMany", lock);
   const auditWrite = handler.indexOf("tx.auditEvent.create", enrollmentDelete);
-  const transactionEnd = handler.indexOf("}, { timeout: 20000 });", enrollmentDelete);
+  const transactionEnd = handler.indexOf("});", enrollmentDelete);
   const driveCleanup = handler.indexOf("reconcileGoogleDrivePermissionEntitlements", transactionEnd);
 
   assert.ok(transactionStart >= 0);
   assert.ok(lock > transactionStart);
-  assert.match(handler, /\}, \{ timeout: 20000 \}\);/);
+  assert.match(handler, /await withSchoolPrincipalContextTransaction\([\s\S]*?\}, async tx =>/);
   assert.ok(enrollmentRead > lock);
   assert.ok(chatRemoval > enrollmentRead && chatRemoval < enrollmentDelete);
   assert.ok(enrollmentDelete < auditWrite && auditWrite < transactionEnd);
