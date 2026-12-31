@@ -341,7 +341,9 @@ test("Edit Components saves update the active class and optionally the teacher d
   assert.match(portal, /componentSaving==="default"/);
   assert.match(portal, /componentSaving==="class"/);
   assert.match(subjectRoute, /saveAsDefault: z\.boolean\(\)\.optional\(\)\.default\(false\)/);
-  assert.match(subjectRoute, /await prisma\.\$transaction\(async tx =>/);
+  assert.match(subjectRoute, /withSchoolPrincipalContextTransaction/);
+  assert.match(subjectRoute, /sessionVersion: teacher\.sessionVersion/);
+  assert.match(subjectRoute, /FOR UPDATE/);
   assert.match(subjectRoute, /if \(parsed\.data\.saveAsDefault\)[\s\S]*tx\.user\.update/);
   assert.match(subjectRoute, /tx\.subject\.update[\s\S]*tx\.auditEvent\.create/);
   assert.match(profileRoute, /displayed weights do not need to total 100%/);
