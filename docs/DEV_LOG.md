@@ -1,3 +1,10 @@
+## 2026-12-31 — Student Google Drive token refresh uses tenant-checked compare-and-set
+
+- Moved the post-refresh access-token write from root Prisma into a school-context transaction.
+- Before persistence the refresh path revalidates the active, verified Student and active school, checks that no active student-removal record exists, and confirms the exact connection ID, school, student and Google subject still match.
+- The update uses compare-and-set predicates for the expected refresh token and prior access-token expiry. If another request refreshed first, the later request reads and returns the newer persisted token instead of overwriting it.
+- Added source regression coverage for provider call → tenant transaction → account/connection check → conditional update → concurrent-refresh fallback.
+- No tests/build/Neon or Production database operation, Google grant modification, secret access, deployment or merge was performed. The #418 branch still requires #416 session-generation integration before claiming generation-bound OAuth state.
 ## 2026-12-31 — Student Google Drive OAuth persistence revalidates live tenant authority
 
 - Replaced the callback's root-Prisma student/connection preflight and final upsert with school-context transactions.
