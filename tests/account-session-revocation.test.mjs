@@ -333,6 +333,8 @@ test("teacher grading-category edits use a generation-bound subject snapshot and
     "lockSubjectAndReadGradeStatus(tx, subjectId, teacher.id, teacher.schoolId)",
     "tx.subject.findFirst",
     "tx.gradeCategory.update",
+    "values.length !== subject.categories.length",
+    "subject.categories.some(category => !byId.has(category.id))",
     "tx.auditEvent.create"
   ]) assert.ok(branch.includes(required), "category-tree branch must contain " + required);
   assert.equal(branch.includes("prisma."), false);
