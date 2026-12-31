@@ -1,3 +1,11 @@
+## 2026-12-31 — Self-service account-row writes share the exclusive lock with revocation
+
+- Moved the final self-service User-row mutations in profile details, profile media, password change, and email change to `withSchoolPrincipalContextForUpdateTransaction`.
+- Left preflight reads and OTP-attempt counters on their existing shared transaction path; only code that mutates the authenticated User row takes the stronger lock.
+- Required the signed `sessionVersion` in the exclusive helper's type contract.
+- Added regression assertions for the helper's required generation and all four account-row mutation call sites.
+- No tests/build/Actions, database operations, migration, secret retrieval, R2, deployment or merge was performed.
+
 ## 2026-12-31 — Account-wide session revocation serialized with an exclusive principal lock
 
 - Added `withSchoolPrincipalContextForUpdateTransaction`, a narrowly scoped school-principal transaction that locks the User authority row with `FOR UPDATE` before protected account-security mutations.
