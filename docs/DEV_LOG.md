@@ -1,3 +1,10 @@
+## 2026-12-31 — Google class-invitation callback now uses exact public tenant/user contexts
+
+- Replaced the plain root `prisma.$transaction` in `completeGoogleClassInvitationOAuth` with `withPublicGoogleClassInvitationContextTransaction`, binding the signed invitation hash, school, verified Google email and normalized Student ID for the entire account/identity/enrollment transaction.
+- The callback now locks the exact School and invitation Subject rows with `FOR SHARE`, evaluates invitation expiry after acquiring those locks, locks the approved StudentDirectory row with `FOR UPDATE`, and locks/revalidates the exact Student User row with `FOR UPDATE`.
+- After resolving/creating the account, it installs the exact User ID context before GoogleIdentity reads/writes and enrollment. The conditional User update checks role, school, Student ID, email and active status and requires exactly one updated row.
+- Added a source regression for tenant/user context, row-lock order, fresh invitation timestamp and no root transaction escape.
+- This #418 branch still predates #416's sessionVersion schema. The final stack must integrate generation-bearing OAuth state and principal checks from #416 before claiming account-wide session-revocation coverage. No tests/build/Neon/Production DB, Google provider grant, deployment or merge was performed.
 ## 2026-12-31 — Student Google Drive token refresh uses tenant-checked compare-and-set
 
 - Moved the post-refresh access-token write from root Prisma into a school-context transaction.
