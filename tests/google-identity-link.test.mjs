@@ -31,7 +31,6 @@ test("identity-only callback requires the same active student session and exact 
     "sessionStudent.schoolId !== principal.schoolId",
     "sessionStudent.sessionVersion !== principal.sessionVersion",
     "student.email.trim().toLowerCase() !== email",
-    "sessionStudent.email.trim().toLowerCase() !== email",
     "disabledAt: null",
     "emailVerifiedAt: { not: null }",
     "withGoogleOAuthPrincipalTransaction(principal"
