@@ -301,25 +301,24 @@ test("teacher grading-template replacement is bound to the signed principal and 
   const end = route.indexOf('if ("remark" in input)', start);
   assert.ok(start >= 0 && end > start, "grading-template branch must remain independently identifiable");
   const branch = route.slice(start, end);
-
-  assert.match(branch, /withSchoolPrincipalContextTransaction/);
-  assert.match(branch, /sessionVersion: teacher\\.sessionVersion/);
-  assert.match(branch, /lockSubjectAndReadGradeStatus\\(tx, subjectId, teacher\\.id, teacher\\.schoolId\\)/);
-  assert.match(branch, /tx\\.subject\\.findFirst/);
-  assert.match(branch, /tx\\.gradeCategory\\.update/);
-  assert.match(branch, /tx\\.gradeCategory\\.create/);
-  assert.match(branch, /tx\\.assessment\\.update/);
-  assert.match(branch, /tx\\.auditEvent\\.create/);
-  assert.match(branch, /const visited = new Set<string>\\(\\)/);
-  assert.doesNotMatch(branch, /\\bprisma\\s*\\./);
-  assert.doesNotMatch(branch, /ownedSubjectForMutation/);
-
+  for (const required of [
+    "withSchoolPrincipalContextTransaction",
+    "sessionVersion: teacher.sessionVersion",
+    "lockSubjectAndReadGradeStatus(tx, subjectId, teacher.id, teacher.schoolId)",
+    "tx.subject.findFirst",
+    "tx.gradeCategory.update",
+    "tx.gradeCategory.create",
+    "tx.assessment.update",
+    "tx.auditEvent.create",
+    "const visited = new Set<string>()"
+  ]) assert.ok(branch.includes(required), "grading-template branch must contain " + required);
+  assert.equal(branch.includes("prisma."), false);
+  assert.equal(branch.includes("ownedSubjectForMutation"), false);
   assert.ok(branch.indexOf("withSchoolPrincipalContextTransaction") < branch.indexOf("lockSubjectAndReadGradeStatus"));
   assert.ok(branch.indexOf("lockSubjectAndReadGradeStatus") < branch.indexOf("tx.subject.findFirst"));
   assert.ok(branch.indexOf("tx.subject.findFirst") < branch.indexOf("tx.gradeCategory.update"));
   assert.ok(branch.indexOf("tx.assessment.update") < branch.indexOf("tx.auditEvent.create"));
 });
-
 
 test("teacher grading-category edits use a generation-bound subject snapshot and transaction client", () => {
   const route = read("src/app/api/teacher/subjects/[subjectId]/route.ts");
@@ -327,15 +326,16 @@ test("teacher grading-category edits use a generation-bound subject snapshot and
   const end = route.indexOf('return NextResponse.json({ error: "Unsupported update." }', start);
   assert.ok(start >= 0 && end > start, "category-tree branch must remain independently identifiable");
   const branch = route.slice(start, end);
-
-  assert.match(branch, /withSchoolPrincipalContextTransaction/);
-  assert.match(branch, /sessionVersion: teacher\\.sessionVersion/);
-  assert.match(branch, /lockSubjectAndReadGradeStatus\\(tx, subjectId, teacher\\.id, teacher\\.schoolId\\)/);
-  assert.match(branch, /tx\\.subject\\.findFirst/);
-  assert.match(branch, /tx\\.gradeCategory\\.update/);
-  assert.match(branch, /tx\\.auditEvent\\.create/);
-  assert.doesNotMatch(branch, /\\bprisma\\s*\\./);
-  assert.doesNotMatch(branch, /ownedSubjectForMutation/);
+  for (const required of [
+    "withSchoolPrincipalContextTransaction",
+    "sessionVersion: teacher.sessionVersion",
+    "lockSubjectAndReadGradeStatus(tx, subjectId, teacher.id, teacher.schoolId)",
+    "tx.subject.findFirst",
+    "tx.gradeCategory.update",
+    "tx.auditEvent.create"
+  ]) assert.ok(branch.includes(required), "category-tree branch must contain " + required);
+  assert.equal(branch.includes("prisma."), false);
+  assert.equal(branch.includes("ownedSubjectForMutation"), false);
 });
 
 test("teacher assessment bulk edits validate and mutate within one generation-bound subject transaction", () => {
@@ -344,19 +344,20 @@ test("teacher assessment bulk edits validate and mutate within one generation-bo
   const end = route.indexOf('if ("gradeBands" in input)', start);
   assert.ok(start >= 0 && end > start, "assessment bulk-edit branch must remain independently identifiable");
   const branch = route.slice(start, end);
-
-  assert.match(branch, /withSchoolPrincipalContextTransaction/);
-  assert.match(branch, /sessionVersion: teacher\\.sessionVersion/);
-  assert.match(branch, /lockSubjectAndReadGradeStatus\\(tx, subjectId, teacher\\.id, teacher\\.schoolId\\)/);
-  assert.match(branch, /tx\\.subject\\.findFirst/);
-  assert.match(branch, /tx\\.lmsQuiz\\.findUnique/);
-  assert.match(branch, /tx\\.assessment\\.update/);
-  assert.match(branch, /tx\\.classActivity\\.update/);
-  assert.match(branch, /tx\\.lmsActivity\\.update/);
-  assert.match(branch, /tx\\.lmsQuizQuestion\\.update/);
-  assert.match(branch, /tx\\.auditEvent\\.create/);
-  assert.doesNotMatch(branch, /\\bprisma\\s*\\./);
-  assert.doesNotMatch(branch, /ownedSubjectForMutation/);
+  for (const required of [
+    "withSchoolPrincipalContextTransaction",
+    "sessionVersion: teacher.sessionVersion",
+    "lockSubjectAndReadGradeStatus(tx, subjectId, teacher.id, teacher.schoolId)",
+    "tx.subject.findFirst",
+    "tx.lmsQuiz.findUnique",
+    "tx.assessment.update",
+    "tx.classActivity.update",
+    "tx.lmsActivity.update",
+    "tx.lmsQuizQuestion.update",
+    "tx.auditEvent.create"
+  ]) assert.ok(branch.includes(required), "assessment bulk-edit branch must contain " + required);
+  assert.equal(branch.includes("prisma."), false);
+  assert.equal(branch.includes("ownedSubjectForMutation"), false);
   assert.ok(branch.indexOf("withSchoolPrincipalContextTransaction") < branch.indexOf("lockSubjectAndReadGradeStatus"));
   assert.ok(branch.indexOf("lockSubjectAndReadGradeStatus") < branch.indexOf("tx.subject.findFirst"));
   assert.ok(branch.indexOf("tx.subject.findFirst") < branch.indexOf("tx.assessment.update"));
