@@ -279,3 +279,15 @@ test("password reset and self-service credential changes increment the account s
   assert.match(reset, /passwordChangedAt: now,\\s*sessionVersion: \\{ increment: 1 \\}/);
   assert.match(reset, /withPublicPasswordResetContextTransaction/);
 });
+
+test("roster removal, restoration and school-admin entitlement changes advance the target session generation", () => {
+  const removals = read("src/app/api/tenant-management/schools/[schoolId]/student-removals/route.ts");
+  const administrators = read("src/app/api/tenant-management/schools/[schoolId]/administrators/route.ts");
+  assert.match(removals, /"disabledAt", "sessionVersion"/);
+  assert.match(removals, /sessionVersion: account\.sessionVersion/);
+  assert.equal([...removals.matchAll(/sessionVersion: \{ increment: 1 \}/g)].length, 2,
+    "both student removal and restore must invalidate existing sessions");
+  assert.match(administrators, /sessionVersion: true/);
+  assert.match(administrators, /sessionVersion: teacher\.sessionVersion/);
+  assert.match(administrators, /sessionVersion: \{ increment: 1 \}/);
+});
