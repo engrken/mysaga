@@ -190,7 +190,7 @@ test("assessed-student deletion counts use real gradebook marks and exclude PEND
     assert.ok(source.includes('remark: { not: "EXCUSED" }'));
     assert.ok(!source.includes("remark: { not: null }"));
   }
-  assert.ok(teacherApi.includes("prisma.score.groupBy"));
+  assert.ok(!teacherApi.includes("prisma.score.groupBy"));
   assert.ok(teacherApi.includes("tx.score.count"));
   assert.ok(lmsApi.includes("tx.score.count"));
 });
@@ -245,7 +245,7 @@ test("Learning Items list and Record Scores disclose the actual assessment categ
   assert.ok(portal.includes("categoryPath(targetCategory, categories)"));
   assert.ok(portal.includes("learningItemRecordMeta(column.item, detail.categories)"));
   assert.ok(portal.includes("learningItemRecordMeta(item, detail.categories)"));
-  assert.ok(portalSubjectDetail.includes("assessments: { orderBy"));
+  assert.match(portalSubjectDetail, /assessments:\s*\{\s*orderBy:/);
 });
 
 test("legacy quiz edits save to the original Class Activities item and protect quizzes with attempts", () => {
