@@ -1,3 +1,11 @@
+## 2026-12-31 — Account-wide session revocation serialized with an exclusive principal lock
+
+- Added `withSchoolPrincipalContextForUpdateTransaction`, a narrowly scoped school-principal transaction that locks the User authority row with `FOR UPDATE` before protected account-security mutations.
+- Kept ordinary session-bound principal operations on `FOR SHARE`; only account-wide session revocation uses the stronger lock. Both preserve User-then-School lock ordering and revalidate the signed `sessionVersion`.
+- Updated the revocation endpoint so password verification, generation increment, and audit event execute after the exclusive principal lock is acquired. Concurrent revoke requests serialize instead of racing shared-lock upgrades.
+- Added source regression coverage for lock mode, route wiring, and the order of lock → password verification → generation increment → audit.
+- No validation commands, GitHub Actions, Neon, production DB, secrets, R2 operations, deployment, or merge were performed. Consolidated testing remains deferred.
+
 ## 2026-12-29 — SAGA Server Action census completed; API authorization inventory remains open
 
 - Queried GitHub code search for the exact `"use server"` directive across the current-main source snapshot; the only result was the audit document itself, not an application source module.
