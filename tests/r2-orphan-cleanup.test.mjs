@@ -172,17 +172,18 @@ test("R2 reference coverage matches every Prisma file-key holder and JSON attach
   const schema = readFileSync(new URL("../prisma/schema.prisma", import.meta.url), "utf8");
   const script = readFileSync(new URL("../scripts/cleanup-r2-orphan-objects.mjs", import.meta.url), "utf8");
   const contentImages = readFileSync(new URL("../src/lib/content-images.ts", import.meta.url), "utf8");
+  const newline = String.fromCharCode(10);
 
-  const models = schema.split("\\nmodel ").slice(1).map(block => {
-    const headerEnd = block.indexOf("\\n");
-    const modelEnd = block.indexOf("\\n}");
+  const models = schema.split(newline + "model ").slice(1).map(block => {
+    const headerEnd = block.indexOf(newline);
+    const modelEnd = block.indexOf(newline + "}");
     return {
-      name: block.slice(0, headerEnd).trim().split(/[ \\t]+/)[0],
+      name: block.slice(0, headerEnd).trim().split(" ")[0],
       body: block.slice(headerEnd, modelEnd < 0 ? undefined : modelEnd)
     };
   });
   const fileKeyModels = models
-    .filter(model => model.body.split("\\n").some(line => line.trim().startsWith("fileKey ")))
+    .filter(model => model.body.split(newline).some(line => line.trim().startsWith("fileKey ")))
     .map(model => model.name)
     .sort();
 
@@ -200,8 +201,8 @@ test("R2 reference coverage matches every Prisma file-key holder and JSON attach
 
   const submission = models.find(model => model.name === "ActivitySubmission")?.body ?? "";
   const quizResponse = models.find(model => model.name === "LmsQuizResponse")?.body ?? "";
-  assert.ok(submission.split("\\n").some(line => line.trim().startsWith("files Json?")));
-  assert.ok(quizResponse.split("\\n").some(line => line.trim().startsWith("studentAnswerJson Json?")));
+  assert.ok(submission.split(newline).some(line => line.trim().startsWith("files Json?")));
+  assert.ok(quizResponse.split(newline).some(line => line.trim().startsWith("studentAnswerJson Json?")));
   assert.ok(script.includes('submission."files"'));
   assert.ok(script.includes('response."studentAnswerJson"'));
 
