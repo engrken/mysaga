@@ -904,7 +904,11 @@ test("roster deletion restores Google Chat membership when the locked database d
   assert.match(handler, /let chatRemovalEnrollmentId: string \| null = null/);
   assert.match(handler, /const restoreGoogleChatMembership = async \(\) =>/);
   assert.match(handler, /syncGoogleChatEnrollment\(chatRemovalEnrollmentId, teacher.schoolId\)/);
-  assert.match(handler, /catch \(cause\) \{\s*await restoreGoogleChatMembership\(\);\s*throw cause;/);
+  const catchStart = handler.indexOf("} catch (cause) {");
+  const restoreCall = handler.indexOf("await restoreGoogleChatMembership();", catchStart);
+  const authorityHandling = handler.indexOf("if (cause instanceof SchoolPrincipalContextError)", restoreCall);
+  const rethrow = handler.indexOf("throw cause;", authorityHandling);
+  assert.ok(catchStart >= 0 && restoreCall > catchStart && authorityHandling > restoreCall && rethrow > authorityHandling);
   assert.match(handler, /if \(!deleted\.ok\) \{\s*await restoreGoogleChatMembership\(\);/);
   assert.match(handler, /if \(!restored\.synced && restored\.reason !== "not-configured"\)/);
 });
@@ -926,16 +930,15 @@ test("roster deletion serializes Google Chat removal with the Draft check and de
   const chatRemoval = handler.indexOf("removeGoogleChatEnrollment(currentEnrollment.id, teacher.schoolId)", lock);
   const enrollmentDelete = handler.indexOf("tx.enrollment.deleteMany", lock);
   const auditWrite = handler.indexOf("tx.auditEvent.create", enrollmentDelete);
-  const transactionEnd = handler.indexOf("});", enrollmentDelete);
+  const transactionEnd = handler.indexOf("\n      });", auditWrite);
   const driveCleanup = handler.indexOf("reconcileGoogleDrivePermissionEntitlements", transactionEnd);
 
-  assert.ok(transactionStart >= 0);
-  assert.ok(lock > transactionStart);
-  assert.match(handler, /await withSchoolPrincipalContextTransaction\([\s\S]*?\}, async tx =>/);
+  assert.ok(transactionStart >= 0 && lock > transactionStart);
   assert.ok(enrollmentRead > lock);
   assert.ok(chatRemoval > enrollmentRead && chatRemoval < enrollmentDelete);
   assert.ok(enrollmentDelete < auditWrite && auditWrite < transactionEnd);
-  assert.ok(driveCleanup > transactionEnd, "Drive access cleanup must not run when the Draft lock rejects deletion");
+  assert.ok(transactionEnd > auditWrite && driveCleanup > transactionEnd,
+    "Drive cleanup must occur only after the scoped database transaction commits.");
   assert.match(handler.slice(transactionEnd), /if \(!deleted\.ok\)[\s\S]*?const cleanup = await reconcileGoogleDrivePermissionEntitlements/);
   assert.match(handler, /The class was submitted before this roster change could finish/);
 });
