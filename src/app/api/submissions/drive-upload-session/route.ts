@@ -106,7 +106,6 @@ export async function POST(request: Request) {
   if (context.kind === "offline") return error("This assignment is recorded as offline work by the teacher.", 409);
   if (context.kind === "no-drive") return error("Connect your Google Drive account before uploading files larger than 3 MB.", 409);
   const { activity, connection } = context;
-  const { activity, connection } = context;
 
   try {
     const token = await googleDriveStudentAccessToken(connection);
