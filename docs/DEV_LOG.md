@@ -1,3 +1,12 @@
+## 2026-12-31 — Teacher grading-template replacement moved into generation-bound transaction
+
+- Removed the root-Prisma subject preflight and separate root-Prisma write transaction from the grading-template replacement operation in `src/app/api/teacher/subjects/[subjectId]/route.ts`.
+- The branch now revalidates the signed teacher session generation, locks the exact teacher/school Subject row, reads the current category/assessment snapshot through the same transaction client, validates activity links and remapping, and applies category replacement, assessment reassignment and audit logging atomically.
+- Added a cycle guard while traversing category ancestry so malformed cyclic source data fails closed as an unmappable assessment rather than looping.
+- Added a source-contract regression for the principal/session lock, fresh transactional read, transaction-client-only mutations, ordering and audit event.
+- This closes one operation branch only. Assessment bulk edits and category-tree edits in the same large PATCH handler remain open for equivalent migration.
+- No tests, lint, typecheck, build, GitHub Actions, CircleCI, SAGA Neon/Production DB, R2, secret, provider, merge or deployment was run; validation remains deferred.
+
 ## 2026-12-31 — Student restoration generation update now checks its locked row
 
 - Tightened the restore path's raw User-row lock to select both the target ID and the current `sessionVersion`, then binds that exact generation in its conditional update.
