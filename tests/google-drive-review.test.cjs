@@ -155,3 +155,23 @@ test("student Drive OAuth revalidates the student, roster and school in the toke
   assert.match(completion, /transaction\.googleDriveStudentConnection\.findUnique/);
   assert.doesNotMatch(completion, /prisma\.(?:user|googleDriveStudentConnection)\./);
 });
+
+test("student Drive token refresh rechecks account and connection before a compare-and-set write", () => {
+  const drive = read("../src/lib/google-drive-student.ts");
+  const start = drive.indexOf("export async function googleDriveStudentAccessToken");
+  const end = drive.indexOf("export async function getGoogleDriveStudentFile", start);
+  assert.ok(start >= 0 && end > start, "Student Drive token refresh function must remain explicit.");
+  const refresh = drive.slice(start, end);
+  const provider = refresh.indexOf('fetch("https://oauth2.googleapis.com/token"');
+  const context = refresh.indexOf("withSchoolContextTransaction(");
+  const principal = refresh.indexOf("findActiveStudentForGoogleDrive(", context);
+  const current = refresh.indexOf("transaction.googleDriveStudentConnection.findUnique(", principal);
+  const update = refresh.indexOf("transaction.googleDriveStudentConnection.updateMany(", current);
+  assert.ok(provider >= 0 && context > provider && principal > context && current > principal && update > current,
+    "Provider refresh must be followed by live student/connection revalidation before token persistence.");
+  assert.match(refresh, /encryptedRefreshToken: connection\.encryptedRefreshToken/);
+  assert.match(refresh, /accessTokenExpiresAt: connection\.accessTokenExpiresAt/);
+  assert.match(refresh, /if \(updated\.count === 1\) return data\.access_token/);
+  assert.match(refresh, /const latest = await transaction\.googleDriveStudentConnection\.findUnique/);
+  assert.doesNotMatch(refresh, /prisma\.googleDriveStudentConnection\./);
+});
