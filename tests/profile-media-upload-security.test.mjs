@@ -19,7 +19,7 @@ test("profile media upload bounds multipart bytes before parsing", () => {
 test("profile media upload is same-origin and session-generation scoped", () => {
   assert.match(profileUploadRoute, /isCrossOriginMutation\(request\)/);
   assert.match(profileUploadRoute, /user\.isDemo/);
-  assert.match(profileUploadRoute, /withSchoolPrincipalContextTransaction/);
+  assert.match(profileUploadRoute, /withSchoolPrincipalContextForUpdateTransaction/);
   assert.match(profileUploadRoute, /sessionVersion: user\.sessionVersion/);
   assert.doesNotMatch(profileUploadRoute, /from ["']@\/lib\/prisma["']/);
   assert.match(profileUploadRoute, /await del\(previousPath\)/);
