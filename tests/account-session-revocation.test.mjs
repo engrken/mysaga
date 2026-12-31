@@ -251,3 +251,20 @@ test("account-wide session revocation takes an exclusive User lock before valida
     route.indexOf("sessionVersion: \{ increment: 1 \}"));
   assert.match(route, /transaction\.auditEvent\.create/);
 });
+
+test("self-service User-row mutations use the exclusive account principal lock", () => {
+  const context = read("src/lib/tenant-context.ts");
+  assert.match(
+    context,
+    /withSchoolPrincipalContextForUpdateTransaction<TResult>\(\s*principal: SchoolTransactionPrincipal & \{ sessionVersion: number \}/
+  );
+  const routes = [
+    ["src/app/api/profile/route.ts", /const updated = await withSchoolPrincipalContextForUpdateTransaction\(/],
+    ["src/app/api/profile/media/route.ts", /const previousPath = await withSchoolPrincipalContextForUpdateTransaction\(/],
+    ["src/app/api/profile/password/route.ts", /await withSchoolPrincipalContextForUpdateTransaction\(/],
+    ["src/app/api/profile/email-change/route.ts", /changed = await withSchoolPrincipalContextForUpdateTransaction\(/]
+  ];
+  for (const [file, pattern] of routes) {
+    assert.match(read(file), pattern, file + " mutates the authenticated User row and must take the exclusive lock");
+  }
+});
