@@ -1,3 +1,9 @@
+## 2026-12-31 — R2 conditional-delete capability boundary recorded
+
+- Checked Cloudflare's current R2 S3 conditional-operation matrix against AWS S3 DeleteObject documentation.
+- R2's documented conditional operations cover multipart initiation/completion, copy, and put; DeleteObject is not listed. The cleanup runbook now explicitly prohibits assuming that AWS `DeleteObject.IfMatch` is an R2-supported atomic guard.
+- The documented maintenance window, paused writes, candidate review, final read-only DB reference check, age gate and bounded delete batch remain mandatory. No R2 object, bucket, token, database, workflow or deployment was accessed or changed.
+
 ## 2026-12-21 — Confirmed deletion for student private lesson notes
 
 **Base:** `main` at `580cd6071c13d8c6026a60c4d34447ea6f3c7e2b`.
