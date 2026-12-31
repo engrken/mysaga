@@ -346,3 +346,9 @@ The snapshot RLS probes also bind the invitation digest to the selected school a
 - The public request body is streamed and capped at 4 KiB before JSON parsing; oversized chunked bodies return 413.
 - Added source-contract tests and a disposable forced-RLS PostgreSQL test with cross-school same-student-number fixtures, exact challenge selectors, unconsumed challenge and missing-context negative cases. These tests have not been executed.
 - This closes the identified root-Prisma data-read gap for this endpoint at source level only. The GUC markers are not authenticated database identity by themselves; Production RLS, trusted context issuance, restricted runtime-role grants and the broader route/Server Action/raw-SQL/worker review remain open. No Production database or SAGA Neon access was used.
+
+## 2026-12-31 — Student Google Drive OAuth callback transaction boundary
+
+The student Google Drive OAuth callback now treats its signed `uid`/`sid` state as a candidate selector only. It performs a transaction-bound preflight before provider token exchange, then repeats the account/school checks after the external exchange in the same school-context transaction that reads and upserts the connection. The transaction holds a shared lock on the exact Student and School rows, rejects disabled/unverified accounts, inactive/expired schools and active student-removal records, and serializes concurrent connection claims for the same tenant/student with an advisory lock.
+
+This closes the source-level gap where the account could be disabled or removed during the external provider round-trip and the callback could still persist tokens. The current #418 base predates the sessionVersion schema from #416; that claim must be integrated and passed into the OAuth state in the final restack before the callback can also reject a session-generation revocation that occurs while Google is processing the authorization.
