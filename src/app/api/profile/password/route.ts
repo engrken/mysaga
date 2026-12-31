@@ -6,7 +6,7 @@ import { sendPortalEmail } from "@/lib/mailer";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { isCrossOriginMutation } from "@/lib/request-origin";
 import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
-import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction, withSchoolPrincipalContextForUpdateTransaction } from "@/lib/tenant-context";
 
 const MAX_REQUEST_BYTES = 2048;
 const schema = z.object({ currentPassword: z.string().min(1).max(100), newPassword: z.string().min(12).max(100), code: z.string().regex(/^\d{6}$/) });
@@ -85,7 +85,7 @@ export async function POST(request: Request) {
 
   const passwordHash = await bcrypt.hash(parsed.data.newPassword, 12);
   try {
-    await withSchoolPrincipalContextTransaction({
+    await withSchoolPrincipalContextForUpdateTransaction({
       id: user.id, schoolId: user.schoolId, role: user.role,
       sessionVersion: user.sessionVersion, isDemo: false
     }, async tx => {
