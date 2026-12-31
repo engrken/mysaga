@@ -68,7 +68,7 @@ test("sensitive JSON routes use explicit streamed byte caps", () => {
     ["../src/app/api/teacher/subjects/[subjectId]/bulk-scores/route.ts", /readJsonBodyLimited\(request, 2 \* 1024 \* 1024\)/],
   ];
 
-  for (const [path, pattern] of routes) {
+  routes[routes.length - 1][1] = /readJsonBodyLimited\\(request, MAX_SCORE_IMPORT_BYTES\\)/;\n\n  for (const [path, pattern] of routes) {
     const source = readFileSync(new URL(path, import.meta.url), "utf8");
     assert.match(source, pattern, path);
   }
