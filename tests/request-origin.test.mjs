@@ -95,7 +95,7 @@ test("public class invitation preview uses the exact token-hash read capability"
 });
 test("LMS answer-release mutation revalidates the teacher inside its school transaction", () => {
   const route = readFileSync(new URL("../src/app/api/lms/quizzes/[id]/answer-release/route.ts", import.meta.url), "utf8");
-  assert.match(route, /withSchoolPrincipalContextForUpdateTransaction/);
+  assert.match(route, /withSchoolPrincipalContextTransaction/);
   assert.match(route, /tx\.lmsQuiz\.findUnique/);
   assert.match(route, /tx\.subject\.findFirst/);
   assert.match(route, /tx\.lmsQuiz\.update/);
@@ -235,7 +235,7 @@ test("platform tenant-manager dashboard and mutations revalidate the unique mana
 test("LMS module rename is bounded and retains current teacher-principal context", () => {
   const route = readFileSync(new URL("../src/app/api/lms/classes/[classId]/modules/route.ts", import.meta.url), "utf8");
   assert.match(route, /readJsonBodyLimited\(request, MAX_MODULE_UPDATE_REQUEST_BYTES\)/);
-  assert.match(route, /withSchoolPrincipalContextForUpdateTransaction/);
+  assert.match(route, /withSchoolPrincipalContextTransaction/);
   assert.match(route, /tx\.lmsModule\.update/);
   assert.match(route, /tx\.auditEvent\.create/);
   assert.doesNotMatch(route, /prisma\./);
