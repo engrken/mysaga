@@ -226,9 +226,7 @@ async function completeGoogleClassInvitationOAuth(
         FOR SHARE
       `;
       const lockedSchool = lockedSchools[0];
-      if (!lockedSchool || !lockedSchool.isActive ||
-          lockedSchool.subscriptionStatus !== "ACTIVE" ||
-          (lockedSchool.subscriptionExpiresAt && lockedSchool.subscriptionExpiresAt <= now)) {
+      if (!lockedSchool) {
         throw new GoogleSignInError(
           "class-invitation-invalid",
           "This class invitation is invalid, expired, or no longer accepting students."
@@ -247,6 +245,13 @@ async function completeGoogleClassInvitationOAuth(
         );
       }
       const now = new Date();
+      if (!lockedSchool.isActive || lockedSchool.subscriptionStatus !== "ACTIVE" ||
+          (lockedSchool.subscriptionExpiresAt && lockedSchool.subscriptionExpiresAt <= now)) {
+        throw new GoogleSignInError(
+          "class-invitation-invalid",
+          "This class invitation is invalid, expired, or no longer accepting students."
+        );
+      }
       const subject = await tx.subject.findFirst({
         where: {
           schoolId,
