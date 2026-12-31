@@ -6,7 +6,8 @@ import { consumeEmailChallenge, emailChallengeBindingHash, issueEmailChangeChall
 import {
   SchoolPrincipalContextError,
   withPublicEmailChallengeContextInTransaction,
-  withSchoolPrincipalContextTransaction
+  withSchoolPrincipalContextTransaction,
+  withSchoolPrincipalContextForUpdateTransaction
 } from "@/lib/tenant-context";
 import { emailDeliveryConfigured, sendPortalEmail } from "@/lib/mailer";
 import { checkAuthThrottle } from "@/lib/rate-limit";
@@ -114,7 +115,7 @@ export async function POST(request: Request) {
   try {
     let changed: boolean;
     try {
-    changed = await withSchoolPrincipalContextTransaction({
+    changed = await withSchoolPrincipalContextForUpdateTransaction({
       id: user.id,
       schoolId: user.schoolId,
       role: user.role,
