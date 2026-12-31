@@ -207,7 +207,8 @@ async function verifyLessonAttachments(
   teacherId: string,
   schoolId: string,
   attachments: z.infer<typeof attachmentSchema>[],
-  driveConnection: Parameters<typeof googleDriveAccessToken>[0] | null
+  driveConnection: Parameters<typeof googleDriveAccessToken>[0] | null,
+  persistTokenUpdate: NonNullable<Parameters<typeof googleDriveAccessToken>[1]>
 ) {
   const verified: Array<{
     fileName: string;
@@ -224,7 +225,7 @@ async function verifyLessonAttachments(
       if (!driveConnection || attachment.fileKey || !attachment.url || !validDriveLink(attachment.url)) {
         throw new Error("Reconnect Google Drive and upload this class attachment again.");
       }
-      const file = await getGoogleDriveFile(driveConnection, attachment.driveFileId);
+      const file = await getGoogleDriveFile(driveConnection, attachment.driveFileId, persistTokenUpdate);
       const properties = file.appProperties ?? {};
       if (
         properties.sagaSchoolId !== schoolId ||
@@ -411,6 +412,24 @@ export async function POST(request: Request, context: { params: Promise<{ classI
     sessionVersion: teacher.sessionVersion,
     isDemo: teacher.isDemo
   };
+  const persistDriveTokenUpdate: NonNullable<Parameters<typeof googleDriveAccessToken>[1]> = async (connection, update) => {
+    const persisted = await withSchoolPrincipalContextTransaction(principal, tx =>
+      tx.googleDriveConnection.updateMany({
+        where: {
+          id: connection.id,
+          schoolId: teacher.schoolId,
+          teacherId: teacher.id,
+          encryptedRefreshToken: connection.encryptedRefreshToken,
+          encryptedAccessToken: connection.encryptedAccessToken,
+          accessTokenExpiresAt: connection.accessTokenExpiresAt
+        },
+        data: update
+      })
+    );
+    if (persisted.count !== 1) {
+      throw new Error("The Google Drive connection changed while refreshing its token. Reconnect Google Drive and try again.");
+    }
+  };
   const prerequisiteId = input.lesson?.prerequisiteLessonId ?? null;
   const hasManagedDriveFiles = input.type === "LESSON" &&
     input.lesson!.attachments.some(file => Boolean(file.driveFileId));
@@ -463,7 +482,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
     }
 
     const verifiedAttachments = input.type === "LESSON"
-      ? await verifyLessonAttachments(classId, teacher.id, teacher.schoolId, input.lesson!.attachments, preflight.kind === "ready" ? preflight.driveConnection : null)
+      ? await verifyLessonAttachments(classId, teacher.id, teacher.schoolId, input.lesson!.attachments, preflight.kind === "ready" ? preflight.driveConnection : null, persistDriveTokenUpdate)
       : [];
     let verifiedContentImages: Awaited<ReturnType<typeof verifyContentImageDrafts>> = [];
     if (input.type === "LESSON") {
@@ -813,7 +832,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
         const driveFiles = published?.lesson?.attachments ?? [];
         publishedDriveFileIds = driveFiles.flatMap(file => file.driveFileId ? [file.driveFileId] : []);
         if (driveFiles.length && driveConnection) {
-          const accessToken = await googleDriveAccessToken(driveConnection);
+          const accessToken = await googleDriveAccessToken(driveConnection, persistDriveTokenUpdate);
           await grantClassMaterialDriveAccess({
             accessToken,
             files: driveFiles.flatMap(attachment =>
