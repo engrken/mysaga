@@ -1,3 +1,9 @@
+## 2026-12-31 — Student restoration generation update now checks its locked row
+
+- Tightened the restore path's raw User-row lock to select both the target ID and the current `sessionVersion`, then binds that exact generation in its conditional update.
+- The restore path now verifies that exactly one account row was updated before deleting stale recovery/OTP rows or writing the success audit event. A mismatch aborts the transaction rather than reporting a restored student with a stale session generation.
+- Extended the source regression to require the `FOR UPDATE` generation projection and the one-row update check. Runtime validation remains deferred.
+
 ## 2026-12-31 — Account generation also covers administrative entitlement and roster transitions
 
 - Student roster removal and restoration now increment the affected student's `sessionVersion` together with disabled/verification/identity timestamp changes; each conditional update binds the version obtained from the row lock.
