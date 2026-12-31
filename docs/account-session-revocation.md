@@ -62,3 +62,10 @@ The source inventory is still partial at the route/action level. Other authentic
 - Email-change updates now include the expected role, enabled state and signed session generation in the conditional User update, in addition to the existing email/password/identity predicates.
 - All three changes use the pre-existing additive generation column; no new schema migration is required. The next request carrying an older session generation is rejected by the current principal helper.
 - Added a regression contract for the self-service password, email and public password-reset generation increments. Consolidated validation remains deferred.
+
+## 2026-12-31 — Administrative identity transitions advance the target generation
+
+- Student removal and restoration now include the locked target account's expected `sessionVersion` in the conditional User update and increment the generation atomically with disable/restore and identity timestamp changes.
+- School administrator appointment/removal now reads the target teacher's current generation, includes it in the conditional update, and increments it with the entitlement change. Previously issued sessions cannot continue with a stale school-admin entitlement after the change commits.
+- The target row is selected/locked or conditionally updated within the existing school-manager/admin transaction; audit events remain in the same transaction.
+- Added regression contracts for both student roster transitions and school-admin entitlement changes. No DB, migration, test, workflow, secret, deployment or merge was performed.
