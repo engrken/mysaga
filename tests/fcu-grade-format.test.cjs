@@ -1040,7 +1040,7 @@ test("assessment item order is saved and applied consistently in Assessment Item
   const route = fs.readFileSync("src/app/api/teacher/subjects/[subjectId]/route.ts", "utf8");
   assert.match(route, /sortOrder: z\.number\(\)\.int\(\)\.min\(0\)\.max\(1000\)\.optional\(\)/);
   assert.match(route, /item\.sortOrder !== undefined && item\.sortOrder !== previous\.sortOrder/);
-  assert.match(route, /sortOrder: item\.sortOrder \?\? existingById\.get\(item\.id\)!\.sortOrder/);
+  assert.match(route, /sortOrder: item\.sortOrder \?\? previous\.sortOrder/);
   const schema = fs.readFileSync("prisma/schema.prisma", "utf8");
   const modelStart = schema.indexOf("model Assessment {");
   const modelEnd = schema.indexOf("\nmodel Score", modelStart);
