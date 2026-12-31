@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { createRemoteJWKSet, SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
+import { withPublicGoogleClassInvitationContextTransaction } from "@/lib/tenant-context";
 import { createSession, getSession, tenantManagerIdentity } from "@/lib/auth";
 import { syncStudentClassMaterialDrivePermissions } from "@/lib/google-drive-permissions";
 import { syncGoogleChatEnrollment } from "@/lib/google-chat";
@@ -195,7 +196,6 @@ async function completeGoogleClassInvitationOAuth(
 ) {
   const email = identity.email.trim().toLowerCase();
   const studentNumber = invitation.studentNumber.trim().toUpperCase();
-  const now = new Date();
   // Google-created accounts receive a random, undisclosed password hash.
   // Students can establish a SAGA password through the existing reset flow.
   const generatedPasswordHash = await bcrypt.hash(randomBytes(32).toString("base64url"), 12);
@@ -206,7 +206,47 @@ async function completeGoogleClassInvitationOAuth(
     enrollmentId: string;
   };
   try {
-    completed = await prisma.$transaction(async tx => {
+    completed = await withPublicGoogleClassInvitationContextTransaction(
+      {
+        invitationHash: invitation.inviteHash,
+        schoolId,
+        email,
+        studentNumber
+      },
+      async tx => {
+      const lockedSchools = await tx.$queryRaw<Array<{
+        id: string;
+        isActive: boolean;
+        subscriptionStatus: string;
+        subscriptionExpiresAt: Date | null;
+      }>>`
+        SELECT "id", "isActive", "subscriptionStatus", "subscriptionExpiresAt"
+        FROM "School"
+        WHERE "id" = ${schoolId}
+        FOR SHARE
+      `;
+      const lockedSchool = lockedSchools[0];
+      const now = new Date();
+      if (!lockedSchool || !lockedSchool.isActive ||
+          lockedSchool.subscriptionStatus !== "ACTIVE" ||
+          (lockedSchool.subscriptionExpiresAt && lockedSchool.subscriptionExpiresAt <= now)) {
+        throw new GoogleSignInError(
+          "class-invitation-invalid",
+          "This class invitation is invalid, expired, or no longer accepting students."
+        );
+      }
+      const lockedSubjects = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id"
+        FROM "Subject"
+        WHERE "schoolId" = ${schoolId} AND "joinCodeHash" = ${invitation.inviteHash}
+        FOR SHARE
+      `;
+      if (lockedSubjects.length !== 1) {
+        throw new GoogleSignInError(
+          "class-invitation-invalid",
+          "This class invitation is invalid, expired, or no longer accepting students."
+        );
+      }
       const subject = await tx.subject.findFirst({
         where: {
           schoolId,
@@ -433,7 +473,8 @@ async function completeGoogleClassInvitationOAuth(
         schoolSlug: subject.school.slug,
         enrollmentId: enrollment.enrollmentId
       };
-    });
+      }
+    );
   } catch (cause) {
     if (cause instanceof GoogleSignInError) throw cause;
     if (cause instanceof ClassEnrollmentError) {
