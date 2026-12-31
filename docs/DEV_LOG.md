@@ -1,3 +1,13 @@
+## 2026-12-31 — SAGA teacher grading transaction hardening and regression-contract reconciliation
+
+- Finished migrating the three remaining grading-structure mutation branches in `PATCH /api/teacher/subjects/[subjectId]`: grading-template replacement, category-tree edits and assessment bulk edits. The operations check the signed teacher session generation, lock the exact teacher/school Subject row, load their validation snapshots through the transaction client, and write the related gradebook/LMS/audit records atomically.
+- Removed the legacy `ownedSubjectForMutation` root-Prisma snapshot helper and the route's Prisma import. A source review of the current route found no root-Prisma references.
+- Added source-contract regressions for the three transaction boundaries and the complete category snapshot guard. Reconciled existing contracts with current behavior for scoped material downloads, bounded score-import body parsing, profile/media exclusive principal locks, assessment ordering, grade corrections, roster deletion compensation/Drive cleanup ordering, Learning Items score aggregation, and Google OAuth account-generation state.
+- The roster deletion tests now follow the actual compensation order: restore Google Chat membership after failed database work, and run Drive entitlement cleanup only after the scoped database transaction commits.
+- Historical automatic GitHub Actions incident: intermediate commits earlier in this cycle omitted the CI-skip marker, so Actions started without an explicit request on commit `3a323bce0826ba4a6982441c97b4d50f3f0d7980`. The old run reported failures in Learning Workspace Regression, Class Messenger Validation and Google Chat Integration Validation; Dependency Security, Secret Scan and Live Quiz PostgreSQL Integration reported success. Those results belong to that earlier SHA, not the present branch head. Test-source corrections above were made by reconciling the source with those logs; the suite was not rerun.
+- Current review head at this note: `27b28ffd2536019c9ab3631e0add78b55c3056f6`, PR #416 remains Draft and mergeable. No workflow run is associated with this head.
+- No tests, lint, typecheck, build, manual Actions dispatch/rerun, CircleCI, SAGA Neon/Production DB, R2, secret/provider operations, merge or deployment was run. Validation remains deferred to the planned consolidated QA phase.
+
 ## 2026-12-31 — Teacher subject grading PATCH mutations moved into generation-bound transactions
 
 - Completed the remaining three grading-structure branches in `PATCH /api/teacher/subjects/[subjectId]`: grading-template replacement, assessment bulk edits and category-tree edits.
