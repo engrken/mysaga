@@ -531,13 +531,13 @@ test("official grade submission waits for all non-practice assignment and quiz w
   const end = route.indexOf('if ("verifyGrades" in input)', start);
   assert.ok(start >= 0 && end > start);
   const submit = route.slice(start, end);
-  const transactionStart = submit.indexOf("submitted = await prisma.$transaction");
+  const transactionStart = submit.indexOf("submitted = await withSchoolPrincipalContextTransaction");
   const transactionEnd = submit.indexOf("if (!submitted.ok)", transactionStart);
   assert.ok(transactionStart >= 0 && transactionEnd > transactionStart);
   const transaction = submit.slice(transactionStart, transactionEnd);
 
   const subjectLock = transaction.indexOf("lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)");
-  const lockHelper = route.slice(0, route.indexOf("async function ownedSubject("));
+  const lockHelper = route.slice(0, route.indexOf("export async function GET"));
   assert.match(lockHelper, /FOR UPDATE/);
   const assignmentCount = transaction.indexOf("tx.activitySubmission.count");
   const legacyQuizCount = transaction.indexOf("tx.quizAttempt.count");
