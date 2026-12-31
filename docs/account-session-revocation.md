@@ -9,8 +9,8 @@
 - The account menu exposes **Sign out all devices** for regular student and teacher accounts, but not demo accounts.
 - The endpoint requires the current password, a same-origin POST, streamed 2 KiB JSON body cap and identity-scoped throttling.
 - The account generation increments in the same row-locked school-principal transaction that verifies the password and writes the audit event. The current browser cookie is cleared after commit.
-- Previously issued SAGA sessions fail their next authenticated request after the generation increments. Requests already authorized and in flight before commit are not forcibly aborted.
-- Password changes continue to invalidate sessions through `passwordChangedAt`; email identity changes invalidate sessions through the signed identity timestamp and use a row-locked tenant transaction.
+- Previously issued SAGA sessions fail their next protected-principal transaction after the generation increments. A request that already acquired its protected User-row lock may finish before the credential/revocation transaction obtains its exclusive lock; requests still waiting to enter their transaction fail against the old generation after commit.
+- Self-service password changes, public password-reset completion and email identity changes now also increment `User.sessionVersion` in the same exclusive principal transaction as the credential update. `passwordChangedAt` and the signed email-identity timestamp remain additional JWT checks, not the only revocation mechanisms.
 - Pending teacher/student Drive and teacher Google Chat OAuth states carry the initiating generation. Callbacks verify it before exchanging the code and again in the transaction that persists provider credentials.
 - Student Google identity-link callbacks are bound to the same student and generation. A stale state cannot attach a Google identity after account-wide revocation.
 - Engineering HQ delegated SAGA grants carry the account generation, password-change timestamp and email-identity timestamp. Every delegated request revalidates those values, teacher status and school lifecycle through a transaction-scoped principal check.
@@ -54,3 +54,11 @@ The source inventory is still partial at the route/action level. Other authentic
 - Password/email preflight reads and unrelated protected operations retain the shared lock. The final account-row write now acquires the exclusive lock and rechecks the expected session generation before mutation.
 - This aligns all identified self-row writes with account-wide session revocation and avoids shared-to-exclusive lock upgrades on the same User row.
 - Added source regression coverage for the exclusive-lock helper's mandatory generation input and all four self-service mutation call sites. Validation remains deferred.
+
+## 2026-12-31 — Credential changes advance the account session generation
+
+- Self-service password change and email-change transactions now increment `User.sessionVersion` atomically with the credential/identity update.
+- Public password-reset completion also increments the generation in the same transaction that claims the one-use reset token. This covers forced recovery and first-time student activation through one path.
+- Email-change updates now include the expected role, enabled state and signed session generation in the conditional User update, in addition to the existing email/password/identity predicates.
+- All three changes use the pre-existing additive generation column; no new schema migration is required. The next request carrying an older session generation is rejected by the current principal helper.
+- Added a regression contract for the self-service password, email and public password-reset generation increments. Consolidated validation remains deferred.
