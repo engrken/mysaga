@@ -40,3 +40,10 @@ No SAGA Neon/Production database, secret, provider grant, R2 object/bucket, Verc
 - Lesson progress and announcement-read marker writes use the generation-aware student transaction and same-origin checks.
 
 The source inventory is still partial at the route/action level. Other authenticated mutators, raw SQL, upload/finalization flows, remaining API handlers, worker/job paths and Server Actions must still be reviewed for in-flight serialization and object ownership. Already-issued short-lived presigned URLs or provider-issued grants are not revoked by the SAGA session generation; they remain subject to their own expiry and provider permission controls.
+
+## 2026-12-31 — Exclusive principal lock for account-wide revocation
+
+- Added a dedicated school-principal transaction helper that acquires the User row with `FOR UPDATE` before evaluating the current password or changing `sessionVersion`.
+- Ordinary authenticated reads and mutations retain the shared `FOR SHARE` principal lock. The stronger lock is limited to this account-wide revocation operation and follows the established User-then-School lock order.
+- This avoids two simultaneous revocation requests both holding shared locks and then attempting lock upgrades on the same User row. Concurrent requests serialize; a later request with the old signed generation no longer matches after the first transaction commits.
+- The generation increment and audit event remain atomic. No migration, Production database, Neon resource, deployment, or workflow was used. Regression coverage was added; validation remains deferred.
