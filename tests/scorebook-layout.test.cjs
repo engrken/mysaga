@@ -355,7 +355,7 @@ test("grading setup copy lists every semester in the target academic year", () =
   assert.match(portal, /api\/teacher\/subjects\?academicYear=\$\{encodeURIComponent\(detail\.academicYear\)\}/);
   assert.match(portal, /gradingSourceSubjects\.filter\(s=>s\.id!==detail\.id&&s\.academicYear===detail\.academicYear\)/);
   assert.match(portal, /\{s\.academicYear\} · \{s\.term\}/);
-  assert.match(subjectRoute, /source\.academicYear !== subject\.academicYear/);
+  assert.match(subjectRoute, /source\.academicYear !== target\.academicYear/);
 });
 
 test("Final Grades workspace displays the same selected components used by grading-sheet exports", () => {
