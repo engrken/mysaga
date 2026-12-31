@@ -96,7 +96,7 @@ export async function POST(request: Request) {
           email: account.email, emailIdentityChangedAt: account.emailIdentityChangedAt,
           passwordHash: account.passwordHash
         },
-        data: { passwordHash, passwordChangedAt: new Date() }
+        data: { passwordHash, passwordChangedAt: new Date(), sessionVersion: { increment: 1 } }
       });
       if (updated.count !== 1) throw new Error("PASSWORD_CHANGE_STALE");
 
