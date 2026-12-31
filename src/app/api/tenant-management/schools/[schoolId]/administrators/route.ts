@@ -35,7 +35,7 @@ export async function PATCH(request: Request, { params }: Context) {
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${schoolId}))::text`;
       const teacher = await tx.user.findFirst({
         where: { id: parsed.data.userId, schoolId, role: "TEACHER" },
-        select: { id: true, isSchoolAdmin: true, email: true, tenantManagerEmail: true, role: true }
+        select: { id: true, isSchoolAdmin: true, email: true, tenantManagerEmail: true, role: true, sessionVersion: true }
       });
       if (!teacher) return "NOT_FOUND" as const;
       // Never let the tenant-admin screen modify the configured platform identity.
@@ -49,8 +49,14 @@ export async function PATCH(request: Request, { params }: Context) {
         if (adminCount <= 1) return "LAST_ADMIN" as const;
       }
       const updated = await tx.user.updateMany({
-        where: { id: teacher.id, schoolId, role: "TEACHER", isSchoolAdmin: teacher.isSchoolAdmin },
-        data: { isSchoolAdmin: parsed.data.isSchoolAdmin }
+        where: {
+          id: teacher.id, schoolId, role: "TEACHER",
+          isSchoolAdmin: teacher.isSchoolAdmin, sessionVersion: teacher.sessionVersion
+        },
+        data: {
+          isSchoolAdmin: parsed.data.isSchoolAdmin,
+          sessionVersion: { increment: 1 }
+        }
       });
       if (updated.count !== 1) return "CHANGED" as const;
       await tx.auditEvent.create({
