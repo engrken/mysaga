@@ -2,9 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { isCrossOriginMutation } from "../src/lib/request-origin.ts";
-
 const url = "https://my.sagaportal.online/api/teacher/scores";
-
 test("allows same-origin browser mutations", () => {
   const request = new Request(url, {
     method: "POST",
@@ -12,7 +10,6 @@ test("allows same-origin browser mutations", () => {
   });
   assert.equal(isCrossOriginMutation(request), false);
 });
-
 test("rejects a same-site sibling-subdomain mutation", () => {
   const request = new Request(url, {
     method: "POST",
@@ -20,28 +17,24 @@ test("rejects a same-site sibling-subdomain mutation", () => {
   });
   assert.equal(isCrossOriginMutation(request), true);
 });
-
 test("rejects cross-site and same-site Fetch Metadata when Origin is absent", () => {
   for (const site of ["cross-site", "same-site"]) {
     const request = new Request(url, { method: "POST", headers: { "sec-fetch-site": site } });
     assert.equal(isCrossOriginMutation(request), true);
   }
 });
-
 test("allows non-browser service calls without browser metadata and ignores safe methods", () => {
   assert.equal(isCrossOriginMutation(new Request(url, { method: "POST" })), false);
   assert.equal(isCrossOriginMutation(new Request(url, {
     method: "GET", headers: { origin: "https://untrusted.sagaportal.online" },
   })), false);
 });
-
 test("Next.js API proxy applies the origin check and retains the demo guard", () => {
   const proxy = readFileSync(new URL("../src/proxy.ts", import.meta.url), "utf8");
   assert.match(proxy, /isCrossOriginMutation\(request\)/);
   assert.match(proxy, /payload\.demo === true/);
   assert.match(proxy, /matcher: \["\/api\/:path\*"\]/);
 });
-
 test("sensitive JSON routes use explicit streamed byte caps", () => {
   const routes = [
     ["../src/app/api/auth/login/route.ts", /readJsonBodyLimited\(request, 16 \* 1024\)/],
@@ -65,16 +58,12 @@ test("sensitive JSON routes use explicit streamed byte caps", () => {
     ["../src/app/api/lms/quizzes/[id]/answer-release/route.ts", /readJsonBodyLimited\(request, 2048\)/],
     ["../src/app/api/lms/live-quiz/sessions/[sessionId]/answers/route.ts", /readJsonBodyLimited\(request, 16 \* 1024\)/],
     ["../src/app/api/lms/quizzes/[id]/submit/route.ts", /readJsonBodyLimited\(request, 4 \* 1024\)/],
-    ["../src/app/api/teacher/subjects/[subjectId]/bulk-scores/route.ts", /readJsonBodyLimited\(request, 2 \* 1024 \* 1024\)/],
+    ["../src/app/api/teacher/subjects/[subjectId]/bulk-scores/route.ts", /readJsonBodyLimited\(request, MAX_SCORE_IMPORT_BYTES\)/],
   ];
-
-  routes[routes.length - 1][1] = /readJsonBodyLimited\\(request, MAX_SCORE_IMPORT_BYTES\\)/;\n\n  for (const [path, pattern] of routes) {
     const source = readFileSync(new URL(path, import.meta.url), "utf8");
     assert.match(source, pattern, path);
   }
 });
-
-
 test("public quick-check keeps OTP consumption and grade reads in one school identity transaction", () => {
   const route = readFileSync(new URL("../src/app/api/quick-check/route.ts", import.meta.url), "utf8");
   assert.match(route, /readJsonBodyLimited\(request, 4 \* 1024\)/);
@@ -85,8 +74,6 @@ test("public quick-check keeps OTP consumption and grade reads in one school ide
   assert.match(route, /tx\.enrollment\.findMany/);
   assert.doesNotMatch(route, /prisma\.(studentSchoolRemoval|studentDirectory|user|enrollment)\./);
 });
-
-
 test("public student-directory requests bind preflight, OTP consumption and creation to one school identity", () => {
   const route = readFileSync(new URL("../src/app/api/auth/student-directory-request/route.ts", import.meta.url), "utf8");
   const context = readFileSync(new URL("../src/lib/tenant-context.ts", import.meta.url), "utf8");
@@ -101,25 +88,20 @@ test("public student-directory requests bind preflight, OTP consumption and crea
   assert.match(context, /publicStudentDirectoryRequestNumber/);
   assert.match(context, /publicStudentDirectoryRequestEmail/);
 });
-
 test("public class invitation preview uses the exact token-hash read capability", () => {
   const route = readFileSync(new URL("../src/app/api/auth/class-invitation/route.ts", import.meta.url), "utf8");
   assert.match(route, /findPublicClassInvitation\(digest\)/);
   assert.doesNotMatch(route, /prisma\./);
 });
-
-
 test("LMS answer-release mutation revalidates the teacher inside its school transaction", () => {
   const route = readFileSync(new URL("../src/app/api/lms/quizzes/[id]/answer-release/route.ts", import.meta.url), "utf8");
-  assert.match(route, /withSchoolPrincipalContextTransaction/);
+  assert.match(route, /withSchoolPrincipalContextForUpdateTransaction/);
   assert.match(route, /tx\.lmsQuiz\.findUnique/);
   assert.match(route, /tx\.subject\.findFirst/);
   assert.match(route, /tx\.lmsQuiz\.update/);
   assert.match(route, /sessionVersion: teacher\.sessionVersion/);
   assert.doesNotMatch(route, /prisma\./);
 });
-
-
 test("profile password, email-change and security-OTP operations stay inside the school principal context", () => {
   const password = readFileSync(new URL("../src/app/api/profile/password/route.ts", import.meta.url), "utf8");
   const emailChange = readFileSync(new URL("../src/app/api/profile/email-change/route.ts", import.meta.url), "utf8");
@@ -136,8 +118,6 @@ test("profile password, email-change and security-OTP operations stay inside the
   assert.match(securityOtp, /tx\.securityOtp\.create/);
   assert.match(securityOtp, /tx\.securityOtp\.deleteMany/);
 });
-
-
 test("public registration-name lookup uses an exact read-only roster identity scope", () => {
   const route = readFileSync(new URL("../src/app/api/auth/student-registration-name/route.ts", import.meta.url), "utf8");
   const context = readFileSync(new URL("../src/lib/tenant-context.ts", import.meta.url), "utf8");
@@ -149,7 +129,6 @@ test("public registration-name lookup uses an exact read-only roster identity sc
   assert.match(context, /publicStudentRegistrationNameEmail/);
   assert.match(context, /SET TRANSACTION READ ONLY/);
 });
-
 test("security OTP issuance rechecks account credentials and removes only its own failed-delivery row", () => {
   const route = readFileSync(new URL("../src/app/api/profile/security-otp/route.ts", import.meta.url), "utf8");
   assert.match(route, /passwordHash: account\.passwordHash/);
@@ -158,9 +137,6 @@ test("security OTP issuance rechecks account credentials and removes only its ow
   assert.match(route, /id: issuedOtpId, userId: user\.id, purpose, target, usedAt: null/);
   assert.doesNotMatch(route, /prisma\./);
 });
-
-
-
 test("assignment upload endpoints cap JSON and verify assignment, enrollment and Drive connection under the student principal", () => {
   const submission = readFileSync(new URL("../src/app/api/submissions/route.ts", import.meta.url), "utf8");
   const uploadUrl = readFileSync(new URL("../src/app/api/submissions/upload-url/route.ts", import.meta.url), "utf8");
@@ -184,11 +160,6 @@ test("assignment upload endpoints cap JSON and verify assignment, enrollment and
   assert.ok(context.includes(String.raw`/^[^\s@]+@[^\s@]+\.[^\s@]+$/`));
   assert.doesNotMatch(driveSession, /prisma\./);
 });
-
-
-
-
-
 test("school invitations revalidate same-school admin or unique platform-manager authority", () => {
   const route = readFileSync(new URL("../src/app/api/tenant-management/schools/[schoolId]/invitations/route.ts", import.meta.url), "utf8");
   const context = readFileSync(new URL("../src/lib/tenant-context.ts", import.meta.url), "utf8");
@@ -205,7 +176,6 @@ test("school invitations revalidate same-school admin or unique platform-manager
   assert.match(context, /isSchoolAdmin: true/);
   assert.match(context, /withTenantManagerPrincipalContextTransaction/);
 });
-
 test("tenant manager administrator and invoice routes use the locked platform manager principal", () => {
   const administrators = readFileSync(new URL("../src/app/api/tenant-management/schools/[schoolId]/administrators/route.ts", import.meta.url), "utf8");
   const invoices = readFileSync(new URL("../src/app/api/tenant-management/schools/[schoolId]/invoices/route.ts", import.meta.url), "utf8");
@@ -225,7 +195,6 @@ test("tenant manager administrator and invoice routes use the locked platform ma
   assert.match(invoices, /tx\.auditEvent\.create/);
   assert.match(invoices, /FOR UPDATE/);
 });
-
 test("Google class invitation validates the exact invite, school and roster inside a read-only transaction", () => {
   const route = readFileSync(new URL("../src/app/api/auth/google/class-invitation/route.ts", import.meta.url), "utf8");
   const context = readFileSync(new URL("../src/lib/tenant-context.ts", import.meta.url), "utf8");
@@ -243,7 +212,6 @@ test("Google class invitation validates the exact invite, school and roster insi
   assert.match(context, /TENANT_CONTEXT_SETTING_NAMES\.publicClassInvitationStudentNumber/);
   assert.match(context, /SET TRANSACTION READ ONLY/);
 });
-
 test("platform tenant-manager dashboard and mutations revalidate the unique manager identity", () => {
   const route = readFileSync(new URL("../src/app/api/tenant-management/schools/route.ts", import.meta.url), "utf8");
   const context = readFileSync(new URL("../src/lib/tenant-context.ts", import.meta.url), "utf8");
@@ -264,26 +232,23 @@ test("platform tenant-manager dashboard and mutations revalidate the unique mana
   assert.match(context, /FOR SHARE/);
   assert.match(context, /SET TRANSACTION READ ONLY/);
 });
-
 test("LMS module rename is bounded and retains current teacher-principal context", () => {
   const route = readFileSync(new URL("../src/app/api/lms/classes/[classId]/modules/route.ts", import.meta.url), "utf8");
   assert.match(route, /readJsonBodyLimited\(request, MAX_MODULE_UPDATE_REQUEST_BYTES\)/);
-  assert.match(route, /withSchoolPrincipalContextTransaction/);
+  assert.match(route, /withSchoolPrincipalContextForUpdateTransaction/);
   assert.match(route, /tx\.lmsModule\.update/);
   assert.match(route, /tx\.auditEvent\.create/);
   assert.doesNotMatch(route, /prisma\./);
 });
-
 test("profile PATCH updates user and school metadata through a bounded principal transaction", () => {
   const route = readFileSync(new URL("../src/app/api/profile/route.ts", import.meta.url), "utf8");
   assert.match(route, /readJsonBodyLimited\(request, MAX_PROFILE_REQUEST_BYTES\)/);
-  assert.match(route, /withSchoolPrincipalContextTransaction/);
+  assert.match(route, /withSchoolPrincipalContextForUpdateTransaction/);
   assert.match(route, /tx\.user\.updateMany/);
   assert.match(route, /tx\.school\.update/);
   assert.match(route, /tx\.auditEvent\.create/);
   assert.doesNotMatch(route, /prisma\./);
 });
-
 test("school announcement publication is size-capped and atomically scoped with its audit", () => {
   const route = readFileSync(new URL("../src/app/api/school-announcements/route.ts", import.meta.url), "utf8");
   const post = route.slice(route.indexOf("export async function POST"));
