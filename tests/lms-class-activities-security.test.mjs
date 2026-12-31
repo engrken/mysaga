@@ -42,10 +42,14 @@ test("LMS class activity POST bounds ingress and repeats tenant/prerequisite val
   assert.match(post, /FOR UPDATE/);
   assert.match(post, /tx\.lmsLesson\.findFirst/);
   assert.match(post, /tx\.auditEvent\.create/);
+  const finalWriteStart = post.lastIndexOf("const result = await withSchoolPrincipalContextTransaction(principal");
+  const finalWrite = post.slice(finalWriteStart);
+  assert.ok(finalWriteStart >= 0);
+  assert.match(finalWrite, /FOR UPDATE/);
+  assert.match(finalWrite, /tx\.lmsLesson\.findFirst/);
   assert.ok(
-    post.indexOf("withSchoolPrincipalContextTransaction(principal") <
-      post.indexOf("tx.lmsLesson.findFirst"),
-    "the final prerequisite check must be inside the locked write transaction"
+    finalWrite.indexOf("FOR UPDATE") < finalWrite.indexOf("tx.lmsLesson.findFirst"),
+    "the final prerequisite check must follow the locked subject read"
   );
   assert.match(post, /withSchoolSessionReadContextTransaction\(principal, async tx => \{[\s\S]*?tx\.lmsActivity\.findFirst/);
 });
@@ -78,4 +82,26 @@ test("LMS class activity PUT/PATCH/DELETE use bounded same-origin ingress and pr
     assert.match(handler, /FOR UPDATE/);
     assert.match(handler, /SchoolPrincipalContextError/);
   }
+});
+
+
+test("LMS Google Drive refresh persists through the live school principal and exact connection generation", () => {
+  const drive = readFileSync(
+    new URL("../src/lib/google-drive.ts", import.meta.url),
+    "utf8"
+  );
+  const post = method("POST", "PUT");
+
+  assert.match(drive, /persistTokenUpdate\?: GoogleDriveTokenPersistence/);
+  assert.match(drive, /await persistTokenUpdate\\(connection, tokenUpdate\\)/);
+  assert.match(drive, /getGoogleDriveFile\\([\\s\\S]*?persistTokenUpdate\\)/);
+  assert.match(post, /withSchoolPrincipalContextTransaction\\(principal, tx =>\\s*tx\\.googleDriveConnection\\.updateMany/);
+  for (const condition of [
+    "schoolId: teacher.schoolId",
+    "teacherId: teacher.id",
+    "encryptedRefreshToken: connection.encryptedRefreshToken",
+    "encryptedAccessToken: connection.encryptedAccessToken",
+    "accessTokenExpiresAt: connection.accessTokenExpiresAt",
+    "if (persisted.count !== 1)"
+  ]) assert.ok(post.includes(condition), "Drive token refresh must enforce " + condition);
 });
