@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { InvalidRequestBodyError, readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
@@ -19,9 +19,7 @@ const reply = (body: unknown, status = 200) =>
   NextResponse.json(body, { status, headers: { ...activityHeaders, "Cache-Control": "private, no-store" } });
 const error = (message: string, status = 400) => reply({ error: message }, status);
 
-type StudentDriveConnection = NonNullable<
-  Awaited<ReturnType<typeof prisma.googleDriveStudentConnection.findUnique>>
->;
+type StudentDriveConnection = Prisma.GoogleDriveStudentConnectionGetPayload<{}>;
 type StudentDriveLookup =
   | { kind: "not-found" }
   | { kind: "not-open" }
