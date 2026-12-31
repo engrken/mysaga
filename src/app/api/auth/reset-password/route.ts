@@ -70,6 +70,7 @@ export async function POST(request: Request) {
         data: {
           passwordHash,
           passwordChangedAt: now,
+          sessionVersion: { increment: 1 },
           ...(activation ? {
             emailVerifiedAt: now,
             emailIdentityChangedAt: now,
