@@ -144,7 +144,9 @@ test("students can download R2 class materials only when enrolled", () => {
   assert.match(studentApi, /attachments: filterStudentActivityAttachments\(attachments, row\.availableAt, now\)\s*\.filter\(file => !file\.fileKey\?\.startsWith\("content-images\/activity\/"\)\)\.map/);
   assert.match(studentApi, /\/api\/activities\/materials\/download/);
   assert.match(download, /user\.role !== "TEACHER" && user\.role !== "STUDENT"/);
-  assert.match(download, /withSchoolSessionReadContextTransaction/);\n  assert.match(download, /tx\\.enrollment\\.findFirst/);\n  assert.doesNotMatch(download, /\\bprisma\\./);
+  assert.match(download, /withSchoolSessionReadContextTransaction/);
+  assert.match(download, /tx\.enrollment\.findFirst/);
+  assert.doesNotMatch(download, /\bprisma\./);
   assert.match(download, /getSignedUrl/);
   assert.match(classPage, /active\.attachments\?\.map/);
 });
@@ -222,7 +224,9 @@ test("Assignment and Resource attachments are returned to teachers and enrolled 
   assert.match(studentApi, /attachments: filterStudentActivityAttachments\(attachments, row\.availableAt, now\)\s*\.filter\(file => !file\.fileKey\?\.startsWith\("content-images\/activity\/"\)\)\.map/);
   assert.match(studentApi, /api\/activities\/materials\/download\?attachmentId=/);
   assert.match(download, /user\.role === "STUDENT"/);
-  assert.match(download, /withSchoolSessionReadContextTransaction/);\n  assert.match(download, /tx\\.enrollment\\.findFirst/);\n  assert.doesNotMatch(download, /\\bprisma\\./);
+  assert.match(download, /withSchoolSessionReadContextTransaction/);
+  assert.match(download, /tx\.enrollment\.findFirst/);
+  assert.doesNotMatch(download, /\bprisma\./);
   assert.match(download, /user\.role === "TEACHER"/);
   assert.match(download, /teacherId: user\.id/);
   assert.match(download, /searchParams/);
