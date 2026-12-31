@@ -93,9 +93,9 @@ test("LMS Google Drive refresh persists through the live school principal and ex
   const post = method("POST", "PUT");
 
   assert.match(drive, /persistTokenUpdate\?: GoogleDriveTokenPersistence/);
-  assert.match(drive, /await persistTokenUpdate\\(connection, tokenUpdate\\)/);
-  assert.match(drive, /getGoogleDriveFile\\([\\s\\S]*?persistTokenUpdate\\)/);
-  assert.match(post, /withSchoolPrincipalContextTransaction\\(principal, tx =>\\s*tx\\.googleDriveConnection\\.updateMany/);
+  assert.match(drive, /await persistTokenUpdate\(connection, tokenUpdate\)/);
+  assert.match(drive, /getGoogleDriveFile\([\s\S]*?persistTokenUpdate\)/);
+  assert.match(post, /withSchoolPrincipalContextTransaction\(principal, tx =>\s*tx\.googleDriveConnection\.updateMany/);
   for (const condition of [
     "schoolId: teacher.schoolId",
     "teacherId: teacher.id",
