@@ -62,3 +62,15 @@ Official references (checked 2026-12-26):
 ## 2026-12-31 — non-decrypted Vercel environment metadata
 
 A targeted metadata read (without requesting decrypted values) confirms Production and Preview entries exist for `R2_ENDPOINT`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY`. It does not establish their correctness, bucket scope or provider permissions. The SAGA Vercel environment response was capped at 101 entries and was not a complete inventory; `R2_BUCKET_NAME` presence remains unresolved. No Cloudflare credential, endpoint value, bucket setting, Neon resource or R2 object was accessed or changed. The exact bucket, bucket-scoped token permissions, public-access setting, lifecycle/retention/versioning and finite storage controls remain Cloudflare-side review items.
+
+## 2026-12-31 reference-coverage regression
+
+The cleanup reference inventory was checked against the current Prisma schema:
+
+- Direct `fileKey` holders: `ClassActivityAttachment`, `ActivitySubmission`, `ActivitySubmissionFile`, `LmsLessonAttachment`, and `ClassChatMessage`.
+- JSON-backed references: `ActivitySubmission.files` and `LmsQuizResponse.studentAnswerJson.attachments`.
+- Content Canvas keys use the existing `LmsLessonAttachment` and `ClassActivityAttachment` rows; they do not introduce a separate content-image reference table.
+
+A source regression now discovers Prisma models with direct `fileKey` fields and requires the reference query to cover each one, plus both JSON attachment stores and both Content Canvas prefixes. This is intended to fail when a future schema adds a persistent R2 reference without extending the cleanup inventory.
+
+This does not authorize cleanup execution. No SAGA Neon database, R2 bucket, object, credential, lifecycle setting or upload path was accessed or changed. The regression remains unrun under the consolidated-validation plan.
