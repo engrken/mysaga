@@ -66,7 +66,8 @@ test("Portal Chat message and attachment APIs retain same-class authorization, t
   const discard = read("src/app/api/class-chats/[subjectId]/attachments/discard/route.ts");
   const download = read("src/app/api/class-chats/[subjectId]/messages/[messageId]/attachment/route.ts");
   assert.match(route, /findClassChatAccess\(subjectId\)/);
-  assert.match(route, /PAGE_SIZE = 50/);
+  assert.match(route, /take: PAGE_SIZE \+ 1/);
+  assert.match(route, /limit: PAGE_SIZE/);
   assert.match(route, /classChatReadReceipt\.upsert/);
   assert.match(route, /checkAuthThrottle/);
   assert.match(upload, /withClassChatAccessTransaction/);
