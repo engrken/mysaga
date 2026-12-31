@@ -761,17 +761,19 @@ async function runWithValidatedSchoolPrincipal<TResult>(
   operation: (transaction: Prisma.TransactionClient) => Promise<TResult>,
   lockUserForUpdate = false
 ): Promise<TResult> {
-  // Lock in a consistent order: User first, then School. FOR SHARE blocks
-  // concurrent role/disable/session-generation changes and school lifecycle
-  // changes until the protected callback commits or rolls back. A plain SELECT
-  // inside the same transaction is not enough under READ COMMITTED.
+  // Lock in a consistent order: User first, then School. Ordinary protected
+  // work uses FOR SHARE; account-identity mutations can request FOR UPDATE so
+  // they serialize before changing the locked principal row. Both modes block
+  // conflicting authority changes until commit; a plain SELECT is insufficient
+  // under READ COMMITTED.
   let users: Array<{ id: string }>;
   if (principal.sessionVersion !== undefined) {
     if (!Number.isSafeInteger(principal.sessionVersion) || principal.sessionVersion < 0) {
       throw new SchoolPrincipalContextError();
     }
-    // Bind the expected generation into the locked selector. A sessionVersion
-    // bump that commits first makes this principal fail; a later bump waits.
+    // Bind the expected generation into the locked selector. A generation bump
+    // that commits first makes this principal fail; a later bump waits. The
+    // exclusive mode also serializes concurrent generation-changing requests.
     users = lockUserForUpdate
       ? await transaction.$queryRaw<Array<{ id: string }>>`
           SELECT "id"
@@ -874,7 +876,7 @@ export function withSchoolPrincipalContextTransaction<TResult>(
  * FOR SHARE principal transactions without a lock-upgrade deadlock.
  */
 export function withSchoolPrincipalContextForUpdateTransaction<TResult>(
-  principal: SchoolTransactionPrincipal,
+  principal: SchoolTransactionPrincipal & { sessionVersion: number },
   operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
 ): Promise<TResult> {
   if (principal.isDemo) throw new SchoolPrincipalContextError();
