@@ -133,6 +133,9 @@ export async function POST(request: Request) {
         where: {
           id: user.id,
           schoolId: user.schoolId,
+          role: user.role,
+          disabledAt: null,
+          sessionVersion: user.sessionVersion,
           email: account.email,
           emailIdentityChangedAt: account.emailIdentityChangedAt,
           passwordHash: account.passwordHash,
@@ -142,6 +145,7 @@ export async function POST(request: Request) {
           email: newEmail,
           emailVerifiedAt: now,
           emailIdentityChangedAt: now,
+          sessionVersion: { increment: 1 },
           ...(managerIdentity ? { tenantManagerEmail: managerIdentity } : {})
         }
       });
