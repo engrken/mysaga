@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSession } from "@/lib/auth";
-import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextForUpdateTransaction } from "@/lib/tenant-context";
 import { readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import { normalizeFacultyId } from "@/lib/account-identifiers";
 import { isCrossOriginMutation } from "@/lib/request-origin";
@@ -62,7 +62,7 @@ export async function PATCH(request: Request) {
   const changedFacultyId = facultyId !== undefined && facultyId !== user.facultyId;
 
   try {
-    const updated = await withSchoolPrincipalContextTransaction({
+    const updated = await withSchoolPrincipalContextForUpdateTransaction({
       id: user.id,
       schoolId: user.schoolId,
       role: user.role,
