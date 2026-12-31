@@ -74,3 +74,9 @@ The cleanup reference inventory was checked against the current Prisma schema:
 A source regression now discovers Prisma models with direct `fileKey` fields and requires the reference query to cover each one, plus both JSON attachment stores and both Content Canvas prefixes. This is intended to fail when a future schema adds a persistent R2 reference without extending the cleanup inventory.
 
 This does not authorize cleanup execution. No SAGA Neon database, R2 bucket, object, credential, lifecycle setting or upload path was accessed or changed. The regression remains unrun under the consolidated-validation plan.
+
+## 2026-12-31 — R2 conditional-delete capability boundary
+
+Cloudflare's current [R2 S3 conditional operations](https://developers.cloudflare.com/r2/api/s3/conditional-operations/) documentation lists conditional headers for `CreateMultipartUpload`, `CompleteMultipartUpload`, `CopyObject`, and `PutObject`; it does not list `DeleteObject`. AWS S3's `DeleteObject` API documents an `If-Match` request field, but that AWS capability must not be assumed to be supported by the R2 S3-compatible endpoint.
+
+Accordingly, the orphan-cleanup script does not claim an atomic ETag-conditional delete. The cross-service race remains: a DB reference check cannot be committed atomically with an R2 deletion. Apply mode must stay limited to the documented maintenance window with affected upload/finalization/reference writes paused, reviewed candidate output, a final read-only reference recheck, and a bounded deletion batch. Do not weaken these controls based on an assumed `If-Match` delete precondition.
