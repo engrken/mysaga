@@ -226,7 +226,6 @@ async function completeGoogleClassInvitationOAuth(
         FOR SHARE
       `;
       const lockedSchool = lockedSchools[0];
-      const now = new Date();
       if (!lockedSchool || !lockedSchool.isActive ||
           lockedSchool.subscriptionStatus !== "ACTIVE" ||
           (lockedSchool.subscriptionExpiresAt && lockedSchool.subscriptionExpiresAt <= now)) {
@@ -247,6 +246,7 @@ async function completeGoogleClassInvitationOAuth(
           "This class invitation is invalid, expired, or no longer accepting students."
         );
       }
+      const now = new Date();
       const subject = await tx.subject.findFirst({
         where: {
           schoolId,
@@ -415,7 +415,37 @@ async function completeGoogleClassInvitationOAuth(
         );
       }
 
-      return withPublicClassInvitationUserContextInTransaction(tx, user.id, async userTx => {
+      const currentUser = await tx.user.findUnique({
+        where: { id: user.id },
+        select: {
+          id: true,
+          role: true,
+          schoolId: true,
+          studentNumber: true,
+          fullName: true,
+          email: true,
+          emailVerifiedAt: true,
+          emailIdentityChangedAt: true,
+          disabledAt: true
+        }
+      });
+      if (!currentUser || currentUser.role !== "STUDENT" ||
+          currentUser.schoolId !== schoolId ||
+          currentUser.studentNumber?.trim().toUpperCase() !== studentNumber ||
+          currentUser.email.trim().toLowerCase() !== email || currentUser.disabledAt) {
+        throw new GoogleSignInError(
+          "student-account-conflict",
+          "The student account changed while Google sign-in was completing. Start again."
+        );
+      }
+      if (!directoryProfile && !currentUser.emailVerifiedAt) {
+        throw new GoogleSignInError(
+          "email-not-verified",
+          "Verify the email address on your existing SAGA account before linking Google."
+        );
+      }
+
+      return withPublicClassInvitationUserContextInTransaction(tx, currentUser.id, async userTx => {
         const bySubject = await userTx.googleIdentity.findUnique({
           where: { schoolId_googleSubject: { schoolId, googleSubject: identity.sub } },
           select: { userId: true }
@@ -453,7 +483,7 @@ async function completeGoogleClassInvitationOAuth(
             disabledAt: null
           },
           data: {
-            emailVerifiedAt: user.emailVerifiedAt ?? now,
+            emailVerifiedAt: currentUser.emailVerifiedAt ?? now,
             privacyNoticeAcceptedAt: now,
             termsAcceptedAt: now,
             termsOfServiceVersion: invitation.termsVersion
