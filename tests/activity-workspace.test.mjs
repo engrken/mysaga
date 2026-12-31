@@ -56,7 +56,7 @@ test("student Class Activities withhold attachment URLs until the configured ope
   // route must continue to reject early material/instruction requests.
   assert.match(studentActivitiesApi, /activityId \? \[\{ OR: \[\{ availableAt: null \}, \{ availableAt: \{ lte: now \} \}\] \}\] : \[\]/);
   const materialDownload = read("../src/app/api/activities/materials/download/route.ts");
-  assert.match(materialDownload, /attachment\.activity\.availableAt && attachment\.activity\.availableAt > now/);
+  assert.match(materialDownload, /candidate\.activity\.availableAt && candidate\.activity\.availableAt > now/);
 });
 
 test("Learning chooser and teacher workspace retain the requested labels and actions", () => {
