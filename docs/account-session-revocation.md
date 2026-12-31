@@ -47,3 +47,10 @@ The source inventory is still partial at the route/action level. Other authentic
 - Ordinary authenticated reads and mutations retain the shared `FOR SHARE` principal lock. The stronger lock is limited to this account-wide revocation operation and follows the established User-then-School lock order.
 - This avoids two simultaneous revocation requests both holding shared locks and then attempting lock upgrades on the same User row. Concurrent requests serialize; a later request with the old signed generation no longer matches after the first transaction commits.
 - The generation increment and audit event remain atomic. No migration, Production database, Neon resource, deployment, or workflow was used. Regression coverage was added; validation remains deferred.
+
+## 2026-12-31 — Self-service identity writes use the exclusive User lock
+
+- Extended the exclusive principal lock to all reviewed self-service endpoints that mutate the authenticated User row: profile details, profile image metadata, password change, and email change.
+- Password/email preflight reads and unrelated protected operations retain the shared lock. The final account-row write now acquires the exclusive lock and rechecks the expected session generation before mutation.
+- This aligns all identified self-row writes with account-wide session revocation and avoids shared-to-exclusive lock upgrades on the same User row.
+- Added source regression coverage for the exclusive-lock helper's mandatory generation input and all four self-service mutation call sites. Validation remains deferred.
