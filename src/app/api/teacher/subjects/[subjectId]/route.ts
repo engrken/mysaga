@@ -1733,6 +1733,9 @@ export async function PATCH(request: Request, context: Context) {
         }
 
         const byId = new Map(values.map(category => [category.id, category]));
+        if (values.length !== subject.categories.length || subject.categories.some(category => !byId.has(category.id))) {
+          return { error: "The grading category list changed. Refresh and try again.", status: 409 as const };
+        }
         for (const category of values) {
           const ancestors = new Set([category.id]);
           let parentId = category.parentId ?? null;
