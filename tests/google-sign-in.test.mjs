@@ -96,3 +96,30 @@ test("student Google identity status is read in a revalidated school-principal t
   assert.doesNotMatch(route, /prisma\./);
   assert.match(route, /Cache-Control": "private, no-store, max-age=0"/);
 });
+
+test("public Google class-invitation completion uses exact tenant and student transaction contexts", () => {
+  const auth = read("../src/lib/google-auth.ts");
+  const start = auth.indexOf("async function completeGoogleClassInvitationOAuth");
+  const end = auth.indexOf("export async function completeGoogleSignInOAuth", start);
+  assert.ok(start >= 0 && end > start, "Class-invitation completion must remain isolated for authorization review.");
+  const callback = auth.slice(start, end);
+  const context = callback.indexOf("withPublicGoogleClassInvitationContextTransaction(");
+  const schoolLock = callback.indexOf('FROM "School"');
+  const subjectLock = callback.indexOf('FROM "Subject"');
+  const now = callback.indexOf("const now = new Date()", subjectLock);
+  const directoryLock = callback.indexOf('FROM "StudentDirectory"');
+  const userLock = callback.indexOf('FROM "User"');
+  const userContext = callback.indexOf("withPublicClassInvitationUserContextInTransaction(");
+  const identityWrite = callback.indexOf("userTx.googleIdentity.upsert(");
+  const enrollment = callback.indexOf("enrollVerifiedStudentInTransaction(");
+  assert.ok(context >= 0 && schoolLock > context && subjectLock > schoolLock &&
+    now > subjectLock && directoryLock > now && userLock > directoryLock &&
+    userContext > userLock && identityWrite > userContext && enrollment > identityWrite,
+    "Invitation, school, directory, User and user-scoped identity/enrollment operations must stay ordered in one transaction.");
+  assert.match(callback, /FOR SHARE/);
+  assert.match(callback, /FOR UPDATE/);
+  assert.match(callback, /invitationHash: invitation\.inviteHash/);
+  assert.match(callback, /schoolId,\s*email,\s*studentNumber/);
+  assert.match(callback, /lockedUsers\.length !== 1/);
+  assert.doesNotMatch(callback, /prisma\.\$transaction/);
+});
