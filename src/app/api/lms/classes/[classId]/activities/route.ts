@@ -378,6 +378,7 @@ export async function GET(request: Request, context: { params: Promise<{ classId
 }
 
 export async function POST(request: Request, context: { params: Promise<{ classId: string }> }) {
+  if (isCrossOriginMutation(request)) return error("Cross-origin mutation is not allowed.", 403);
   const teacher = await requireRole("TEACHER");
   if (!teacher) return error("Unauthorized.", 401);
   if (teacher.isDemo) return error("Demo teacher accounts are read-only.", 423);
@@ -385,7 +386,14 @@ export async function POST(request: Request, context: { params: Promise<{ classI
     return error("LMS editing is disabled while Activities are in read-only mode.", 423);
   }
 
-  const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+  let requestBody: unknown;
+  try {
+    requestBody = await readJsonBodyLimited(request, MAX_LMS_ACTIVITY_REQUEST_BYTES);
+  } catch (cause) {
+    if (cause instanceof RequestBodyTooLargeError) return error("The LMS activity request exceeds the 2 MB limit.", 413);
+    return error("Invalid JSON request body.", 400);
+  }
+  const parsed = inputSchema.safeParse(requestBody);
   if (!parsed.success) return error("Check the LMS activity settings and try again.");
   const input = parsed.data;
   if (!assertActivitiesActionAllowed(input.publish ? "publish" : "draft")) {
@@ -396,13 +404,42 @@ export async function POST(request: Request, context: { params: Promise<{ classI
   }
   const { classId } = await context.params;
 
+  const principal = {
+    id: teacher.id,
+    schoolId: teacher.schoolId,
+    role: "TEACHER" as const,
+    sessionVersion: teacher.sessionVersion,
+    isDemo: teacher.isDemo
+  };
+  const prerequisiteId = input.lesson?.prerequisiteLessonId ?? null;
+  const hasManagedDriveFiles = input.type === "LESSON" &&
+    input.lesson!.attachments.some(file => Boolean(file.driveFileId));
+
   try {
-    const subject = await prisma.subject.findFirst({
-      where: { id: classId, teacherId: teacher.id, schoolId: teacher.schoolId },
-      select: { id: true, gradeStatus: true }
+    const preflight = await withSchoolSessionReadContextTransaction(principal, async tx => {
+      const subject = await tx.subject.findFirst({
+        where: { id: classId, teacherId: teacher.id, schoolId: teacher.schoolId },
+        select: { id: true, gradeStatus: true }
+      });
+      if (!subject) return { kind: "missing" as const };
+      if (subject.gradeStatus !== "DRAFT") return { kind: "locked" as const };
+      if (prerequisiteId) {
+        const prerequisite = await tx.lmsLesson.findFirst({
+          where: { id: prerequisiteId, activity: { module: { classId } } },
+          select: { id: true }
+        });
+        if (!prerequisite) return { kind: "prerequisite" as const };
+      }
+      const driveConnection = hasManagedDriveFiles
+        ? await tx.googleDriveConnection.findUnique({
+            where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
+          })
+        : null;
+      return { kind: "ready" as const, driveConnection };
     });
-    if (!subject) return error("Class not found.", 404);
-    if (subject.gradeStatus !== "DRAFT") return error("Recall the class record to Draft before changing LMS activities.", 409);
+    if (preflight.kind === "missing") return error("Class not found.", 404);
+    if (preflight.kind === "locked") return error("Recall the class record to Draft before changing LMS activities.", 409);
+    if (preflight.kind === "prerequisite") return error("Choose a prerequisite lesson from this class.", 400);
 
     if (input.type === "LESSON" && input.lesson) {
       const lessonAttachments = input.lesson.attachments.map((file, index) => ({
@@ -426,7 +463,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
     }
 
     const verifiedAttachments = input.type === "LESSON"
-      ? await verifyLessonAttachments(classId, teacher.id, teacher.schoolId, input.lesson!.attachments)
+      ? await verifyLessonAttachments(classId, teacher.id, teacher.schoolId, input.lesson!.attachments, preflight.kind === "ready" ? preflight.driveConnection : null)
       : [];
     let verifiedContentImages: Awaited<ReturnType<typeof verifyContentImageDrafts>> = [];
     if (input.type === "LESSON") {
@@ -469,21 +506,9 @@ export async function POST(request: Request, context: { params: Promise<{ classI
     if (!scoreValidation.valid) return error("The quiz must have a positive total score.");
     const maxScore = scoreValidation.totalPoints ?? 0;
 
-    const prerequisiteId = input.lesson?.prerequisiteLessonId ?? null;
-    if (prerequisiteId) {
-      const prerequisite = await prisma.lmsLesson.findFirst({
-        where: {
-          id: prerequisiteId,
-          activity: { module: { classId } }
-        },
-        select: { id: true }
-      });
-      if (!prerequisite) return error("Choose a prerequisite lesson from this class.", 400);
-    }
-
     let lessonR2KeysToDelete: string[] = [];
     let unusedContentImageKeys: string[] = [];
-    const result = await prisma.$transaction(async tx => {
+    const result = await withSchoolPrincipalContextTransaction(principal, async tx => {
       const locked = await tx.$queryRaw<Array<{ gradeStatus: string }>>`
         SELECT "gradeStatus" FROM "Subject"
         WHERE id = ${classId} AND "teacherId" = ${teacher.id} AND "schoolId" = ${teacher.schoolId}
@@ -491,6 +516,13 @@ export async function POST(request: Request, context: { params: Promise<{ classI
       if (!locked.length) return { success: false as const, failure: "Class not found.", status: 404 };
       if (locked[0].gradeStatus !== "DRAFT") {
         return { failure: "Recall the class record to Draft before changing LMS activities.", status: 409 as const };
+      }
+      if (prerequisiteId) {
+        const prerequisite = await tx.lmsLesson.findFirst({
+          where: { id: prerequisiteId, activity: { module: { classId } } },
+          select: { id: true }
+        });
+        if (!prerequisite) return { failure: "Choose a prerequisite lesson from this class.", status: 400 as const };
       }
 
       const activity = input.activityId
@@ -750,30 +782,34 @@ export async function POST(request: Request, context: { params: Promise<{ classI
     // reader permissions only after the LMS activity and its module are published.
     if ("isPublished" in result && result.isPublished) {
       try {
-        const published = await prisma.lmsActivity.findFirst({
-          where: {
-            id: result.activityId,
-            isPublished: true,
-            module: {
-              classId,
-              isPublished: true
+        const driveAccess = await withSchoolSessionReadContextTransaction(principal, async tx => {
+          const published = await tx.lmsActivity.findFirst({
+            where: {
+              id: result.activityId,
+              isPublished: true,
+              module: {
+                classId,
+                isPublished: true
+              },
+              OR: [{ availableAt: null }, { availableAt: { lte: new Date() } }]
             },
-            OR: [{ availableAt: null }, { availableAt: { lte: new Date() } }]
-          },
-          select: {
-            lesson: {
-              select: {
-                attachments: {
-                  where: { storageProvider: "GOOGLE_DRIVE", driveFileId: { not: null } },
-                  select: { driveFileId: true }
+            select: {
+              lesson: {
+                select: {
+                  attachments: {
+                    where: { storageProvider: "GOOGLE_DRIVE", driveFileId: { not: null } },
+                    select: { driveFileId: true }
+                  }
                 }
               }
             }
-          }
+          });
+          const driveConnection = await tx.googleDriveConnection.findUnique({
+            where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
+          });
+          return { published, driveConnection };
         });
-        const driveConnection = await prisma.googleDriveConnection.findUnique({
-          where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
-        });
+        const { published, driveConnection } = driveAccess;
         const driveFiles = published?.lesson?.attachments ?? [];
         publishedDriveFileIds = driveFiles.flatMap(file => file.driveFileId ? [file.driveFileId] : []);
         if (driveFiles.length && driveConnection) {
@@ -823,6 +859,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
     }
     return reply(result, input.publish ? 201 : 200);
   } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return error("Unauthorized.", 401);
     if (cause instanceof ContentImageValidationError) return error(cause.message, 422);
     if (cause instanceof LmsQuizEngineError) return error(cause.message, cause.statusCode);
     const message = cause instanceof Error ? cause.message : "";
