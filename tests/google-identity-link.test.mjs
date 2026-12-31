@@ -23,25 +23,39 @@ test("identity-only callback requires the same active student session and exact 
   const start = auth.indexOf("export async function completeGoogleIdentityLinkOAuth");
   assert.ok(start >= 0);
   const linkFlow = auth.slice(start);
-  assert.match(linkFlow, /identity\.email_verified !== true/);
-  assert.match(linkFlow, /statePayload\.userId/);
-  assert.match(linkFlow, /sessionStudent\.id !== statePayload\.userId/);
-  assert.match(linkFlow, /sessionStudent\.schoolId !== statePayload\.schoolId/);
-  assert.match(linkFlow, /student\.email\.trim\(\)\.toLowerCase\(\) !== email/);
-  assert.match(linkFlow, /sessionStudent\.email\.trim\(\)\.toLowerCase\(\) !== email/);
-  assert.match(linkFlow, /disabledAt: null/);
-  assert.match(linkFlow, /emailVerifiedAt: \{ not: null \}/);
+  for (const guard of [
+    "identity.email_verified !== true",
+    "typeof statePayload.userId !== \"string\"",
+    "typeof statePayload.sessionVersion !== \"number\"",
+    "sessionStudent.id !== principal.id",
+    "sessionStudent.schoolId !== principal.schoolId",
+    "sessionStudent.sessionVersion !== principal.sessionVersion",
+    "student.email.trim().toLowerCase() !== email",
+    "sessionStudent.email.trim().toLowerCase() !== email",
+    "disabledAt: null",
+    "emailVerifiedAt: { not: null }",
+    "withGoogleOAuthPrincipalTransaction(principal"
+  ]) assert.ok(linkFlow.includes(guard), "Google identity link must enforce " + guard);
+  assert.ok(linkFlow.indexOf("const sessionStudent = await getSession()") < linkFlow.indexOf("const preflight = await withGoogleOAuthPrincipalTransaction"));
+  assert.ok(linkFlow.indexOf("const preflight = await withGoogleOAuthPrincipalTransaction") < linkFlow.indexOf("https://oauth2.googleapis.com/token"));
+  assert.ok(linkFlow.indexOf("https://oauth2.googleapis.com/token") < linkFlow.lastIndexOf("withGoogleOAuthPrincipalTransaction(principal"));
 });
 
 test("identity-only link rejects cross-user and already-linked Google identities", () => {
   const auth = read("../src/lib/google-auth.ts");
   const linkFlow = auth.slice(auth.indexOf("export async function completeGoogleIdentityLinkOAuth"));
-  assert.match(linkFlow, /schoolId_googleSubject/);
-  assert.match(linkFlow, /bySubject\.userId !== student\.id/);
-  assert.match(linkFlow, /byUser\.googleSubject !== identity\.sub/);
-  assert.match(linkFlow, /identity-conflict/);
-  assert.match(linkFlow, /identity-already-linked/);
-  assert.match(linkFlow, /tx\.googleIdentity\.upsert/);
+  for (const guard of [
+    "schoolId_googleSubject",
+    "bySubject.userId !== student.id",
+    "byUser.schoolId !== student.schoolId",
+    "byUser.googleSubject !== identityData.googleSubject",
+    "identity-conflict",
+    "identity-already-linked",
+    "transaction.googleIdentity.upsert",
+    "transaction.auditEvent.create"
+  ]) assert.ok(linkFlow.includes(guard), "Google identity link must enforce " + guard);
+  assert.ok(linkFlow.indexOf("bySubject.userId !== student.id") < linkFlow.indexOf("transaction.googleIdentity.upsert"));
+  assert.ok(linkFlow.indexOf("byUser.googleSubject !== identityData.googleSubject") < linkFlow.indexOf("transaction.googleIdentity.upsert"));
 });
 
 test("identity-only flow never invokes Drive synchronization, permission grants or Drive API calls", () => {
