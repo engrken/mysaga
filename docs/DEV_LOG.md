@@ -1,3 +1,11 @@
+## 2026-12-31 — Student Google Drive OAuth persistence revalidates live tenant authority
+
+- Replaced the callback's root-Prisma student/connection preflight and final upsert with school-context transactions.
+- The callback checks the signed-state student before exchanging the provider authorization code, then rechecks the current Student row, email verification, disabled status, active school/subscription and active student-removal state in the same transaction that reads and upserts the Google Drive connection.
+- Added transaction-scoped advisory serialization per school/student so concurrent OAuth callbacks cannot race to attach two different Google identities to the same Student.
+- Provider token exchange and userinfo HTTP calls remain outside database transactions; token persistence occurs only after verified email/Drive scope and the final transaction-bound account check.
+- Added source regression coverage for preflight → provider exchange → final principal transaction → connection upsert ordering and for the roster/school/advisory-lock requirements.
+- This branch's User schema predates PR #416's `sessionVersion` column, so OAuth state generation revocation still requires ordered integration of #416 before claiming end-to-end generation binding. No test, build, Neon/Production DB operation, Google provider grant, deployment or merge was performed.
 ## 2026-12-21 — Confirmed deletion for student private lesson notes
 
 **Base:** `main` at `580cd6071c13d8c6026a60c4d34447ea6f3c7e2b`.
