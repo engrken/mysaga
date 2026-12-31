@@ -47,14 +47,15 @@ test("high-impact administration mutations enforce same-origin and streamed requ
 
 test("password re-verification and protected mutations share the locked principal transaction", () => {
   for (const [name, source, callbackMarker, passwordExpression] of [
-    ["student archive and restore", archive, "const result = await withSchoolAdminAuthorityTransaction", /bcrypt\\.compare\\(parsed\\.data\\.currentPassword, credentials\\.passwordHash\\)/],
-    ["student directory import", directoryImport, "const outcome = await withSchoolAdminAuthorityTransaction", /bcrypt\\.compare\\(parsed\\.data\\.currentPassword, credentials\\.passwordHash\\)/],
-    ["student portal provisioning", portalAccount, "const outcome = await withSchoolAdminAuthorityTransaction", /bcrypt\\.compare\\(parsed\\.data\\.currentPassword, credentials\\.passwordHash\\)/],
-    ["roster edit", roster, "const outcome = await withSchoolAdminAuthorityTransaction", /bcrypt\\.compare\\(input\\.currentPassword, credentials\\.passwordHash\\)/],
+    ["student archive and restore", archive, "const result = await withSchoolAdminAuthorityTransaction", "bcrypt.compare(parsed.data.currentPassword, credentials.passwordHash)"],
+    ["student directory import", directoryImport, "const outcome = await withSchoolAdminAuthorityTransaction", "bcrypt.compare(parsed.data.currentPassword, credentials.passwordHash)"],
+    ["student portal provisioning", portalAccount, "const outcome = await withSchoolAdminAuthorityTransaction", "bcrypt.compare(parsed.data.currentPassword, credentials.passwordHash)"],
+    ["roster edit", roster, "const outcome = await withSchoolAdminAuthorityTransaction", "bcrypt.compare(input.currentPassword, credentials.passwordHash)"],
   ]) {
     const callbackStart = source.indexOf(callbackMarker);
-    const passwordCheck = source.search(passwordExpression);
-    assert.ok(callbackStart >= 0 && passwordCheck > callbackStart, name + " verifies the password inside the authority transaction callback");
+    const passwordCheck = source.indexOf(passwordExpression);
+    assert.ok(callbackStart >= 0 && passwordCheck > callbackStart,
+      name + " verifies the password inside the authority transaction callback");
   }
   assert.match(directoryImport, /tx\.studentDirectory\.createMany/);
   assert.match(directoryRequests, /tx\.studentDirectoryRequest\.updateMany/);
@@ -67,7 +68,7 @@ test("external email and Drive work remains outside the database transaction", (
   const portalCommit = portalAccount.indexOf("const outcome = await withSchoolAdminAuthorityTransaction");
   const portalEmail = portalAccount.indexOf("await sendPortalEmail");
   assert.ok(portalCommit >= 0 && portalEmail > portalCommit);
-  assert.ok(portalAccount.indexOf("await withSchoolAdminAuthorityTransaction(principal, schoolId") > portalEmail,
+  assert.ok(portalAccount.lastIndexOf("await withSchoolAdminAuthorityTransaction(principal, schoolId") > portalEmail,
     "activation delivery failure cleanup re-enters through the same scoped authority helper");
 
   const rosterCommit = roster.indexOf("const outcome = await withSchoolAdminAuthorityTransaction");
