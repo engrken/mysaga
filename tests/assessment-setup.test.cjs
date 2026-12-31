@@ -45,7 +45,16 @@ function route(assessments, options = {}) {
   const imports = {
     "next/server": { NextResponse: { json: (body, init) => ({ body, status: init?.status ?? 200 }) } },
     "zod": require("zod"),
-    "@/lib/auth": { requireRole: async () => ({ id: "teacher", schoolId: "school" }) },
+    "@/lib/auth": { requireRole: async () => ({ id: "teacher", schoolId: "school", role: "TEACHER", sessionVersion: 0, isDemo: false }) },
+    "@/lib/request-origin": { isCrossOriginMutation: () => false },
+    "@/lib/request-body": {
+      readJsonBodyLimited: async request => request.json(),
+      RequestBodyTooLargeError: class RequestBodyTooLargeError extends Error {}
+    },
+    "@/lib/tenant-context": {
+      SchoolPrincipalContextError: class SchoolPrincipalContextError extends Error {},
+      withSchoolPrincipalContextTransaction: async (_principal, operation) => operation(prisma)
+    },
     "@/lib/prisma": { prisma }
   };
   const source = fs.readFileSync(path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/route.ts"), "utf8");
