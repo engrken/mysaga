@@ -135,3 +135,23 @@ test("student Google Drive connection status and local disconnect use a verified
   assert.doesNotMatch(route, /prisma\./);
   assert.match(route, /does not revoke Google grants or change owner-managed Drive permissions/);
 });
+
+test("student Drive OAuth revalidates the student, roster and school in the token-persistence transaction", () => {
+  const drive = read("../src/lib/google-drive-student.ts");
+  const start = drive.indexOf("export async function completeGoogleDriveStudentOAuth");
+  const end = drive.indexOf("export async function googleDriveStudentAccessToken", start);
+  assert.ok(start >= 0 && end > start, "Student Drive OAuth completion function must remain explicit.");
+  const completion = drive.slice(start, end);
+  const preflight = completion.indexOf("withSchoolContextTransaction(");
+  const exchange = completion.indexOf('fetch("https://oauth2.googleapis.com/token"');
+  const finalTransaction = completion.lastIndexOf("withSchoolContextTransaction(");
+  const persist = completion.indexOf("transaction.googleDriveStudentConnection.upsert(");
+  assert.ok(preflight >= 0 && exchange > preflight && finalTransaction > exchange && persist > finalTransaction,
+    "The signed state must be preflighted, provider exchange completed, and student authority rechecked before persistence.");
+  assert.match(drive, /FOR SHARE/);
+  assert.match(drive, /transaction\.studentSchoolRemoval\.findFirst/);
+  assert.match(drive, /subscriptionStatus !== "ACTIVE"/);
+  assert.match(completion, /pg_advisory_xact_lock/);
+  assert.match(completion, /transaction\.googleDriveStudentConnection\.findUnique/);
+  assert.doesNotMatch(completion, /prisma\.(?:user|googleDriveStudentConnection)\./);
+});
