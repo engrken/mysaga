@@ -1,3 +1,13 @@
+## 2026-12-31 — LMS class activity handler authorization and request hardening
+
+- Migrated all five methods in `src/app/api/lms/classes/[classId]/activities/route.ts`: GET uses the session-generation-bound select-only school transaction; POST creates/updates through the signed teacher principal transaction; PUT uses a bounded clone then delegates to POST; PATCH and DELETE use bounded same-origin writes with the same principal transaction.
+- Added a 2 MiB streamed-body cap for LMS create/update requests and a 4 KiB cap for unpublish/delete operations. All mutation methods reject cross-origin requests before body processing.
+- Moved class ownership/status, prerequisite lesson and Google Drive connection reads into session-bound school context. The prerequisite lesson is revalidated again after the Subject row is locked in the final transaction.
+- Kept Google Drive/R2 provider checks, grants, and object cleanup outside database transactions. To avoid the hidden root-Prisma credential refresh inside `googleDriveAccessToken`, added an optional token-persistence callback. This route persists refreshed access-token ciphertext only in a fresh signed teacher transaction and only when connection ID, school, teacher, refresh token, previous access token and prior expiry still match; exactly one row must update.
+- Added `tests/lms-class-activities-security.test.mjs` and included it in `npm run test:activities`. The contract checks all five methods, no root-Prisma access in the route, streamed body caps, origin validation, repeated prerequisite lock/check ordering and scoped Drive refresh persistence.
+- Source scan of this route found no direct `prisma.` calls. Shared Google Drive helper callers outside this route still use the existing default root-client persistence path and remain a separate cross-callsite review item.
+- No tests, lint, typecheck, build, workflow, Neon/DB, R2 object operation, provider grant, secret/config change, merge or deployment was run. Validation remains deferred.
+
 ## 2026-12-31 — SAGA teacher grading transaction hardening and regression-contract reconciliation
 
 - Finished migrating the three remaining grading-structure mutation branches in `PATCH /api/teacher/subjects/[subjectId]`: grading-template replacement, category-tree edits and assessment bulk edits. The operations check the signed teacher session generation, lock the exact teacher/school Subject row, load their validation snapshots through the transaction client, and write the related gradebook/LMS/audit records atomically.
