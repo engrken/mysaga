@@ -268,3 +268,14 @@ test("self-service User-row mutations use the exclusive account principal lock",
     assert.match(read(file), pattern, file + " mutates the authenticated User row and must take the exclusive lock");
   }
 });
+
+test("password reset and self-service credential changes increment the account session generation", () => {
+  const password = read("src/app/api/profile/password/route.ts");
+  const email = read("src/app/api/profile/email-change/route.ts");
+  const reset = read("src/app/api/auth/reset-password/route.ts");
+  assert.match(password, /sessionVersion: \\{ increment: 1 \\}/);
+  assert.match(email, /emailIdentityChangedAt: now,\\s*sessionVersion: \\{ increment: 1 \\}/);
+  assert.match(email, /sessionVersion: user\\.sessionVersion/);
+  assert.match(reset, /passwordChangedAt: now,\\s*sessionVersion: \\{ increment: 1 \\}/);
+  assert.match(reset, /withPublicPasswordResetContextTransaction/);
+});
