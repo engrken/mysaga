@@ -8,7 +8,7 @@ import {
 } from "@/lib/request-body";
 import {
   SchoolPrincipalContextError,
-  withSchoolPrincipalContextTransaction
+  withSchoolPrincipalContextForUpdateTransaction
 } from "@/lib/tenant-context";
 
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -58,7 +58,7 @@ export async function POST(request: Request) {
     );
     pathname = blob.pathname;
 
-    const previousPath = await withSchoolPrincipalContextTransaction({
+    const previousPath = await withSchoolPrincipalContextForUpdateTransaction({
       id: user.id,
       schoolId: user.schoolId,
       role: user.role,
