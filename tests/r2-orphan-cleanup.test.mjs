@@ -173,10 +173,17 @@ test("R2 reference coverage matches every Prisma file-key holder and JSON attach
   const script = readFileSync(new URL("../scripts/cleanup-r2-orphan-objects.mjs", import.meta.url), "utf8");
   const contentImages = readFileSync(new URL("../src/lib/content-images.ts", import.meta.url), "utf8");
 
-  const models = Array.from(schema.matchAll(/^model\\s+([A-Za-z0-9_]+)\\s*\\{([\\s\\S]*?)^\\}/gm));
+  const models = schema.split("\\nmodel ").slice(1).map(block => {
+    const headerEnd = block.indexOf("\\n");
+    const modelEnd = block.indexOf("\\n}");
+    return {
+      name: block.slice(0, headerEnd).trim().split(/[ \\t]+/)[0],
+      body: block.slice(headerEnd, modelEnd < 0 ? undefined : modelEnd)
+    };
+  });
   const fileKeyModels = models
-    .filter(([, , body]) => /^\\s+fileKey\\s+String\\??/m.test(body))
-    .map(([, name]) => name)
+    .filter(model => model.body.split("\\n").some(line => line.trim().startsWith("fileKey ")))
+    .map(model => model.name)
     .sort();
 
   assert.deepEqual(fileKeyModels, [
@@ -191,15 +198,15 @@ test("R2 reference coverage matches every Prisma file-key holder and JSON attach
     assert.ok(script.includes('FROM "' + model + '"'), "R2 reference query must include " + model);
   }
 
-  const submission = models.find(([, name]) => name === "ActivitySubmission")?.[2] ?? "";
-  const quizResponse = models.find(([, name]) => name === "LmsQuizResponse")?.[2] ?? "";
-  assert.match(submission, /^\\s+files\\s+Json\\?/m);
-  assert.match(quizResponse, /^\\s+studentAnswerJson\\s+Json\\?/m);
-  assert.match(script, /submission\\."files"/);
-  assert.match(script, /response\\."studentAnswerJson"/);
+  const submission = models.find(model => model.name === "ActivitySubmission")?.body ?? "";
+  const quizResponse = models.find(model => model.name === "LmsQuizResponse")?.body ?? "";
+  assert.ok(submission.split("\\n").some(line => line.trim().startsWith("files Json?")));
+  assert.ok(quizResponse.split("\\n").some(line => line.trim().startsWith("studentAnswerJson Json?")));
+  assert.ok(script.includes('submission."files"'));
+  assert.ok(script.includes('response."studentAnswerJson"'));
 
-  assert.match(contentImages, /content-images\\/lms\\//);
-  assert.match(contentImages, /content-images\\/activity\\//);
+  assert.ok(contentImages.includes("content-images/lms/"));
+  assert.ok(contentImages.includes("content-images/activity/"));
   assert.ok(script.includes('FROM "LmsLessonAttachment"'), "LMS Content Canvas images must resolve through lesson attachments");
   assert.ok(script.includes('FROM "ClassActivityAttachment"'), "Activity Content Canvas images must resolve through activity attachments");
 });
