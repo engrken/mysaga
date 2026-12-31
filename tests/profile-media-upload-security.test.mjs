@@ -601,20 +601,22 @@ test("teacher grade-band updates validate ownership and persist under the princi
 });
 
 
-test("legacy gradebook snapshots are loaded only inside the three operations that still need them", () => {
+test("teacher subject grading PATCH uses only generation-bound transactional snapshots", () => {
   const route = readFileSync("src/app/api/teacher/subjects/[subjectId]/route.ts", "utf8");
   const patchStart = route.indexOf("export async function PATCH");
   const postStart = route.indexOf("export async function POST");
   const patch = route.slice(patchStart, postStart);
-  assert.equal((patch.match(/const subject = await ownedSubjectForMutation\(subjectId, teacher\.id, teacher\.schoolId\)/g) || []).length, 3);
-  const templateStart = patch.indexOf('if (["LECTURE_ONLY"');
-  const remarkStart = patch.indexOf('if ("remark" in input)');
-  const assessmentItemsStart = patch.indexOf('if ("assessmentItems" in input)');
-  const gradeBandsStart = patch.indexOf('if ("gradeBands" in input)');
-  const categoriesStart = patch.indexOf('if ("categories" in input)');
-  assert.ok(patch.indexOf("const subject = await ownedSubjectForMutation", templateStart) > templateStart);
-  assert.ok(patch.indexOf("const subject = await ownedSubjectForMutation", assessmentItemsStart) > assessmentItemsStart);
-  assert.ok(patch.indexOf("const subject = await ownedSubjectForMutation", categoriesStart) > categoriesStart);
-  assert.ok(remarkStart > templateStart);
-  assert.ok(gradeBandsStart > assessmentItemsStart);
+  assert.doesNotMatch(patch, /ownedSubjectForMutation/);
+  assert.doesNotMatch(patch, /\bprisma\s*\./);
+  for (const marker of [
+    'if (["LECTURE_ONLY", "LABORATORY_ONLY", "LECTURE_LAB", "LECTURE_LAB_60_40"]',
+    'if ("assessmentItems" in input)',
+    'if ("categories" in input)'
+  ]) {
+    const begin = patch.indexOf(marker);
+    assert.ok(begin >= 0);
+    const transaction = patch.indexOf("withSchoolPrincipalContextTransaction", begin);
+    const lock = patch.indexOf("lockSubjectAndReadGradeStatus(tx, subjectId, teacher.id, teacher.schoolId)", transaction);
+    assert.ok(transaction > begin && lock > transaction);
+  }
 });
