@@ -1,3 +1,10 @@
+## 2026-12-31 — Credential changes advance the account session generation
+
+- Added an atomic `sessionVersion` increment to self-service password change, self-service email change and public password-reset completion.
+- Kept the existing `passwordChangedAt` and signed email-identity timestamp checks as defense in depth. The database-backed generation is now the common transaction-bound invalidation signal for all three credential-changing paths.
+- Tightened the email-change conditional update to include the authenticated role, enabled state and expected signed session generation.
+- Added source regression coverage for all three increments. No test, build, lint, Actions, SAGA Neon/Production DB, migration, secret, R2, deployment or merge was performed.
+
 ## 2026-12-31 — Self-service account-row writes share the exclusive lock with revocation
 
 - Moved the final self-service User-row mutations in profile details, profile media, password change, and email change to `withSchoolPrincipalContextForUpdateTransaction`.
