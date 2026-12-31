@@ -264,14 +264,84 @@ export async function googleDriveStudentAccessToken(connection: GoogleDriveStude
     throw new Error("Your Google Drive connection expired or was revoked. Reconnect Drive to continue.");
   }
 
-  await prisma.googleDriveStudentConnection.update({
-    where: { id: connection.id },
-    data: {
-      encryptedAccessToken: encryptGoogleToken(data.access_token),
-      accessTokenExpiresAt: new Date(Date.now() + Math.max(60, data.expires_in ?? 3600) * 1000)
+  const encryptedAccessToken = encryptGoogleToken(data.access_token);
+  const accessTokenExpiresAt = new Date(
+    Date.now() + Math.max(60, data.expires_in ?? 3600) * 1000
+  );
+
+  return withSchoolContextTransaction(connection.schoolId, async transaction => {
+    const student = await findActiveStudentForGoogleDrive(
+      transaction,
+      connection.studentId,
+      connection.schoolId
+    );
+    if (!student) {
+      throw new Error("The verified student account is no longer available.");
     }
+
+    const current = await transaction.googleDriveStudentConnection.findUnique({
+      where: { id: connection.id },
+      select: {
+        id: true,
+        schoolId: true,
+        studentId: true,
+        googleSubject: true,
+        encryptedAccessToken: true,
+        encryptedRefreshToken: true,
+        accessTokenExpiresAt: true
+      }
+    });
+    if (!current ||
+        current.schoolId !== connection.schoolId ||
+        current.studentId !== connection.studentId ||
+        current.googleSubject !== connection.googleSubject) {
+      throw new Error("Your Google Drive connection changed. Reconnect Drive to continue.");
+    }
+
+    // Another request may have refreshed the same connection while this
+    // provider request was in flight. Prefer its persisted token over a late
+    // result so an older refresh cannot overwrite the newer connection state.
+    if (current.accessTokenExpiresAt.getTime() > Date.now() + 60_000) {
+      return decryptGoogleToken(current.encryptedAccessToken);
+    }
+
+    const updated = await transaction.googleDriveStudentConnection.updateMany({
+      where: {
+        id: connection.id,
+        schoolId: connection.schoolId,
+        studentId: connection.studentId,
+        googleSubject: connection.googleSubject,
+        encryptedRefreshToken: connection.encryptedRefreshToken,
+        accessTokenExpiresAt: connection.accessTokenExpiresAt
+      },
+      data: {
+        encryptedAccessToken,
+        accessTokenExpiresAt
+      }
+    });
+    if (updated.count === 1) return data.access_token;
+
+    const latest = await transaction.googleDriveStudentConnection.findUnique({
+      where: { id: connection.id },
+      select: {
+        schoolId: true,
+        studentId: true,
+        googleSubject: true,
+        encryptedAccessToken: true,
+        accessTokenExpiresAt: true
+      }
+    });
+    if (
+      latest &&
+      latest.schoolId === connection.schoolId &&
+      latest.studentId === connection.studentId &&
+      latest.googleSubject === connection.googleSubject &&
+      latest.accessTokenExpiresAt.getTime() > Date.now() + 60_000
+    ) {
+      return decryptGoogleToken(latest.encryptedAccessToken);
+    }
+    throw new Error("Your Google Drive connection changed. Reconnect Drive to continue.");
   });
-  return data.access_token;
 }
 
 export async function getGoogleDriveStudentFile(connection: GoogleDriveStudentConnectionRecord, fileId: string) {
