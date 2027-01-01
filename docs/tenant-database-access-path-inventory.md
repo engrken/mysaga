@@ -484,3 +484,16 @@ Upload URL issuance for all six private R2 namespaces now checks same-origin and
 ## 2026-12-30 — Grade-band access-path update
 
 - Current grade-band IDs, ownership checks, replacement writes and audit now execute in the signed teacher-principal transaction under the Subject lock.
+
+
+## 2027-01-01 — Live Neon runtime-role posture verification
+
+Read-only catalog inspection of the Neon `main` branch (`neondb`) confirmed:
+
+- 59 public tables; **0 tables with RLS enabled**; **0 public RLS policies**.
+- The login role `saga_runtime` exists and is neither superuser nor BYPASSRLS, and cannot create databases or roles.
+- Effective role-grant inspection reports SELECT on all 59 public tables and INSERT/UPDATE/DELETE on 58 public tables.
+- A read-only query executed as `saga_runtime` confirmed access to representative school, student-directory and audit tables.
+- The latest applied Prisma migration recorded in the database is `20261223000100_school_scoped_foreign_keys`.
+
+This confirms that tenant isolation still depends on application authorization and transaction-bound query discipline. The runtime role is not a superuser, but its broad table grants are not a least-privilege RLS rollout. No policy, grant, role, migration, row data, or Production configuration was changed. The RLS trust model must be completed before enabling policies: a caller able to execute arbitrary SQL as the shared runtime role can set a custom GUC, so GUC-only policies are not a defense against a compromised SQL execution path.
