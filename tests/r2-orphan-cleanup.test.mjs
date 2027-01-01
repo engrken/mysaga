@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  createR2CandidateDigest,\n  isAllowedR2OrphanPrefix,
+  createR2CandidateDigest,
+  isAllowedR2OrphanPrefix,
   isEligibleR2OrphanCandidate,
   R2_ORPHAN_CLEANUP_MIN_AGE_HOURS,
   R2_ORPHAN_CLEANUP_PREFIXES,
