@@ -5,8 +5,11 @@ import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
 import { z } from "zod";
 import { scheduleWeekdays } from "@/lib/schedule-days";
+import { InvalidRequestBodyError, readFormDataLimited, readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 
 const audience = "engineering-hq:teacher-schedule";
+const MAX_SCHEDULE_FORM_BODY_BYTES = 4 * 1024;
+const MAX_SCORE_REQUEST_BODY_BYTES = 175_000;
 const headers = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Content-Type-Options": "nosniff" };
 const json = (body: unknown, status = 200) => Response.json(body, { status, headers });
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" })[c]!);
@@ -89,8 +92,25 @@ export async function POST(request: Request) {
   if (!origin || (origin !== url.origin && origin !== "https://mysaga.vercel.app")) return page("<p>Open this page from SAGA and try again.</p>",403);
   const teacher=await requireRole("TEACHER");
   if(!teacher||teacher.isDemo)return page("<p>Sign in to SAGA as a teacher.</p>",401);
+  let form: FormData;
+  try {
+    form = await readFormDataLimited(request, MAX_SCHEDULE_FORM_BODY_BYTES);
+  } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) {
+      return page("<p>The schedule connection form is too large. Try again.</p>", 413);
+    }
+    if (error instanceof InvalidRequestBodyError) {
+      return page("<p>Choose a valid schedule form.</p>", 400);
+    }
+    throw error;
+  }
   let selection, scores=false;
-  try { const form=await request.formData(); selection = JSON.parse(String(form.get("term"))); scores=form.get("scores")==="yes"; } catch { return page("<p>Choose a valid term.</p>",400); }
+  try {
+    selection = JSON.parse(String(form.get("term")));
+    scores = form.get("scores") === "yes";
+  } catch {
+    return page("<p>Choose a valid term.</p>", 400);
+  }
   if(!Array.isArray(selection)||selection.length!==2||!selection.every(value=>typeof value==="string"&&value.length<=80))return page("<p>Choose a valid term.</p>",400);
   const [year,term]=selection;
   if(!await prisma.subject.findFirst({where:{schoolId:teacher.schoolId,teacherId:teacher.id,academicYear:year,term},select:{id:true}}))return page("<p>Choose one of your own class terms.</p>",403);
@@ -120,10 +140,18 @@ async function scoreRequest(request: Request, token:string) {
   const g=await grant(token);
   if(!g)return json({error:"SAGA access expired. Reconnect from your teacher account."},401);
   if(!g.scores)return json({error:"Reconnect SAGA with score comparison and missing-score access enabled."},403);
-  const raw=await request.text();
-  if(raw.length>175000)return json({error:"The score request is too large."},413);
-  let body;
-  try { body=JSON.parse(raw); } catch { return json({error:"Invalid score request."},400); }
+  let body: unknown;
+  try {
+    body = await readJsonBodyLimited(request, MAX_SCORE_REQUEST_BODY_BYTES);
+  } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) {
+      return json({error:"The score request is too large."},413);
+    }
+    if (error instanceof InvalidRequestBodyError) {
+      return json({error:"Invalid score request."},400);
+    }
+    throw error;
+  }
   const parsed=requestSchema.safeParse(body);
   if(!parsed.success)return json({error:"Check the subject, assessment, and score rows. Each batch supports up to 500 rows."},400);
   const input=parsed.data;
