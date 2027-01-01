@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import {
   InvalidRequestBodyError,
   readJsonBodyLimited,
+  readTextBodyLimited,
   readFormDataLimited,
   RequestBodyTooLargeError,
 } from "../src/lib/request-body.ts";
@@ -93,4 +94,55 @@ test("Engineering HQ schedule form and score endpoints cap streamed bytes before
   assert.match(route, /The score request is too large/);
   assert.doesNotMatch(route, /request\.formData\(\)/);
   assert.doesNotMatch(route, /request\.text\(\)/);
+});
+
+
+test("readTextBodyLimited enforces the actual streamed UTF-8 byte count", async () => {
+  const valid = new Request(url, {
+    method: "POST",
+    body: JSON.stringify({ message: "hello" }),
+  });
+  assert.equal(await readTextBodyLimited(valid, 64), JSON.stringify({ message: "hello" }));
+
+  const unicode = new Request(url, {
+    method: "POST",
+    body: "😀",
+  });
+  await assert.rejects(readTextBodyLimited(unicode, 3), RequestBodyTooLargeError);
+
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(32));
+      controller.enqueue(new Uint8Array(33));
+      controller.close();
+    }
+  });
+  const chunked = new Request(url, { method: "POST", body: stream, duplex: "half" });
+  await assert.rejects(readTextBodyLimited(chunked, 64), RequestBodyTooLargeError);
+});
+
+test("readTextBodyLimited preserves an empty body as an empty string", async () => {
+  const empty = new Request(url, { method: "POST" });
+  assert.equal(await readTextBodyLimited(empty, 64), "");
+});
+
+test("Virtual Assistant and Live Quiz feedback cap streamed text before parsing", () => {
+  const assistant = readFileSync(
+    new URL("../src/app/api/teacher/subjects/[subjectId]/assistant/route.ts", import.meta.url),
+    "utf8"
+  );
+  assert.match(assistant, /readTextBodyLimited\(request, 4_000\)/);
+  assert.match(assistant, /RequestBodyTooLargeError/);
+  assert.match(assistant, /payload_too_large/);
+  assert.doesNotMatch(assistant, /request\.text\(\)/);
+  assert.doesNotMatch(assistant, /contentLength/);
+
+  const feedback = readFileSync(
+    new URL("../src/app/api/lms/live-quiz/sessions/[sessionId]/feedback/route.ts", import.meta.url),
+    "utf8"
+  );
+  assert.match(feedback, /readTextBodyLimited\(request, 6_000\)/);
+  assert.match(feedback, /RequestBodyTooLargeError/);
+  assert.match(feedback, /The feedback payload is empty or too large/);
+  assert.doesNotMatch(feedback, /request\.text\(\)/);
 });
