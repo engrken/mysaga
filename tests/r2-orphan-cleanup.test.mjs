@@ -216,7 +216,7 @@ test("R2 reference coverage matches every Prisma file-key holder and JSON attach
 
 test("apply requires the unchanged dry-run orphan candidate digest before the first delete", () => {
   const script = readFileSync(new URL("../scripts/cleanup-r2-orphan-objects.mjs", import.meta.url), "utf8");
-  assert.match(script, /createR2CandidateDigest\\(\\{/);
+  assert.match(script, /createR2CandidateDigest\(\{/);
   assert.match(script, /candidateDigestSum/);
   assert.match(script, /bucket,/);
   assert.match(script, /minAgeHours,/);
