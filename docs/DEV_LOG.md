@@ -3809,3 +3809,21 @@ The synthetic Google class-invitation RLS fixture now binds invitation hash + sc
 6. For any future release, verify exact main SHA, migration ledger and backup; only then consider a limited Production deployment.
 
 **Secret handling:** `CRON_SECRET` exists in Production as a sensitive variable. Never disclose it in logs, commits, PR descriptions or handoffs. Rotate only if missing/compromised or deliberately approved.
+
+
+## 2027-01-02 — Cross-agent continuation: SAGA PR-stack status checkpoint
+
+**Completed**
+- Rechecked open SAGA security PR metadata. PR #417 (bounded R2 orphan cleanup) remains Draft and currently reports non-mergeable; its dedicated `saga_r2_cleanup_readonly` role prerequisite remains unresolved per the prior verified handoff.
+- PR #418 remains Draft and is stacked on validation PR #414 at the recorded base SHA. Preserve the dependency and do not merge independently.
+- PR #421 remains an open Draft documentation-only handoff PR; it is not merged.
+
+**Validation and boundaries**
+- Read-only GitHub PR metadata review only. No SAGA source changes, Neon query, role/grant, R2 operation, workflow dispatch, merge, or deployment was performed.
+- No Preview or Production deployment was created.
+
+**Next agent**
+1. Refresh current main and #414/#418 dependency heads before editing or validating the tenant-security stack.
+2. Keep #417 cleanup disabled until the exact least-privilege read-only role, dedicated connection configuration, Cloudflare bucket/token/lifecycle review and approved maintenance procedure are verified.
+3. Continue SAGA API/Server Action/raw-SQL authorization inventory and upload/download quota/lifecycle design.
+4. Consolidate source validation after development changes; no Preview deployments.
