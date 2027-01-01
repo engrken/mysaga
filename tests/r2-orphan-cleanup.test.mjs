@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  isAllowedR2OrphanPrefix,
+  createR2CandidateDigest,\n  isAllowedR2OrphanPrefix,
   isEligibleR2OrphanCandidate,
   R2_ORPHAN_CLEANUP_MIN_AGE_HOURS,
   R2_ORPHAN_CLEANUP_PREFIXES,
@@ -215,8 +215,11 @@ test("R2 reference coverage matches every Prisma file-key holder and JSON attach
 
 test("apply requires the unchanged dry-run orphan candidate digest before the first delete", () => {
   const script = readFileSync(new URL("../scripts/cleanup-r2-orphan-objects.mjs", import.meta.url), "utf8");
-  assert.match(script, /createHash\("sha256"\)/);
+  assert.match(script, /createR2CandidateDigest\\(\\{/);
   assert.match(script, /candidateDigestSum/);
+  assert.match(script, /bucket,/);
+  assert.match(script, /minAgeHours,/);
+  assert.match(script, /maxDelete,/);
   assert.match(script, /candidateDigestXor/);
   assert.match(script, /--confirm-candidate-digest/);
   assert.match(script, /candidateDigest: inventory\.candidateDigest/);
@@ -224,4 +227,35 @@ test("apply requires the unchanged dry-run orphan candidate digest before the fi
   const firstDelete = script.indexOf("client.send(new DeleteObjectCommand");
   assert.ok(mismatchGuard >= 0 && firstDelete > mismatchGuard, "digest mismatch must stop execution before the first provider delete");
   assert.match(script, /candidate digest mismatch; no objects were deleted/i);
+});
+
+
+test("reviewed R2 candidate digest is bound to bucket, age threshold and deletion cap", () => {
+  const input = {
+    bucket: "saga-private",
+    minAgeHours: 168,
+    maxDelete: 100,
+    candidateCount: 12,
+    candidateDigestSum: "1".repeat(64),
+    candidateDigestXor: "2".repeat(64),
+  };
+  const reviewed = createR2CandidateDigest(input);
+  assert.match(reviewed, /^[a-f0-9]{64}$/);
+  assert.equal(createR2CandidateDigest({ ...input }), reviewed);
+
+  for (const change of [
+    { bucket: "saga-private-2" },
+    { minAgeHours: 169 },
+    { maxDelete: 101 },
+    { candidateCount: 13 },
+    { candidateDigestSum: "3".repeat(64) },
+    { candidateDigestXor: "4".repeat(64) },
+  ]) {
+    assert.notEqual(createR2CandidateDigest({ ...input, ...change }), reviewed);
+  }
+
+  assert.throws(
+    () => createR2CandidateDigest({ ...input, maxDelete: 1001 }),
+    /Invalid R2 orphan candidate digest inputs/
+  );
 });
