@@ -3,6 +3,7 @@ export const TENANT_CONTEXT_SETTING_NAMES = Object.freeze({
   organization: "app.current_organization_id",
   liveQuizOutboxWorker: "app.current_live_quiz_outbox_worker",
   tenantBillingReminderWorker: "app.current_tenant_billing_reminder_worker",
+  emailChallengeCleanupWorker: "app.current_email_challenge_cleanup_worker",
   tenantManagerIdentity: "app.current_tenant_manager_identity",
   publicLoginSchool: "app.current_public_login_school_id",
   publicTenantInvitationHash: "app.current_public_tenant_invitation_hash",

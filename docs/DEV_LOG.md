@@ -3732,3 +3732,10 @@ The synthetic Google class-invitation RLS fixture now binds invitation hash + sc
 - Added a streamed 4 KiB JSON body cap (including chunked requests) before parsing.
 - Added source-contract regressions and disposable forced-RLS fixtures using two schools that share a student number. The fixture includes wrong-school, wrong-student, missing-context, wrong-challenge, wrong-binding and unconsumed-challenge denial cases, plus post-commit context cleanup.
 - Test, lint, type-check and build commands were not run; the PostgreSQL test source remains unexecuted. No SAGA Neon or Production database access, schema/migration/RLS/grant change, workflow/CircleCI, provider/email send, merge or deployment was performed. The transaction-local selectors remain context plumbing until independently reviewed Production policies and restricted-role enforcement exist.
+
+## 2027-01-01 — Bounded cleanup of expired verification challenges (source only)
+
+- Added `/api/cron/email-challenge-cleanup` (daily, `CRON_SECRET` required) to replace the removed request-time delete.
+- Removes rows expired for more than 24 hours, 500 per transaction, at most 5,000 per run.
+- Uses its own transaction marker `app.current_email_challenge_cleanup_worker`; a future RLS policy must allow it to read and delete expired rows only.
+- Not deployed. No migration or Production data change.

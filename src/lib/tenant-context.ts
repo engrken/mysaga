@@ -50,6 +50,25 @@ export function withLiveQuizOutboxWorkerContextTransaction<TResult>(
   );
 }
 
+/** Installs the fixed cron-only marker for expired verification-challenge cleanup.
+ * The cron route must authenticate its request before calling this helper.
+ * A future RLS policy should allow this marker to read and delete expired rows only.
+ */
+export function withEmailChallengeCleanupWorkerContextTransaction<TResult>(
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  const runTransaction = <T>(
+    callback: (transaction: Prisma.TransactionClient) => Promise<T>
+  ) => prisma.$transaction(callback, TENANT_TRANSACTION_OPTIONS);
+
+  return withTransactionLocalTenantContext(
+    runTransaction,
+    "email-challenge-cleanup-cron-v1",
+    TENANT_CONTEXT_SETTING_NAMES.emailChallengeCleanupWorker,
+    operation
+  );
+}
+
 export type PublicClassInvitationCandidate = {
   id: string;
   code: string;
