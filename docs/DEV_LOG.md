@@ -3814,3 +3814,23 @@ The synthetic Google class-invitation RLS fixture now binds invitation hash + sc
 
 **Review pointer — 2027-01-02**
 - Draft review PR created: [#422 — Security: bound Engineering HQ schedule request bodies](https://github.com/engrken/mysaga/pull/422). PR head `9f37aae0d7f07f13745b41b8c830cc280e1df75e` is 5 commits ahead and 0 behind the recorded `main` parent `4a36f2d8c2b0edad0efdc51245abf5b3d59b9a5f`. GitHub reports the PR mergeable; no CI status or workflow run is present. Keep Draft pending consolidated verification.
+
+
+## 2027-01-02 — Extended SAGA streamed request-body hardening
+
+**Additional completed source changes**
+- Added `readTextBodyLimited` to `src/lib/request-body.ts`. It rejects invalid/oversized Content-Length headers early, enforces the actual streamed UTF-8 byte count, cancels the reader on overflow, and preserves an empty body as an empty string for endpoint-specific handling. `readJsonBodyLimited` now delegates to this shared reader before JSON parsing.
+- Migrated `POST /api/teacher/subjects/[subjectId]/assistant` to the 4,000-byte streamed reader. Existing too-large 413 and malformed-JSON 400 behavior is retained.
+- Migrated `POST /api/lms/live-quiz/sessions/[sessionId]/feedback` to the 6,000-byte streamed reader. Existing empty/oversized 413, malformed-JSON 400, schema, identity and transaction behavior are retained.
+- Expanded `tests/request-body-limit.test.mjs` with UTF-8 byte-count, chunked-stream overflow, empty-body behavior and route source-contract assertions. This suite is already run by `npm run test:identity`.
+- The same Draft PR #422 now covers four routes: Engineering HQ schedule form, Engineering HQ score API, Virtual Assistant, and Live Quiz feedback, plus the shared parser utility and tests/docs. PR title/body will be updated to describe the full scope.
+
+**Validation and boundaries**
+- All changes use `[skip ci]`. No tests, type-check, lint, build, or workflows have been run. Validation remains deferred to the consolidated pass.
+- No Production DB, Neon query, migration, role/grant, secret, R2/Cloudflare operation, financial write, merge, or deployment occurred. No Preview or Production deployment was created.
+
+**Next agent**
+1. Run `npm run test:identity` and the focused Virtual Assistant/Live Quiz test suites, then SAGA type-check, focused ESLint and a full build during the consolidated validation pass.
+2. Run a wider audit of the 128 API routes for raw `request.json()`, `request.text()` and multipart parsing that has not yet been converted to bounded stream readers. Initial GitHub code-search results are a prioritization aid, not a complete route inventory.
+3. Preserve the old/dependent #414/#418 tenant security stack; refresh/reconcile it before testing or merging.
+4. Maintain the documented Production-only deployment boundary; never deploy Preview.
