@@ -3376,3 +3376,10 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Confirmed the additional JSON attachment holders are ActivitySubmission.files and LmsQuizResponse.studentAnswerJson.attachments. Content Canvas LMS/activity images use the existing lesson/activity attachment rows, which are already part of the same query.
 - Added a schema-driven source regression that fails if a future Prisma model adds a direct fileKey without a matching reference query, or if the two JSON attachment scans/content-image prefix mapping are omitted.
 - Tests remain unrun until consolidated validation. The change is source/docs only; no SAGA Neon access, R2 bucket operation, object deletion, lifecycle change, credential use or deployment was performed.
+
+
+## 2027-01-01 — SAGA R2 cleanup confirmation scope tightened
+
+- Bound the versioned orphan-candidate digest to the complete candidate inventory plus the exact bucket, minimum-age threshold, and maximum deletion batch. This prevents an apply run from reusing a reviewed digest with a larger deletion cap or altered cleanup scope.
+- Added a pure regression proving that changes to the bucket, age threshold, batch cap, candidate count, or key-set accumulators produce a different digest; invalid batch limits fail closed.
+- Source-only change on the R2 cleanup Draft PR. No R2 listing/deletion, Neon query, credential access, workflow dispatch, merge, or deployment was performed.
