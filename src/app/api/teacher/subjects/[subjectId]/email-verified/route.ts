@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { emailVerifiedGradeNotifications, getVerifiedGradeEmailRecipients } from "@/lib/grade-verification-email";
 import { prisma } from "@/lib/prisma";
+import { InvalidRequestBodyError, readTextBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 
 type Context = { params: Promise<{ subjectId: string }> };
 
@@ -35,7 +36,18 @@ export async function POST(request: Request, context: Context) {
     return NextResponse.json({ error: "Email is available only after the teacher finalizes the class." }, { status: 409 });
   }
 
-  const rawBody = await request.text();
+  let rawBody: string;
+  try {
+    rawBody = await readTextBodyLimited(request, 128_000);
+  } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) {
+      return NextResponse.json({ error: "The recipient selection is too large." }, { status: 413 });
+    }
+    if (error instanceof InvalidRequestBodyError) {
+      return NextResponse.json({ error: "Invalid recipient selection." }, { status: 400 });
+    }
+    throw error;
+  }
   let enrollmentIds: string[] | undefined;
   if (rawBody.trim()) {
     let body: unknown;
