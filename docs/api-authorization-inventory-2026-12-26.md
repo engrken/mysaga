@@ -370,3 +370,12 @@ This is a transaction-context/source hardening improvement, not Production RLS e
 The student Drive attachment-verification and resumable-upload-session routes now perform assignment, enrollment, offline-submission and student Drive-connection reads through one school-principal transaction. The helper revalidates the signed Student ID, school membership, active status, verified email and active school subscription while holding User/School shared locks; queries use the supplied transaction client only. Both endpoints stream and cap their small JSON bodies at 4 KiB.
 
 The Google provider operation is deliberately outside the database transaction, and final submission creation still requires its own current assignment/enrollment authorization. This branch uses the compatibility principal contract without a signed `sessionVersion` until #416 is restacked, so the final merge must carry that generation into these principal calls. The added static regression has not yet been run.
+
+
+## 2027-01-02 — Engineering HQ schedule request-body hardening
+
+- The browser-facing `POST /api/teacher/hq-schedule` form now calls `readFormDataLimited` with a 4 KiB streamed total-body cap before platform multipart parsing. Oversized requests return 413; malformed/non-multipart requests return 400.
+- The bearer-authenticated score request now calls `readJsonBodyLimited` with a 175,000-byte cap. This replaces the previous `request.text()` implementation, which buffered the complete body before checking its JavaScript string length.
+- Both routes preserve their existing form fields, payload schema, 500-row batch ceiling, authorization, signed preview flow, and score write behavior.
+- Added a source-contract regression to `tests/request-body-limit.test.mjs`, which is already included in `npm run test:identity`.
+- Validation remains deferred until the development tranche is complete. The new source/test change has not been executed, type-checked, linted or built. No workflow, database, secret or deployment action was performed.
