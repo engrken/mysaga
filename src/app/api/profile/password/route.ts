@@ -43,7 +43,7 @@ export async function POST(request: Request) {
     await prisma.$transaction(async tx => {
       const updated = await tx.user.updateMany({
         where: { id: user.id, email: account.email, emailIdentityChangedAt: account.emailIdentityChangedAt, passwordHash: account.passwordHash },
-        data: { passwordHash, passwordChangedAt: new Date() }
+        data: { passwordHash, passwordChangedAt: new Date(), sessionVersion: { increment: 1 } }
       });
       if (updated.count !== 1) throw new Error("OTP_INVALID");
       const claimed = await tx.securityOtp.updateMany({ where: { id: otp.id, userId: user.id, purpose: "PASSWORD_CHANGE", target: account.email.toLowerCase(), usedAt: null, attempts: { lt: 5 }, expiresAt: { gt: new Date() } }, data: { usedAt: new Date() } });
