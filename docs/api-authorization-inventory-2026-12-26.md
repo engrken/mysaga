@@ -379,3 +379,15 @@ The Google provider operation is deliberately outside the database transaction, 
 - Both routes preserve their existing form fields, payload schema, 500-row batch ceiling, authorization, signed preview flow, and score write behavior.
 - Added a source-contract regression to `tests/request-body-limit.test.mjs`, which is already included in `npm run test:identity`.
 - Validation remains deferred until the development tranche is complete. The new source/test change has not been executed, type-checked, linted or built. No workflow, database, secret or deployment action was performed.
+
+
+## 2027-01-02 — Additional streamed text-body limits
+
+The request-body hardening branch now also closes two raw-text buffering gaps:
+
+- The teacher Virtual Assistant now uses `readTextBodyLimited` with the existing 4,000-byte cap. This replaces `request.text()` and its post-buffer `raw.length` check. Oversized bodies remain 413; malformed JSON remains 400.
+- Live Quiz feedback now uses `readTextBodyLimited` with the existing 6,000-byte cap. It preserves the existing empty-body 413, malformed JSON 400, and schema validation behavior while enforcing actual streamed UTF-8 bytes before buffering the complete body.
+- The shared `readTextBodyLimited` helper validates Content-Length as an early hint, counts streamed bytes as authoritative, cancels on overflow, and decodes UTF-8 strictly. `readJsonBodyLimited` now reuses this helper, preserving its existing error contract.
+- Regression coverage for the helper and all five capped request entry points is in `tests/request-body-limit.test.mjs`, already included by `npm run test:identity`.
+
+These changes have not been executed in tests, type-check, lint or build. No workflow dispatch, database change or deployment is part of this source-only branch.
