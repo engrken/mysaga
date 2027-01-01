@@ -79,6 +79,20 @@ export default function AccountMenu({
     }
   }
 
+  async function signOutEverywhere() {
+    if (signingOut || !window.confirm("Sign out of SAGA on all devices, including this one?")) return;
+    setLogoutError("");
+    setSigningOut(true);
+    try {
+      const response = await fetch("/api/profile/sessions/revoke", { method: "POST" });
+      if (!response.ok) throw new Error("revoke failed");
+      await onLogout();
+    } catch {
+      setLogoutError("Couldn't sign out all devices. Please try again.");
+      setSigningOut(false);
+    }
+  }
+
   return <div className="account-menu-shell" ref={rootRef}>
     <button
       ref={triggerRef}
@@ -124,6 +138,9 @@ export default function AccountMenu({
         <FeedbackDialog open={Boolean(logoutError)} variant="error" title="Sign out could not be completed" message={logoutError} onClose={() => setLogoutError("")} />
         <button type="button" className="account-menu-item account-menu-logout" onClick={() => void signOut()} disabled={signingOut}>
           <span className="account-menu-item-icon" aria-hidden="true">↪</span><span>{signingOut ? "Signing out…" : "Log out"}</span>
+        </button>
+        <button type="button" className="account-menu-item account-menu-logout" onClick={() => void signOutEverywhere()} disabled={signingOut}>
+          <span className="account-menu-item-icon" aria-hidden="true">⇥</span><span>Log out of all devices</span>
         </button>
       </div>
     </div>}
