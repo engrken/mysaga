@@ -201,8 +201,8 @@ test("R2 reference coverage matches every Prisma file-key holder and JSON attach
 
   const submission = models.find(model => model.name === "ActivitySubmission")?.body ?? "";
   const quizResponse = models.find(model => model.name === "LmsQuizResponse")?.body ?? "";
-  assert.ok(submission.split(newline).some(line => line.trim().startsWith("files Json?")));
-  assert.ok(quizResponse.split(newline).some(line => line.trim().startsWith("studentAnswerJson Json?")));
+  assert.ok(submission.split(newline).some(line => /^files\s+Json\?/.test(line.trim())));
+  assert.ok(quizResponse.split(newline).some(line => /^studentAnswerJson\s+Json\?/.test(line.trim())));
   assert.ok(script.includes('submission."files"'));
   assert.ok(script.includes('response."studentAnswerJson"'));
 
