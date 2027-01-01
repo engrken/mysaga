@@ -19,7 +19,7 @@ const reply = (body: unknown, status = 200) =>
   NextResponse.json(body, { status, headers: { ...activityHeaders, "Cache-Control": "private, no-store" } });
 const error = (message: string, status = 400) => reply({ error: message }, status);
 
-type StudentDriveConnection = Prisma.GoogleDriveStudentConnectionGetPayload<{}>;
+type StudentDriveConnection = Prisma.GoogleDriveStudentConnectionGetPayload<object>;
 type StudentDriveLookup =
   | { kind: "not-found" }
   | { kind: "not-open" }

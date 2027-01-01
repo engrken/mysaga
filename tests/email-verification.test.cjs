@@ -124,6 +124,7 @@ test("email challenge issuance no longer performs global expired-row deletion", 
 test("public quick-check consumes its challenge inside a transaction rather than through the root Prisma client", () => {
   const source = fs.readFileSync(path.join(__dirname, "../src/app/api/quick-check/route.ts"), "utf8");
   assert.ok(source.includes("prisma.$transaction("));
-  assert.ok(source.includes("consumeEmailChallenge(tx, binding, challengeId!, code!)"));
+  assert.ok(source.includes("withPublicQuickCheckContextInTransaction("));
+  assert.ok(source.includes("consumeEmailChallenge(scopedTx, currentBinding, challengeId!, code!)"));
   assert.doesNotMatch(source, /consumeEmailChallenge\(prisma,/);
 });

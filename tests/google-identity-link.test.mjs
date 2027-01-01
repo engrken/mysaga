@@ -56,7 +56,9 @@ test("student identity link route and profile panel are authenticated and separa
   const panel = read("../src/components/student-portal/StudentGoogleIdentityLink.tsx");
   const portal = read("../src/components/Portal.tsx");
   assert.match(statusRoute, /requireRole\("STUDENT"\)/);
-  assert.match(statusRoute, /googleIdentity\.findUnique/);
+  assert.match(statusRoute, /googleIdentity\.findFirst/);
+  assert.match(statusRoute, /withSchoolPrincipalContextTransaction/);
+  assert.match(statusRoute, /schoolId: student\.schoolId/);
   assert.match(connectRoute, /requireRole\("STUDENT"\)/);
   assert.match(connectRoute, /checkAuthThrottle/);
   assert.match(panel, /Link my Google account/);

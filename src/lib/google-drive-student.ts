@@ -264,7 +264,9 @@ export async function googleDriveStudentAccessToken(connection: GoogleDriveStude
     throw new Error("Your Google Drive connection expired or was revoked. Reconnect Drive to continue.");
   }
 
-  const encryptedAccessToken = encryptGoogleToken(data.access_token);
+  // Captured outside the transaction callback so the checked type is preserved.
+  const refreshedAccessToken = data.access_token;
+  const encryptedAccessToken = encryptGoogleToken(refreshedAccessToken);
   const accessTokenExpiresAt = new Date(
     Date.now() + Math.max(60, data.expires_in ?? 3600) * 1000
   );
@@ -319,7 +321,7 @@ export async function googleDriveStudentAccessToken(connection: GoogleDriveStude
         accessTokenExpiresAt
       }
     });
-    if (updated.count === 1) return data.access_token;
+    if (updated.count === 1) return refreshedAccessToken;
 
     const latest = await transaction.googleDriveStudentConnection.findUnique({
       where: { id: connection.id },

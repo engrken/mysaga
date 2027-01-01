@@ -86,8 +86,8 @@ export async function DELETE() {
       })
     );
 
-    // This removes only CLEAR's stored connection/token row. It does not
-    // revoke Google grants or change owner-managed Drive permissions.
+    // This removes only SAGA's stored connection/token row. It
+    // does not revoke Google grants or change owner-managed Drive permissions.
     return NextResponse.json({ ok: true }, { headers: privateHeaders });
   } catch (error) {
     if (error instanceof SchoolPrincipalContextError) return unauthorized();

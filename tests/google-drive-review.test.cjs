@@ -171,7 +171,7 @@ test("student Drive token refresh rechecks account and connection before a compa
     "Provider refresh must be followed by live student/connection revalidation before token persistence.");
   assert.match(refresh, /encryptedRefreshToken: connection\.encryptedRefreshToken/);
   assert.match(refresh, /accessTokenExpiresAt: connection\.accessTokenExpiresAt/);
-  assert.match(refresh, /if \(updated\.count === 1\) return data\.access_token/);
+  assert.match(refresh, /if \(updated\.count === 1\) return refreshedAccessToken/);
   assert.match(refresh, /const latest = await transaction\.googleDriveStudentConnection\.findUnique/);
   assert.doesNotMatch(refresh, /prisma\.googleDriveStudentConnection\./);
 });
