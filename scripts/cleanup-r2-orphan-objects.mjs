@@ -217,11 +217,14 @@ async function scanEligibleObjects(client, bucket, now, prisma, candidateLimit) 
     } while (continuationToken);
   }
 
-  inventory.candidateDigest = createHash("sha256")
-    .update(
-      `saga-r2-orphan-candidates-v1|${inventory.orphanCandidates}|${candidateDigestSum.toString(16).padStart(64, "0")}|${candidateDigestXor.toString(16).padStart(64, "0")}`
-    )
-    .digest("hex");
+  inventory.candidateDigest = createR2CandidateDigest({
+    bucket,
+    minAgeHours,
+    maxDelete,
+    candidateCount: inventory.orphanCandidates,
+    candidateDigestSum: candidateDigestSum.toString(16).padStart(64, "0"),
+    candidateDigestXor: candidateDigestXor.toString(16).padStart(64, "0"),
+  });
   return inventory;
 }
 
