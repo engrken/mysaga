@@ -3810,3 +3810,7 @@ The synthetic Google class-invitation RLS fixture now binds invitation hash + sc
 3. Reconcile the SAGA #414/#418 branch stack before testing or merging.
 4. Refresh CLEAR #213/#224/#225/#230/#231/#232 against current main in dependency order; preserve the exact financial and Global Admin safeguards.
 5. Keep Production RLS disabled until trusted context, least-privilege runtime role and restricted-role tests pass. Production-only deployments; never Preview.
+
+
+**Review pointer — 2027-01-02**
+- Draft review PR created: [#422 — Security: bound Engineering HQ schedule request bodies](https://github.com/engrken/mysaga/pull/422). PR head `9f37aae0d7f07f13745b41b8c830cc280e1df75e` is 5 commits ahead and 0 behind the recorded `main` parent `4a36f2d8c2b0edad0efdc51245abf5b3d59b9a5f`. GitHub reports the PR mergeable; no CI status or workflow run is present. Keep Draft pending consolidated verification.
