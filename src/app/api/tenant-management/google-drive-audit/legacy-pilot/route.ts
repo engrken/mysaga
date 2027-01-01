@@ -896,7 +896,7 @@ export async function POST(request: Request) {
           displayName: row.studentName,
           status: ledgerRecord.managedBySaga ? "SAGA_MANAGED_ACCESS" : "EXTERNAL_DIRECT_ACCESS"
         });
-      } catch (error) {
+      } catch {
         try {
           await withLegacyPilotGrantTransaction(user, currentPassword, transaction =>
             recordGoogleDrivePermissionFailure(
