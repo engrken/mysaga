@@ -1034,7 +1034,7 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
           async schoolTx => {
             await schoolTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
             return schoolTx.$queryRawUnsafe(
-              "SELECT id FROM pg_temp.class_invitation_directory_snapshot_probe"
+              "SELECT student_number FROM pg_temp.class_invitation_directory_snapshot_probe"
             );
           }
         )
@@ -1469,8 +1469,9 @@ test("public Quick Check forced RLS binds roster and grade reads to school, stud
     const deniedCases = [
       ["school-c", "STUDENT-1000", challengeId, bindingHash, "wrong school"],
       ["school-b", "STUDENT-9999", challengeId, bindingHash, "wrong student"],
-      ["school-b", "STUDENT-1000", otherChallengeId, bindingHash, "wrong challenge ID"],
-      ["school-b", "STUDENT-1000", challengeId, otherBindingHash, "wrong challenge binding"],
+      // "e..." matches no fixture row; otherChallengeId deliberately owns one above.
+      ["school-b", "STUDENT-1000", "e".repeat(48), bindingHash, "wrong challenge ID"],
+      ["school-b", "STUDENT-1000", challengeId, "f".repeat(64), "wrong challenge binding"],
     ];
     for (const [schoolId, studentNumber, id, hash, label] of deniedCases) {
       const rows = await readGrades(schoolId, studentNumber, id, hash);
