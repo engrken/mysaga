@@ -316,6 +316,10 @@ async function main() {
     }
 
     console.log(JSON.stringify(report, null, 2));
+    if (report.failed > 0) {
+      process.exitCode = 1;
+      console.error("One or more R2 orphan deletions failed; review the partial result before continuing.");
+    }
     if (inventory.orphanCandidates > maxDelete) {
       console.log("Delete limit reached. Review the next dry-run report before another apply run.");
     }
