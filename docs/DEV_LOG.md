@@ -3783,3 +3783,30 @@ The synthetic Google class-invitation RLS fixture now binds invitation hash + sc
 - Removes rows expired for more than 24 hours, 500 per transaction, at most 5,000 per run.
 - Uses its own transaction marker `app.current_email_challenge_cleanup_worker`; a future RLS policy must allow it to read and delete expired rows only.
 - Not deployed. No migration or Production data change.
+
+
+## 2027-01-02 — Cross-agent continuation: Engineering HQ streamed request limits
+
+**Completed**
+- Rechecked SAGA `main` at `4a36f2d8c2b0edad0efdc51245abf5b3d59b9a5f`.
+- Found both unbounded body parsing paths in `src/app/api/teacher/hq-schedule/route.ts`: browser multipart form parsing used `request.formData()`, and bearer score requests used `request.text()` before checking size.
+- Replaced the multipart read with `readFormDataLimited` capped at 4 KiB and the score JSON read with `readJsonBodyLimited` capped at 175,000 bytes. Added explicit 413/400 mapping while preserving the form contract, authentication, score schema, and 500-row limit.
+- Added source regression coverage in `tests/request-body-limit.test.mjs`; this file is already part of `npm run test:identity`.
+- Created Draft PR for review from the exact main parent: `security/hq-schedule-streamed-body-limits-20270102`. The change remains source/test only.
+
+**Validation and boundaries**
+- Commits use `[skip ci]`; no tests, type-check, lint, build or workflow dispatch was run. Validation remains deferred to the consolidated pass.
+- No SAGA/CLEAR Neon queries, schema migrations, role/grant changes, secrets, R2/Cloudflare operations, financial writes, merges or deployments were performed.
+- No Preview or Production deployment was created.
+
+**Cross-project status**
+- CLEAR main remains `3bf9196d337ef805bb7fa8df60a8881da974522d`. Public online-remittance student resolution is already transaction-bound on main.
+- CLEAR Draft receipt concurrency PR #232 is not mergeable against its current base; its dependency stack has diverged. PR #231's branch is 95 commits behind main by GitHub compare. Do not force-push/rebase/merge the stack until a deliberate dependency refresh is planned.
+- SAGA R2 cleanup PR #417 is Draft/non-mergeable and its compare is 13 ahead / 280 behind main. PR #418 remains stacked on validation PR #414. Do not treat either as release-ready.
+
+**Next agent**
+1. Re-run `npm run test:identity`, `npm run type-check`, focused ESLint for the changed route, and consolidated SAGA build only after the current development tranche is declared complete.
+2. Continue the SAGA API authorization inventory and identify any remaining unbounded body parsing / cross-tenant root-Prisma reads.
+3. Reconcile the SAGA #414/#418 branch stack before testing or merging.
+4. Refresh CLEAR #213/#224/#225/#230/#231/#232 against current main in dependency order; preserve the exact financial and Global Admin safeguards.
+5. Keep Production RLS disabled until trusted context, least-privilege runtime role and restricted-role tests pass. Production-only deployments; never Preview.
