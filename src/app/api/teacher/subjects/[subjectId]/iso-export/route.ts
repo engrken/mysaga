@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
+import { InvalidRequestBodyError, readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import { prisma } from "@/lib/prisma";
 import { classExportFilename } from "@/lib/export-filename";
 import { addStudentDisplayNames, sortRosterBySurname } from "@/lib/student-name-sort";
@@ -147,11 +148,18 @@ export async function POST(request: Request, context: Context) {
   const teacher = await requireRole("TEACHER");
   if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const contentLength = Number(request.headers.get("content-length") || 0);
-  if (contentLength > 600_000) {
-    return NextResponse.json({ error: "The export request is too large." }, { status: 413 });
+  let input: unknown;
+  try {
+    input = await readJsonBodyLimited(request, 600_000);
+  } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) {
+      return NextResponse.json({ error: "The export request is too large." }, { status: 413 });
+    }
+    if (error instanceof InvalidRequestBodyError) {
+      return NextResponse.json({ error: "Invalid ISO workbook request." }, { status: 400 });
+    }
+    throw error;
   }
-  const input = await request.json().catch(() => null);
   const parsed = requestSchema.safeParse(input);
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid ISO workbook request." }, { status: 400 });
