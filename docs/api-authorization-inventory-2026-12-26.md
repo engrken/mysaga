@@ -391,3 +391,13 @@ The request-body hardening branch now also closes two raw-text buffering gaps:
 - Regression coverage for the helper and all five capped request entry points is in `tests/request-body-limit.test.mjs`, already included by `npm run test:identity`.
 
 These changes have not been executed in tests, type-check, lint or build. No workflow dispatch, database change or deployment is part of this source-only branch.
+
+
+## 2027-01-02 — Grade notification and ISO export request limits
+
+- Teacher grade-verification notification recipient selection now uses `readTextBodyLimited` with a 128,000-byte cap. An empty body continues to mean “use the existing default recipient scope”; oversized selection bodies return 413; malformed text/JSON returns 400. The existing 500-recipient maximum, duplicate rejection and current-enrollment check remain unchanged.
+- Teacher ISO workbook export now parses through `readJsonBodyLimited` with the existing 600,000-byte request ceiling. This closes the prior chunked-body bypass of the Content-Length-only precheck; oversized bodies return 413 and malformed JSON returns 400.
+- Both routes use the shared streamed-byte helper before complete input parsing. Their authorization, data selection, grade email dispatch and workbook generation paths are otherwise unchanged.
+- Added source-contract coverage in `tests/request-body-limit.test.mjs`.
+
+The full set of changes is proposed in Draft PR #422. No test/type-check/lint/build/workflow has run yet; preserve the consolidated verification gate.
