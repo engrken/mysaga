@@ -3776,3 +3776,10 @@ The synthetic Google class-invitation RLS fixture now binds invitation hash + sc
 - Confirmed the additional JSON attachment holders are ActivitySubmission.files and LmsQuizResponse.studentAnswerJson.attachments. Content Canvas LMS/activity images use the existing lesson/activity attachment rows, which are already part of the same query.
 - Added a schema-driven source regression that fails if a future Prisma model adds a direct fileKey without a matching reference query, or if the two JSON attachment scans/content-image prefix mapping are omitted.
 - Tests remain unrun until consolidated validation. The change is source/docs only; no SAGA Neon access, R2 bucket operation, object deletion, lifecycle change, credential use or deployment was performed.
+
+## 2027-01-01 — Bounded cleanup of expired verification challenges (source only)
+
+- Added `/api/cron/email-challenge-cleanup` (daily, `CRON_SECRET` required) to replace the removed request-time delete.
+- Removes rows expired for more than 24 hours, 500 per transaction, at most 5,000 per run.
+- Uses its own transaction marker `app.current_email_challenge_cleanup_worker`; a future RLS policy must allow it to read and delete expired rows only.
+- Not deployed. No migration or Production data change.
