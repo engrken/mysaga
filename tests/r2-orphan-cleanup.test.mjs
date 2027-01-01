@@ -260,3 +260,9 @@ test("reviewed R2 candidate digest is bound to bucket, age threshold and deletio
     /Invalid R2 orphan candidate digest inputs/
   );
 });
+
+test("partial R2 deletion failures produce a non-zero process exit status", () => {
+  const script = readFileSync(new URL("../scripts/cleanup-r2-orphan-objects.mjs", import.meta.url), "utf8");
+  assert.match(script, /if \(report\.failed > 0\) \{\s*process\.exitCode = 1;/);
+  assert.match(script, /One or more R2 orphan deletions failed/);
+});
