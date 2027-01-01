@@ -1,3 +1,7 @@
+## 2027-01-01 — Partial R2 cleanup failure reporting
+
+- Changed partial R2 deletion failures to set a non-zero process exit status while preserving the detailed partial-result report; added a source-contract regression and documented the operator response. No R2 operation or test execution was performed.
+
 ## 2027-01-01 — R2 orphan apply bound to a reviewed candidate inventory
 
 - Added an order-independent, versioned SHA-256 digest for the complete orphan-candidate key set. Dry-run reports the digest without exposing object keys or student/tenant file paths.
