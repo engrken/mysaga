@@ -13,6 +13,7 @@ import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "../src/generated/prisma/client.ts";
 import { getR2BucketName, getR2Client } from "../src/lib/r2.ts";
 import {
+  createR2CandidateDigest,
   isEligibleR2OrphanCandidate,
   R2_ORPHAN_CLEANUP_MIN_AGE_HOURS,
   R2_ORPHAN_CLEANUP_PREFIXES,
