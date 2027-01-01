@@ -13,10 +13,6 @@ export class InvalidRequestBodyError extends Error {
 }
 
 /**
- * Read and parse a JSON request under a hard byte limit.
- * Content-Length is an early rejection hint; streamed bytes remain authoritative.
- */
-/**
  * Read request text under a hard streamed byte limit.
  * Content-Length is an early rejection hint; streamed bytes remain authoritative.
  * An absent/empty body returns an empty string so callers can preserve endpoint
@@ -32,7 +28,7 @@ export async function readTextBodyLimited(
 
   const declaredLength = request.headers.get("content-length");
   if (declaredLength !== null) {
-    if (!/^\\d+$/.test(declaredLength)) throw new InvalidRequestBodyError();
+    if (!/^\d+$/.test(declaredLength)) throw new InvalidRequestBodyError();
     const declaredBytes = Number(declaredLength);
     if (!Number.isSafeInteger(declaredBytes)) throw new InvalidRequestBodyError();
     if (declaredBytes > maxBytes) throw new RequestBodyTooLargeError();
