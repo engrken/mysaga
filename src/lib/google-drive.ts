@@ -209,6 +209,38 @@ export async function googleDriveAccessToken(connection: DriveTokenConnection) {
   return data.access_token;
 }
 
+/**
+ * Refresh a Drive access token for a single operation without persisting the
+ * refreshed credential. Used by explicitly confirmed, narrowly scoped pilot
+ * actions where the caller has already revalidated the owner connection in a
+ * school transaction.
+ */
+export async function googleDriveAccessTokenInMemory(connection: DriveTokenConnection) {
+  if (connection.accessTokenExpiresAt.getTime() > Date.now() + 60_000) {
+    return decryptGoogleToken(connection.encryptedAccessToken);
+  }
+
+  const response = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: requiredEnv("GOOGLE_CLIENT_ID"),
+      client_secret: requiredEnv("GOOGLE_CLIENT_SECRET"),
+      refresh_token: decryptGoogleToken(connection.encryptedRefreshToken),
+      grant_type: "refresh_token"
+    }),
+    cache: "no-store"
+  });
+  const data = await response.json().catch(() => null) as null | {
+    access_token?: string;
+    expires_in?: number;
+  };
+  if (!response.ok || !data?.access_token) {
+    throw new Error("The Google Drive connection expired or was revoked. Ask the teacher to reconnect Google Drive.");
+  }
+  return data.access_token;
+}
+
 export async function googleDriveRequest<T>(
   accessToken: string,
   path: string,

@@ -443,3 +443,29 @@ PR #365 adds account-wide session-generation revocation and the User.sessionVers
 The nine checked-in SAGA workflows now declare explicit permissions, use immutable action SHAs and do not use `pull_request_target`. The Google Chat integration actions were pinned and the checkout step disables persisted Git credentials. One dedicated lockfile-remediation workflow retains `contents: write`, restricted to `security/dec-2026-hardening`; this exception is required for that narrowly scoped workflow and is not used by ordinary PR validation. A source-contract test verifies these conditions in CI.
 
 This is workflow-source evidence only. Repository/organization rulesets, branch protections, GitHub environments, organization/repository secrets, runner isolation and external token scopes still need an authorized settings review.
+## 26. Legacy FCU Drive pilot candidate read transaction (2026-12-28; source/CI only)
+
+- The candidate-list GET for the legacy FCU Drive pilot now uses validated local school-admin or platform-manager transaction context. Local admins are revalidated against their exact active/verified FCU teacher membership and school-admin flag; platform managers are identity-locked and the FCU School row is locked.
+- Attachment and enrollment candidate reads are transaction-client-only. File cap, per-class entitlement expansion, student eligibility, token issuance, masked Google account details and candidate output are unchanged.
+- GET calls no Google Drive API and performs no permission changes. The POST grant-only pilot action is intentionally untouched by this PR and remains a separately scoped write path.
+- Regression coverage was added in `tests/google-drive-audit-runner.test.mjs`. The branch is stacked on #411; automatic and full combined validation are pending. No Drive grant/revoke/provider side effect was executed.
+- The grant-only pilot POST still has a separate transaction-bound authorization/provider-operation hardening requirement; this section is not a claim that the POST write path is fully audited. Owner-managed permissions and no-public/anyone permission safeguards remain unchanged.
+
+
+## 27. Legacy FCU Drive pilot grant-only POST transaction boundary (2026-12-28; source/CI only)
+
+- The POST now requires the FCU school-admin capability and uses a streamed 8 KiB JSON limit. It verifies current password and revalidates either local FCU school-admin or configured platform-manager identity in the same transaction.
+- Before granting, the transaction locks the FCU attachment/activity/subject/teacher and Drive connection, plus exactly two signed-token Enrollment/User/GoogleIdentity selections. Both students must remain active, verified and distinct. The route rechecks the owner connection and selected student identities immediately before creating the pending grant intents.
+- Two transaction-client `PENDING` permission-ledger intents are committed before the provider write. The selected Drive PDF owner is read/verified first; only the two user-selected reader grants are attempted. There is no writer permission, no permission deletion, no public/anyone sharing and no owner-managed grant revocation.
+- This pilot path uses an in-memory Drive access-token refresh and transaction-client ledger lookup/ACTIVE/FAILED updates. The existing root-Prisma permission wrapper remains for other callers, but is no longer invoked by the legacy pilot route. If final ledger persistence fails after a provider write, the PENDING intent remains visible for follow-up; no automatic revoke is attempted.
+- The grant audit event is transaction-bound. Regression checks cover bounded body, password revalidation, exact row locks, PENDING-before-provider ordering and the no-revocation/public-sharing safeguards.
+- No Drive API or permission action was executed during this code change. The combined stack still requires a new main-targeted test/type-check/lint/build validation after PR #412 and this grant tranche are finalized.
+- Other callers of the shared root-Prisma grant wrapper, additional cross-school operations, Production RLS/grants and restricted-role two-school tests remain open.
+
+
+## 28. FCU pilot grant retry and lock refinement (2026-12-28; source/CI only)
+
+- Owner GoogleDriveConnection token and identity fields are now selected from the same `FOR SHARE` row lock. The two Enrollment/student/GoogleIdentity rows are locked in deterministic Enrollment ID order.
+- Existing permission intents are reset to PENDING with current validated owner/recipient/class metadata on retry, while retaining prior permission ID and SAGA-managed ownership metadata. Final success/failure status is recorded via transaction-client helpers.
+- Provider error details are not stored raw in the permission ledger. A failed post-provider database update leaves the pending intent visible. The flow does not revoke or roll back pre-existing Drive access.
+- Regression coverage for the owner lock, deterministic enrollment lock order and retry metadata is included in `tests/google-drive-audit-runner.test.mjs`.
