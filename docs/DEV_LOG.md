@@ -3783,3 +3783,29 @@ The synthetic Google class-invitation RLS fixture now binds invitation hash + sc
 - Removes rows expired for more than 24 hours, 500 per transaction, at most 5,000 per run.
 - Uses its own transaction marker `app.current_email_challenge_cleanup_worker`; a future RLS policy must allow it to read and delete expired rows only.
 - Not deployed. No migration or Production data change.
+
+
+## 2027-01-01 — Cross-agent handoff: production migrations and CRON_SECRET verification
+
+**Completed**
+- Confirmed Production Neon backup snapshot `snap-icy-pond-b34d0thq` exists before applying the SAGA session-revocation migration.
+- Applied `20261228000100_account_session_revocation` to SAGA Production. Verified `User.sessionVersion` is `INTEGER NOT NULL DEFAULT 0` and the Prisma ledger records the migration as finished with the source checksum.
+- Confirmed Vercel project `faculty-grade-portal` has `CRON_SECRET` targeted to **Production**, type **sensitive**. Metadata-only verification: value not decrypted, printed, rotated or changed.
+- Reviewed SAGA cron routes. Email challenge cleanup and tenant billing reminders validate bearer authorization from `CRON_SECRET`; Live Quiz outbox uses the shared cron authorization helper. Current `vercel.json` schedules tenant billing reminders and email challenge cleanup; Live Quiz outbox is not listed there.
+- Checked R2 cleanup prerequisite: dedicated `saga_r2_cleanup_readonly` PostgreSQL role is absent. Do not run cleanup until the exact least-privilege role and dedicated maintenance URL/role variables are provisioned. Cloudflare bucket name, token scope, lifecycle, public access and retention still need provider-side read-only review.
+- No R2 bucket/object listing or deletion, secret read/rotation, workflow dispatch, or deployment occurred.
+
+**Current state**
+- Session-revocation migration is applied in Production; application source merged by PR #420 but not deployed.
+- Latest main commit checked: `4a36f2d8c2b0edad0efdc51245abf5b3d59b9a5f`.
+- R2 orphan cleanup PR #417 remains Draft. Tenant identity/API authorization work is stacked; fetch current PR heads/bases before continuing.
+
+**Next agent**
+1. Maintain limited Production-only deployment policy; never create/deploy Preview.
+2. Recheck current main and PR stacks before editing.
+3. Continue R2 maintenance-role design/provisioning plan without creating privileged roles or reading secrets; never execute object deletion without approved maintenance window and reviewed digest.
+4. Continue upload/download quota and lifecycle design; no broad expiry on active attachment prefixes.
+5. Finish API/Server Action authorization inventory and tenant-isolation regression coverage. Use GitHub Actions for consolidated validation.
+6. For any future release, verify exact main SHA, migration ledger and backup; only then consider a limited Production deployment.
+
+**Secret handling:** `CRON_SECRET` exists in Production as a sensitive variable. Never disclose it in logs, commits, PR descriptions or handoffs. Rotate only if missing/compromised or deliberately approved.
