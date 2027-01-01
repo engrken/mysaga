@@ -146,3 +146,26 @@ test("Virtual Assistant and Live Quiz feedback cap streamed text before parsing"
   assert.match(feedback, /The feedback payload is empty or too large/);
   assert.doesNotMatch(feedback, /request\.text\(\)/);
 });
+
+
+test("grade-verification recipient selection and ISO export cap streamed request bodies", () => {
+  const gradeEmail = readFileSync(
+    new URL("../src/app/api/teacher/subjects/[subjectId]/email-verified/route.ts", import.meta.url),
+    "utf8"
+  );
+  assert.match(gradeEmail, /readTextBodyLimited\(request, 128_000\)/);
+  assert.match(gradeEmail, /RequestBodyTooLargeError/);
+  assert.match(gradeEmail, /InvalidRequestBodyError/);
+  assert.match(gradeEmail, /status: 413/);
+  assert.doesNotMatch(gradeEmail, /request\.text\(\)/);
+
+  const isoExport = readFileSync(
+    new URL("../src/app/api/teacher/subjects/[subjectId]/iso-export/route.ts", import.meta.url),
+    "utf8"
+  );
+  assert.match(isoExport, /readJsonBodyLimited\(request, 600_000\)/);
+  assert.match(isoExport, /RequestBodyTooLargeError/);
+  assert.match(isoExport, /InvalidRequestBodyError/);
+  assert.match(isoExport, /status: 413/);
+  assert.doesNotMatch(isoExport, /request\.json\(\)/);
+});
