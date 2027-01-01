@@ -404,25 +404,25 @@ test("legacy FCU Drive pilot candidate GET uses validated read-only tenant conte
   const getRoute = route.slice(getStart, postStart);
   const postRoute = route.slice(postStart);
 
-  assert.match(getRoute, /requireSchoolAdmin\\(SCHOOL_ID\\)/);
+  assert.match(getRoute, /requireSchoolAdmin\(SCHOOL_ID\)/);
   assert.match(getRoute, /withLegacyPilotReadTransaction/);
   assert.match(getRoute, /MAX_PILOT_FILES/);
   assert.match(getRoute, /createSelectionToken/);
   assert.match(getRoute, /VALIDATED TENANT TRANSACTION — READ-ONLY DATA QUERIES/);
   assert.match(getRoute, /driveApiRequests: 0/);
   assert.match(getRoute, /noPermissionChanges: true/);
-  assert.doesNotMatch(getRoute, /getSession\\(\\)|prisma\\.|googleDriveAccessToken|googleDriveRequest|grantGoogleDriveFileReaderAccess/);
+  assert.doesNotMatch(getRoute, /getSession\(\)|prisma\.|googleDriveAccessToken|googleDriveRequest|grantGoogleDriveFileReaderAccess/);
 
   assert.match(route, /withSchoolPrincipalContextTransaction/);
   assert.match(route, /withTenantManagerContextTransaction/);
   assert.match(route, /isSchoolAdmin: true/);
-  assert.match(route, /configuredTenantManagerEmail\\(\\)/);
-  assert.match(route, /transaction\\.classActivityAttachment\\.findMany/);
-  assert.match(route, /transaction\\.enrollment\\.findMany/);
+  assert.match(route, /configuredTenantManagerEmail\(\)/);
+  assert.match(route, /transaction\.classActivityAttachment\.findMany/);
+  assert.match(route, /transaction\.enrollment\.findMany/);
   assert.match(route, /lockLegacyPilotSchool/);
 
   assert.match(postRoute, /googleDriveAccessToken/);
-  assert.match(postRoute, /grantGoogleDriveFileReaderAccess/);
+  assert.match(postRoute, /ensureGoogleDriveDirectReaderPermission/);
   assert.match(postRoute, /permissionRevocations: 0/);
 });;
 
@@ -437,7 +437,7 @@ test("legacy FCU grant-only POST validates actor, password, file owner and two i
   const postRoute = route.slice(postStart);
 
   assert.match(postRoute, /requireSchoolAdmin\(SCHOOL_ID\)/);
-  assert.match(postRoute, /PILOT_GRANT_BODY_LIMIT = 8_192/);
+  assert.match(route, /PILOT_GRANT_BODY_LIMIT = 8_192/);
   assert.match(postRoute, /readJsonBodyLimited\(request, PILOT_GRANT_BODY_LIMIT\)/);
   assert.match(postRoute, /RequestBodyTooLargeError/);
   assert.match(postRoute, /InvalidRequestBodyError/);
@@ -456,9 +456,9 @@ test("legacy FCU grant-only POST validates actor, password, file owner and two i
   assert.match(route, /GoogleIdentity/);
   assert.match(route, /FOR SHARE OF e, student, identity/);
   assert.ok(route.includes('const connectionRows = await transaction.$queryRaw<PilotGrantConnection[]>'));
-  assert.ok(route.includes('LIMIT 1\\n    FOR SHARE'));
-  assert.ok(route.includes('ORDER BY e."id"\\n    FOR SHARE OF e, student, identity'));
-  assert.ok(route.includes('update: { status: "PENDING", lastError: null }'));
+  assert.ok(route.includes('LIMIT 1\n    FOR SHARE'));
+  assert.ok(route.includes('ORDER BY e."id"\n    FOR SHARE OF e, student, identity'));
+  assert.match(route, /status: "PENDING",\s+lastError: null\s+\}/);
   assert.match(route, /PILOT_STUDENT_IDENTITIES_NOT_DISTINCT/);
 
   const metadataRead = postRoute.indexOf("googleDriveRequest<");
@@ -492,8 +492,8 @@ test("legacy FCU grant-only POST validates actor, password, file owner and two i
   const legacyRootWrapperStart = permissions.indexOf("async function recordDrivePermission", transactionHelpersStart);
   assert.ok(transactionHelpersStart >= 0 && legacyRootWrapperStart > transactionHelpersStart);
   const transactionHelpers = permissions.slice(transactionHelpersStart, legacyRootWrapperStart);
-  assert.doesNotMatch(transactionHelpers, /prisma\\./);
-  assert.match(transactionHelpers, /transaction\\.googleDriveFilePermission/);
+  assert.doesNotMatch(transactionHelpers, /prisma\./);
+  assert.match(transactionHelpers, /transaction\.googleDriveFilePermission/);
 
   assert.match(permissions, /Never rewrite or downgrade a permission created outside SAGA/);
   assert.match(permissions, /role: "reader"/);

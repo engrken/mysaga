@@ -18,11 +18,6 @@ import {
 } from "@/lib/tenant-context";
 import { googleDriveAccessTokenInMemory, googleDriveRequest } from "@/lib/google-drive";
 import {
-  InvalidRequestBodyError,
-  RequestBodyTooLargeError,
-  readJsonBodyLimited
-} from "@/lib/request-body";
-import {
   ensureGoogleDriveDirectReaderPermission,
   findPreviouslyManagedDrivePermissionIds,
   recordGoogleDrivePermissionFailure,
@@ -562,7 +557,7 @@ async function readPilotGrantSnapshot(
           role: "STUDENT",
           disabledAt: null,
           googleIdentity: {
-            is: { schoolId: SCHOOL_ID, emailVerifiedAt: { not: null } }
+            is: { schoolId: SCHOOL_ID }
           }
         }
       }

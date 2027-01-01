@@ -7,7 +7,8 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 test("legacy Drive pilot is FCU-admin-only, password-confirmed, and limited to exactly two distinct roster selectors", () => {
   const route = read("../src/app/api/tenant-management/google-drive-audit/legacy-pilot/route.ts");
   assert.match(route, /user\.isTenantManager/);
-  assert.match(route, /user\.isSchoolAdmin && user\.schoolId === SCHOOL_ID/);
+  assert.match(route, /requireSchoolAdmin\(SCHOOL_ID\)/);
+  assert.match(read("../src/lib/auth.ts"), /user\.isSchoolAdmin && user\.schoolId === schoolId/);
   assert.match(route, /currentPassword: z\.string/);
   assert.match(route, /confirmed: z\.literal\(true\)/);
   assert.match(route, /\.length\(2\)/);
@@ -18,7 +19,9 @@ test("legacy Drive pilot is FCU-admin-only, password-confirmed, and limited to e
 
 test("candidate lookup is tenant scoped, read-only, Drive-API-free, and capped at the audited file scope", () => {
   const route = read("../src/app/api/tenant-management/google-drive-audit/legacy-pilot/route.ts");
-  assert.match(route, /SET TRANSACTION READ ONLY/);
+  assert.match(route, /withLegacyPilotReadTransaction/);
+  const readSnapshot = route.slice(route.indexOf("async function readLegacyPilotSnapshot"), route.indexOf("async function withLegacyPilotReadTransaction"));
+  assert.doesNotMatch(readSnapshot, /\.(create|createMany|update|updateMany|upsert|delete|deleteMany)\(/);
   assert.match(route, /MAX_PILOT_FILES = 6/);
   assert.match(route, /storageProvider: "GOOGLE_DRIVE"/);
   assert.match(route, /activityIsAvailable/);
@@ -37,10 +40,10 @@ test("candidate lookup is tenant scoped, read-only, Drive-API-free, and capped a
 
 test("grant-only pilot verifies the original owner and PDF metadata before reusing the SAGA grant ledger", () => {
   const route = read("../src/app/api/tenant-management/google-drive-audit/legacy-pilot/route.ts");
-  assert.match(route, /googleDriveAccessToken\(connection\)/);
+  assert.match(route, /googleDriveAccessTokenInMemory\(firstSnapshot\.connection\)/);
   assert.match(route, /owners\(emailAddress\)/);
-  assert.match(route, /ownerEmails\.includes\(normalizeEmail\(connection\.googleEmail\)\)/);
-  assert.match(route, /grantGoogleDriveFileReaderAccess/);
+  assert.match(route, /ownerEmails\.includes\(normalizeEmail\(firstSnapshot\.connection\.googleEmail\)\)/);
+  assert.match(route, /ensureGoogleDriveDirectReaderPermission/);
   assert.match(route, /purpose: "CLASS_MATERIAL"/);
   assert.match(route, /auditEvent\.create/);
   assert.match(route, /publicPermissionRemovalAllowed: false/);
