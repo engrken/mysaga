@@ -3813,7 +3813,7 @@ The synthetic Google class-invitation RLS fixture now binds invitation hash + sc
 
 
 **Review pointer — 2027-01-02**
-- Draft review PR created: [#422 — Security: bound Engineering HQ schedule request bodies](https://github.com/engrken/mysaga/pull/422). PR head `9f37aae0d7f07f13745b41b8c830cc280e1df75e` is 5 commits ahead and 0 behind the recorded `main` parent `4a36f2d8c2b0edad0efdc51245abf5b3d59b9a5f`. GitHub reports the PR mergeable; no CI status or workflow run is present. Keep Draft pending consolidated verification.
+- Draft review PR: [#422 — Security: enforce streamed byte limits on SAGA API bodies](https://github.com/engrken/mysaga/pull/422). Current head `51b5b8701c219e28eb73be00a771e2b48ab51dd8` is 18 commits ahead and 0 behind the recorded `main` parent `4a36f2d8c2b0edad0efdc51245abf5b3d59b9a5f`; nine source/test/doc paths are changed. GitHub reports the PR mergeable; no CI status or workflow run is present. Keep Draft pending consolidated verification.
 
 
 ## 2027-01-02 — Extended SAGA streamed request-body hardening
