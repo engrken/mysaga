@@ -211,3 +211,17 @@ test("R2 reference coverage matches every Prisma file-key holder and JSON attach
   assert.ok(script.includes('FROM "LmsLessonAttachment"'), "LMS Content Canvas images must resolve through lesson attachments");
   assert.ok(script.includes('FROM "ClassActivityAttachment"'), "Activity Content Canvas images must resolve through activity attachments");
 });
+
+
+test("apply requires the unchanged dry-run orphan candidate digest before the first delete", () => {
+  const script = readFileSync(new URL("../scripts/cleanup-r2-orphan-objects.mjs", import.meta.url), "utf8");
+  assert.match(script, /createHash\("sha256"\)/);
+  assert.match(script, /candidateDigestSum/);
+  assert.match(script, /candidateDigestXor/);
+  assert.match(script, /--confirm-candidate-digest/);
+  assert.match(script, /candidateDigest: inventory\.candidateDigest/);
+  const mismatchGuard = script.indexOf("if (inventory.candidateDigest !== confirmedCandidateDigest)");
+  const firstDelete = script.indexOf("client.send(new DeleteObjectCommand");
+  assert.ok(mismatchGuard >= 0 && firstDelete > mismatchGuard, "digest mismatch must stop execution before the first provider delete");
+  assert.match(script, /candidate digest mismatch; no objects were deleted/i);
+});

@@ -1,3 +1,10 @@
+## 2027-01-01 — R2 orphan apply bound to a reviewed candidate inventory
+
+- Added an order-independent, versioned SHA-256 digest for the complete orphan-candidate key set. Dry-run reports the digest without exposing object keys or student/tenant file paths.
+- Apply mode now requires `--confirm-candidate-digest` from a reviewed dry run, rescans the inventory, and aborts before the first R2 delete when the candidate-set digest differs. The digest covers all candidates even when the apply batch is capped; each later batch requires a fresh dry-run review.
+- Preserved the seven-day minimum age, prefix allowlist, dedicated read-only maintenance role, exact bucket and paused-upload confirmations, bounded batch, and immediate per-object reference recheck. The cross-service race still requires the documented no-upload-writes maintenance window.
+- Added a source-contract regression for the digest and pre-delete guard. No test/build/Actions run, SAGA Neon access, R2 listing/deletion, environment/credential change, merge or deployment was performed; consolidated validation remains pending.
+
 ## 2026-12-31 — R2 conditional-delete capability boundary recorded
 
 - Checked Cloudflare's current R2 S3 conditional-operation matrix against AWS S3 DeleteObject documentation.

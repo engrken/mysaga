@@ -24,6 +24,10 @@ The script requires the dedicated `R2_CLEANUP_DATABASE_URL` plus `R2_CLEANUP_DAT
 
 **Important race boundary:** PostgreSQL reference checks and an R2 object deletion cannot be committed atomically across the two services. A new attachment reference could otherwise race with the delete between the final database check and the provider call. Therefore apply mode must only be used during a reviewed maintenance window after all upload/finalization/attachment writes for the affected prefixes have been paused and the exact candidate report has been reviewed. Do not run apply while teachers or students are actively uploading or submitting. The seven-day age and second database check reduce risk; they do not replace the maintenance-window requirement.
 
+Every dry-run report includes a versioned `candidateDigest`: an order-independent SHA-256 digest of the complete orphan-candidate key set. It does not print object keys or student/tenant file paths. Review the report counts and copy the digest. Apply mode rescans the bucket and recomputes the digest; it refuses to call the provider delete API when the candidate set differs from the reviewed dry run. The digest covers the complete candidate set, even when `--max-delete` retains only the first bounded batch. After an apply batch, run a new dry-run and review its new digest before another batch.
+
+This check prevents applying against a changed inventory; it does not close the cross-service race between the final database reference check and R2 deletion. The separate pause-writes maintenance window and per-object reference recheck remain mandatory.
+
 Example dry run:
 
 ```bash
@@ -33,7 +37,7 @@ node --experimental-strip-types scripts/cleanup-r2-orphan-objects.mjs
 Example destructive invocation (do not run without an approved storage review):
 
 ```bash
-node --experimental-strip-types scripts/cleanup-r2-orphan-objects.mjs --apply --min-age-hours=168 --confirm-bucket=YOUR_EXACT_BUCKET_NAME --confirm-no-upload-writes=NO_ACTIVE_UPLOAD_WRITES --max-delete=100
+node --experimental-strip-types scripts/cleanup-r2-orphan-objects.mjs --apply --min-age-hours=168 --confirm-bucket=YOUR_EXACT_BUCKET_NAME --confirm-no-upload-writes=NO_ACTIVE_UPLOAD_WRITES --confirm-candidate-digest=PASTE_REVIEWED_64_CHAR_SHA256_DIGEST --max-delete=100
 ```
 
 The prefix allowlist intentionally excludes unrecognized/legacy namespaces. Do not add a broad bucket lifecycle expiration rule to active attachment prefixes: active and abandoned uploads share those prefixes, and referenced student/teaching materials must remain available. If Cloudflare provides a lifecycle rule for a dedicated temporary prefix, use it only after all new upload flows write to that prefix and a separately reviewed finalize/promote step moves committed objects into permanent namespaces.

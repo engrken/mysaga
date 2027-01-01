@@ -6,6 +6,7 @@
  * an explicit bucket-name confirmation, a bounded delete count, and a fresh
  * database reference check immediately before each delete.
  */
+import { createHash } from "node:crypto";
 import "dotenv/config";
 import { DeleteObjectCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
 import { PrismaPg } from "@prisma/adapter-pg";
@@ -31,6 +32,7 @@ const minAgeHours = Number(getValue("--min-age-hours") ?? R2_ORPHAN_CLEANUP_MIN_
 const maxDelete = Number(getValue("--max-delete") ?? 100);
 const confirmedBucket = getValue("--confirm-bucket");
 const noUploadWritesConfirmation = getValue("--confirm-no-upload-writes");
+const confirmedCandidateDigest = getValue("--confirm-candidate-digest");
 
 const REFERENCES_SQL = `
   SELECT "fileKey" AS "key"
@@ -165,6 +167,9 @@ async function scanEligibleObjects(client, bucket, now, prisma, candidateLimit) 
     orphanCandidates: 0,
     candidates: [],
   };
+  let candidateDigestSum = 0n;
+  let candidateDigestXor = 0n;
+  const digestMask = (1n << 256n) - 1n;
 
   for (const prefix of R2_ORPHAN_CLEANUP_PREFIXES) {
     let continuationToken;
@@ -195,6 +200,9 @@ async function scanEligibleObjects(client, bucket, now, prisma, candidateLimit) 
             inventory.referencedObjects += 1;
           } else {
             inventory.orphanCandidates += 1;
+            const keyDigest = BigInt(`0x${createHash("sha256").update(object.Key).digest("hex")}`);
+            candidateDigestSum = (candidateDigestSum + keyDigest) & digestMask;
+            candidateDigestXor ^= keyDigest;
             if (inventory.candidates.length < candidateLimit) {
               inventory.candidates.push(object);
             }
@@ -209,6 +217,11 @@ async function scanEligibleObjects(client, bucket, now, prisma, candidateLimit) 
     } while (continuationToken);
   }
 
+  inventory.candidateDigest = createHash("sha256")
+    .update(
+      `saga-r2-orphan-candidates-v1|${inventory.orphanCandidates}|${candidateDigestSum.toString(16).padStart(64, "0")}|${candidateDigestXor.toString(16).padStart(64, "0")}`
+    )
+    .digest("hex");
   return inventory;
 }
 
@@ -225,7 +238,10 @@ function validateOptions(bucket) {
   if (apply && noUploadWritesConfirmation !== "NO_ACTIVE_UPLOAD_WRITES") {
     throw new Error("Apply mode requires --confirm-no-upload-writes=NO_ACTIVE_UPLOAD_WRITES after upload/attachment writes are paused.");
   }
-  if (!apply && (confirmedBucket || noUploadWritesConfirmation)) {
+  if (apply && !/^[a-f0-9]{64}$/.test(confirmedCandidateDigest ?? "")) {
+    throw new Error("Apply mode requires --confirm-candidate-digest with the SHA-256 digest from a reviewed dry run.");
+  }
+  if (!apply && (confirmedBucket || noUploadWritesConfirmation || confirmedCandidateDigest)) {
     throw new Error("Destructive confirmations are only accepted together with --apply.");
   }
 }
@@ -263,6 +279,7 @@ async function main() {
       oldAllowlistedObjects: inventory.oldAllowlistedObjects,
       referencedObjects: inventory.referencedObjects,
       orphanCandidates: inventory.orphanCandidates,
+      candidateDigest: inventory.candidateDigest,
       deleted: 0,
       skippedAfterRecheck: 0,
       failed: 0,
@@ -272,6 +289,12 @@ async function main() {
       console.log(JSON.stringify(report, null, 2));
       console.log("Dry run only. No R2 objects were changed.");
       return;
+    }
+
+    if (inventory.candidateDigest !== confirmedCandidateDigest) {
+      console.log(JSON.stringify(report, null, 2));
+      console.error("R2 orphan candidate digest mismatch; no objects were deleted.");
+      throw new Error("candidate-digest-mismatch");
     }
 
     for (const object of inventory.candidates) {
