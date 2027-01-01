@@ -83,12 +83,13 @@ async function withReadOnlyTransaction(prisma, work) {
   }, { timeout: 60_000, maxWait: 10_000 });
 }
 
-async function readReferencedKeys(tx) {
+async function readReferencedKeysForKeys(tx, keys) {
+  if (!Array.isArray(keys) || keys.length === 0) return new Set();
   const rows = await tx.$queryRawUnsafe(`
     SELECT DISTINCT refs."key"
     FROM (${REFERENCES_SQL}) AS refs
-    WHERE refs."key" IS NOT NULL
-  `);
+    WHERE refs."key" = ANY($1::text[])
+  `, keys);
   return new Set(rows.map(row => row.key).filter(key => typeof key === "string"));
 }
 
@@ -153,9 +154,18 @@ async function isStillReferenced(prisma, key) {
   return rows[0]?.referenced === true;
 }
 
-async function listEligibleObjects(client, bucket, now) {
-  const eligible = [];
-  let scannedObjects = 0;
+async function scanEligibleObjects(client, bucket, now, prisma, candidateLimit) {
+  // Retain only the current S3 page, its reference result set, and at most the
+  // bounded apply batch. A large bucket must not create an unbounded in-memory
+  // object list or a full copy of every database file reference.
+  const inventory = {
+    scannedObjects: 0,
+    oldAllowlistedObjects: 0,
+    referencedObjects: 0,
+    orphanCandidates: 0,
+    candidates: [],
+  };
+
   for (const prefix of R2_ORPHAN_CLEANUP_PREFIXES) {
     let continuationToken;
     do {
@@ -166,17 +176,40 @@ async function listEligibleObjects(client, bucket, now) {
         ...(continuationToken ? { ContinuationToken: continuationToken } : {}),
       }));
       const contents = page.Contents ?? [];
-      scannedObjects += contents.length;
-      for (const object of contents) {
-        if (isEligibleR2OrphanCandidate(object, now, minAgeHours)) eligible.push(object);
+      inventory.scannedObjects += contents.length;
+
+      const eligible = contents.filter(object =>
+        typeof object?.Key === "string" &&
+        isEligibleR2OrphanCandidate(object, now, minAgeHours)
+      );
+      inventory.oldAllowlistedObjects += eligible.length;
+
+      if (eligible.length > 0) {
+        const keys = [...new Set(eligible.map(object => object.Key))];
+        const referencedKeys = await withReadOnlyTransaction(prisma, tx =>
+          readReferencedKeysForKeys(tx, keys)
+        );
+
+        for (const object of eligible) {
+          if (referencedKeys.has(object.Key)) {
+            inventory.referencedObjects += 1;
+          } else {
+            inventory.orphanCandidates += 1;
+            if (inventory.candidates.length < candidateLimit) {
+              inventory.candidates.push(object);
+            }
+          }
+        }
       }
+
       continuationToken = page.IsTruncated ? page.NextContinuationToken : undefined;
       if (page.IsTruncated && !continuationToken) {
         throw new Error("R2 returned a truncated page without a continuation token.");
       }
     } while (continuationToken);
   }
-  return { scannedObjects, eligible };
+
+  return inventory;
 }
 
 function validateOptions(bucket) {
@@ -200,12 +233,14 @@ function validateOptions(bucket) {
 async function main() {
   const bucket = getR2BucketName();
   validateOptions(bucket);
-  const connectionString = process.env.DATABASE_URL?.trim();
-  if (!connectionString) throw new Error("DATABASE_URL must point to the dedicated read-only cleanup database role.");
-  const databaseUrl = new URL(connectionString);
-  if (["prefer", "require", "verify-ca"].includes(databaseUrl.searchParams.get("sslmode") || "")) {
-    databaseUrl.searchParams.set("sslmode", "verify-full");
+  // Intentionally require a dedicated maintenance URL. Never fall back to the
+  // application's DATABASE_URL or a primary Prisma URL.
+  const connectionString = process.env.R2_CLEANUP_DATABASE_URL?.trim();
+  if (!connectionString) {
+    throw new Error("R2_CLEANUP_DATABASE_URL must point to the dedicated read-only cleanup database role.");
   }
+  const databaseUrl = new URL(connectionString);
+  databaseUrl.searchParams.set("sslmode", "verify-full");
   const adapter = new PrismaPg({ connectionString: databaseUrl.toString() });
   const prisma = new PrismaClient({ adapter });
 
@@ -215,14 +250,8 @@ async function main() {
     await assertSafeReferenceReadRole(prisma);
     const client = getR2Client();
     const now = Date.now();
-    const [inventory, referencedKeys] = await Promise.all([
-      listEligibleObjects(client, bucket, now),
-      withReadOnlyTransaction(prisma, readReferencedKeys),
-    ]);
-
-    const inScope = inventory.eligible;
-    const candidates = inScope.filter(object =>
-      typeof object.Key === "string" && !referencedKeys.has(object.Key)
+    const inventory = await scanEligibleObjects(
+      client, bucket, now, prisma, apply ? maxDelete : 0
     );
 
     const report = {
@@ -231,9 +260,9 @@ async function main() {
       minimumAgeHours: minAgeHours,
       maximumDeletes: maxDelete,
       scannedObjects: inventory.scannedObjects,
-      oldAllowlistedObjects: inScope.length,
-      referencedObjects: inScope.length - candidates.length,
-      orphanCandidates: candidates.length,
+      oldAllowlistedObjects: inventory.oldAllowlistedObjects,
+      referencedObjects: inventory.referencedObjects,
+      orphanCandidates: inventory.orphanCandidates,
       deleted: 0,
       skippedAfterRecheck: 0,
       failed: 0,
@@ -245,7 +274,7 @@ async function main() {
       return;
     }
 
-    for (const object of candidates.slice(0, maxDelete)) {
+    for (const object of inventory.candidates) {
       const key = object.Key;
       if (await isStillReferenced(prisma, key)) {
         report.skippedAfterRecheck += 1;
@@ -260,7 +289,7 @@ async function main() {
     }
 
     console.log(JSON.stringify(report, null, 2));
-    if (candidates.length > maxDelete) {
+    if (inventory.orphanCandidates > maxDelete) {
       console.log("Delete limit reached. Review the next dry-run report before another apply run.");
     }
   } finally {

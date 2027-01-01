@@ -28,6 +28,12 @@
 - Provider token exchange and userinfo HTTP calls remain outside database transactions; token persistence occurs only after verified email/Drive scope and the final transaction-bound account check.
 - Added source regression coverage for preflight → provider exchange → final principal transaction → connection upsert ordering and for the roster/school/advisory-lock requirements.
 - This branch's User schema predates PR #416's `sessionVersion` column, so OAuth state generation revocation still requires ordered integration of #416 before claiming end-to-end generation binding. No test, build, Neon/Production DB operation, Google provider grant, deployment or merge was performed.
+## 2026-12-31 — R2 conditional-delete capability boundary recorded
+
+- Checked Cloudflare's current R2 S3 conditional-operation matrix against AWS S3 DeleteObject documentation.
+- R2's documented conditional operations cover multipart initiation/completion, copy, and put; DeleteObject is not listed. The cleanup runbook now explicitly prohibits assuming that AWS `DeleteObject.IfMatch` is an R2-supported atomic guard.
+- The documented maintenance window, paused writes, candidate review, final read-only DB reference check, age gate and bounded delete batch remain mandatory. No R2 object, bucket, token, database, workflow or deployment was accessed or changed.
+
 ## 2026-12-21 — Confirmed deletion for student private lesson notes
 
 **Base:** `main` at `580cd6071c13d8c6026a60c4d34447ea6f3c7e2b`.
@@ -3764,3 +3770,9 @@ The synthetic Google class-invitation RLS fixture now binds invitation hash + sc
 - Retrying an existing permission-ledger entitlement now resets the intent to `PENDING` and refreshes only the validated owner/recipient/subject/activity metadata plus `lastError = null`; it preserves the prior permission ID and `managedBySaga` ownership state until provider verification completes.
 - Provider grant failures are recorded with a generic message rather than persisting raw provider error strings. If the post-provider ledger transaction fails, the pre-staged PENDING intent remains as a visible reconciliation item; no permission revoke or rollback is attempted.
 - Expanded `tests/google-drive-audit-runner.test.mjs` to assert the single locked owner-token read, deterministic student row lock ordering, and PENDING retry metadata. This is source/test work only; no Google Drive API or permission action was invoked.
+## 2026-12-31 — SAGA R2 cleanup reference-coverage audit
+
+- Cross-checked every Prisma model carrying a direct `fileKey` against the cleanup query: ClassActivityAttachment, ActivitySubmission, ActivitySubmissionFile, LmsLessonAttachment and ClassChatMessage.
+- Confirmed the additional JSON attachment holders are ActivitySubmission.files and LmsQuizResponse.studentAnswerJson.attachments. Content Canvas LMS/activity images use the existing lesson/activity attachment rows, which are already part of the same query.
+- Added a schema-driven source regression that fails if a future Prisma model adds a direct fileKey without a matching reference query, or if the two JSON attachment scans/content-image prefix mapping are omitted.
+- Tests remain unrun until consolidated validation. The change is source/docs only; no SAGA Neon access, R2 bucket operation, object deletion, lifecycle change, credential use or deployment was performed.
