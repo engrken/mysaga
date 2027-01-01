@@ -16,23 +16,29 @@ export class InvalidRequestBodyError extends Error {
  * Read and parse a JSON request under a hard byte limit.
  * Content-Length is an early rejection hint; streamed bytes remain authoritative.
  */
-export async function readJsonBodyLimited(
+/**
+ * Read request text under a hard streamed byte limit.
+ * Content-Length is an early rejection hint; streamed bytes remain authoritative.
+ * An absent/empty body returns an empty string so callers can preserve endpoint
+ * semantics while still applying a limit before parsing.
+ */
+export async function readTextBodyLimited(
   request: Request,
   maxBytes: number,
-): Promise<unknown> {
+): Promise<string> {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) {
     throw new RangeError("maxBytes must be a positive safe integer.");
   }
 
   const declaredLength = request.headers.get("content-length");
   if (declaredLength !== null) {
-    if (!/^\d+$/.test(declaredLength)) throw new InvalidRequestBodyError();
+    if (!/^\\d+$/.test(declaredLength)) throw new InvalidRequestBodyError();
     const declaredBytes = Number(declaredLength);
     if (!Number.isSafeInteger(declaredBytes)) throw new InvalidRequestBodyError();
     if (declaredBytes > maxBytes) throw new RequestBodyTooLargeError();
   }
 
-  if (!request.body) throw new InvalidRequestBodyError();
+  if (!request.body) return "";
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
   let totalBytes = 0;
@@ -61,7 +67,22 @@ export async function readJsonBodyLimited(
   }
 
   try {
-    const decoded = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new InvalidRequestBodyError();
+  }
+}
+
+/**
+ * Read and parse a JSON request under a hard byte limit.
+ * The shared text reader enforces actual streamed UTF-8 bytes before parsing.
+ */
+export async function readJsonBodyLimited(
+  request: Request,
+  maxBytes: number,
+): Promise<unknown> {
+  const decoded = await readTextBodyLimited(request, maxBytes);
+  try {
     return JSON.parse(decoded) as unknown;
   } catch {
     throw new InvalidRequestBodyError();
