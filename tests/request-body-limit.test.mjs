@@ -1,4 +1,5 @@
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import {
   InvalidRequestBodyError,
@@ -72,4 +73,24 @@ test("rejects oversized chunked multipart bodies before invoking formData parsin
     duplex: "half"
   });
   await assert.rejects(readFormDataLimited(request, 64), RequestBodyTooLargeError);
+});
+
+
+test("Engineering HQ schedule form and score endpoints cap streamed bytes before parsing", () => {
+  const route = readFileSync(
+    new URL("../src/app/api/teacher/hq-schedule/route.ts", import.meta.url),
+    "utf8"
+  );
+
+  assert.match(route, /MAX_SCHEDULE_FORM_BODY_BYTES = 4 \* 1024/);
+  assert.match(route, /readFormDataLimited\(request, MAX_SCHEDULE_FORM_BODY_BYTES\)/);
+  assert.match(route, /RequestBodyTooLargeError/);
+  assert.match(route, /InvalidRequestBodyError/);
+  assert.match(route, /status: 413/);
+
+  assert.match(route, /MAX_SCORE_REQUEST_BODY_BYTES = 175_000/);
+  assert.match(route, /readJsonBodyLimited\(request, MAX_SCORE_REQUEST_BODY_BYTES\)/);
+  assert.match(route, /The score request is too large/);
+  assert.doesNotMatch(route, /request\\.formData\\(\\)/);
+  assert.doesNotMatch(route, /request\\.text\\(\\)/);
 });
