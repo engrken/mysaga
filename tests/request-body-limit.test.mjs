@@ -91,6 +91,6 @@ test("Engineering HQ schedule form and score endpoints cap streamed bytes before
   assert.match(route, /MAX_SCORE_REQUEST_BODY_BYTES = 175_000/);
   assert.match(route, /readJsonBodyLimited\(request, MAX_SCORE_REQUEST_BODY_BYTES\)/);
   assert.match(route, /The score request is too large/);
-  assert.doesNotMatch(route, /request\\.formData\\(\\)/);
-  assert.doesNotMatch(route, /request\\.text\\(\\)/);
+  assert.doesNotMatch(route, /request\.formData\(\)/);
+  assert.doesNotMatch(route, /request\.text\(\)/);
 });
