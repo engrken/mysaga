@@ -2,10 +2,10 @@ import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
 import { activityHeaders, activityEnrollmentIdentity } from "@/lib/class-activities";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
 import { withPortalFileDeliveryTelemetry } from "@/lib/portal-performance";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,6 +25,18 @@ function inlineDisposition(fileName: string) {
   return "inline; filename=\"" + safeName + "\"; filename*=UTF-8''" + encodeURIComponent(fileName);
 }
 
+type LessonAttachmentDownloadRecord = {
+  fileKey: string;
+  fileName: string;
+  lesson: {
+    isLocked: boolean;
+    isPreview: boolean;
+    prerequisiteId: string | null;
+    activity: { module: { subject: { id: string; schoolId: string; teacherId: string } } };
+  };
+};
+type LessonAttachmentAccess = { ok: true; attachment: LessonAttachmentDownloadRecord } | { ok: false; failure: "not-found" | "locked" };
+
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
   return withPortalFileDeliveryTelemetry("lms-lesson-attachment-download", async telemetry => {
   const user = await telemetry.measureStage("session", () => getSession());
@@ -36,66 +48,84 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   if (!id || id.length > 128) return reply("File not found.", 404);
   const inline = new URL(request.url).searchParams.get("inline") === "1";
 
-  const attachment = await telemetry.measureStage("lookup", () => prisma.lmsLessonAttachment.findFirst({
-    where: {
-      id,
-      storageProvider: "CLOUDFLARE_R2",
-      fileKey: { not: null },
-      lesson: {
-        activity: {
-          type: "LESSON",
-          ...(user.role === "STUDENT" ? {
-            isPublished: true,
-            OR: [{ availableAt: null }, { availableAt: { lte: new Date() } }],
-            module: {
-              isPublished: true,
-              subject: {
-                schoolId: user.schoolId,
-                enrollments: { some: { OR: activityEnrollmentIdentity(user) } }
+  let access: LessonAttachmentAccess;
+  try {
+    access = await telemetry.measureStage("lookup", () => withSchoolPrincipalContextTransaction(
+      { id: user.id, schoolId: user.schoolId, role: user.role },
+      async tx => {
+        const attachment = await tx.lmsLessonAttachment.findFirst({
+          where: {
+            id,
+            storageProvider: "CLOUDFLARE_R2",
+            fileKey: { not: null },
+            lesson: {
+              activity: {
+                type: "LESSON",
+                ...(user.role === "STUDENT" ? {
+                  isPublished: true,
+                  OR: [{ availableAt: null }, { availableAt: { lte: new Date() } }],
+                  module: {
+                    isPublished: true,
+                    subject: {
+                      schoolId: user.schoolId,
+                      enrollments: { some: { OR: activityEnrollmentIdentity(user) } }
+                    }
+                  }
+                } : {
+                  module: { subject: { schoolId: user.schoolId, teacherId: user.id } }
+                })
               }
             }
-          } : {
-            module: { subject: { schoolId: user.schoolId, teacherId: user.id } }
-          })
-        }
-      }
-    },
-    select: {
-      fileKey: true,
-      fileName: true,
-      lesson: {
-        select: {
-          isLocked: true,
-          isPreview: true,
-          prerequisiteId: true,
-          activity: {
-            select: {
-              module: {
-                select: {
-                  subject: { select: { id: true, schoolId: true, teacherId: true } }
+          },
+          select: {
+            fileKey: true,
+            fileName: true,
+            lesson: {
+              select: {
+                isLocked: true,
+                isPreview: true,
+                prerequisiteId: true,
+                activity: {
+                  select: {
+                    module: {
+                      select: {
+                        subject: { select: { id: true, schoolId: true, teacherId: true } }
+                      }
+                    }
+                  }
                 }
               }
             }
           }
+        });
+        if (!attachment?.fileKey || attachment.fileKey.includes("..") || attachment.fileKey.includes("\\")) {
+          return { ok: false as const, failure: "not-found" as const };
         }
+        if (user.role === "TEACHER" && attachment.lesson.activity.module.subject.teacherId !== user.id) {
+          return { ok: false as const, failure: "not-found" as const };
+        }
+        if (user.role === "STUDENT" && attachment.lesson.isLocked && !attachment.lesson.isPreview) {
+          const prerequisiteId = attachment.lesson.prerequisiteId;
+          if (!prerequisiteId) return { ok: false as const, failure: "locked" as const };
+          const progress = await tx.lmsLessonProgress.findUnique({
+            where: { studentId_lessonId: { studentId: user.id, lessonId: prerequisiteId } },
+            select: { isCompleted: true }
+          });
+          if (!progress?.isCompleted) return { ok: false as const, failure: "locked" as const };
+        }
+        return { ok: true as const, attachment: { ...attachment, fileKey: attachment.fileKey as string } };
       }
-    }
-  }));
-  if (!attachment?.fileKey || attachment.fileKey.includes("..") || attachment.fileKey.includes("\\")) {
-    return reply("File not found.", 404);
+    ));
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) return reply("Sign in to access this lesson attachment.", 401);
+    throw cause;
   }
-  if (user.role === "TEACHER" && attachment.lesson.activity.module.subject.teacherId !== user.id) {
-    return reply("File not found.", 404);
+  if (!access.ok) {
+    return access.failure === "locked"
+      ? reply("Complete the prerequisite lesson before viewing or downloading this file.", 403)
+      : reply("File not found.", 404);
   }
-  if (user.role === "STUDENT" && attachment.lesson.isLocked && !attachment.lesson.isPreview) {
-    const prerequisiteId = attachment.lesson.prerequisiteId;
-    if (!prerequisiteId) return reply("This lesson is locked.", 403);
-    const progress = await telemetry.measureStage("lookup", () => prisma.lmsLessonProgress.findUnique({
-      where: { studentId_lessonId: { studentId: user.id, lessonId: prerequisiteId } },
-      select: { isCompleted: true }
-    }));
-    if (!progress?.isCompleted) return reply("Complete the prerequisite lesson before viewing or downloading this file.", 403);
-  }
+  const attachment = access.attachment;
 
   try {
     if (inline) {

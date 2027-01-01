@@ -67,3 +67,67 @@ export async function readJsonBodyLimited(
     throw new InvalidRequestBodyError();
   }
 }
+
+/**
+ * Read multipart/form-data under a hard streamed byte limit before invoking
+ * the platform multipart parser. The caller should include a bounded allowance
+ * for multipart framing and non-file fields in maxBytes.
+ */
+export async function readFormDataLimited(
+  request: Request,
+  maxBytes: number,
+): Promise<FormData> {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) {
+    throw new RangeError("maxBytes must be a positive safe integer.");
+  }
+  const contentType = request.headers.get("content-type") || "";
+  if (!/^multipart\/form-data\s*;/i.test(contentType)) {
+    throw new InvalidRequestBodyError();
+  }
+  const declaredLength = request.headers.get("content-length");
+  if (declaredLength !== null) {
+    if (!/^\d+$/.test(declaredLength)) throw new InvalidRequestBodyError();
+    const declaredBytes = Number(declaredLength);
+    if (!Number.isSafeInteger(declaredBytes)) throw new InvalidRequestBodyError();
+    if (declaredBytes > maxBytes) throw new RequestBodyTooLargeError();
+  }
+  if (!request.body) throw new InvalidRequestBodyError();
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        try { await reader.cancel(); } catch { /* cancellation is best-effort */ }
+        throw new RequestBodyTooLargeError();
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const bytes = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+
+  try {
+    const boundedRequest = new Request(request.url, {
+      method: request.method,
+      headers: request.headers,
+      body: bytes,
+    });
+    return await boundedRequest.formData();
+  } catch {
+    throw new InvalidRequestBodyError();
+  }
+}
+

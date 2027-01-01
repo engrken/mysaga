@@ -201,3 +201,172 @@ Do not enable broad RLS policies, reduce Production grants, run a Production agg
 ## 2026-12-27 status clarification
 
 This inventory remains a path list and implementation checkpoint, not a completed authorization audit. PRs #356, #357 and #360 have merged, but their source/docs/CI changes do not establish live Production database posture or Cloudflare configuration. The 128 handlers still require individual method/principal/tenant/object/parent/raw-SQL/provider/transaction/test review. Re-run a recursive Server Action search and reconcile page-local actions and nested mutations before claiming the inventory complete.
+
+
+## 2026-12-30 source-tree refresh and high-risk route triage
+
+### Current source-tree snapshot
+
+A fresh recursive Git tree scan of the security source branch found 581 tracked paths and **128 API Route Handler files** under `src/app/api` (tree was not truncated). This confirms the previous route count remains current for this branch. It does not establish that every handler has been fully reviewed. A repository code-search query did not identify a dedicated `actions.ts` module or a source-level `"use server"` match, but GitHub code search is not a complete substitute for a local AST scan of inline actions and page-level mutations. That work remains open.
+
+### Focused source review — findings and fixes
+
+Reviewed representative privileged, file-delivery, assessment and worker handlers directly:
+
+- `tenant-management/schools/[schoolId]/portal-account`: school-admin check, reauthentication, throttling, directory-row lock, student identity match, school-scoped enrollment linking and atomic audit/token writes are present. Found an unbounded `request.json()` call before provisioning validation. Replaced it with the streamed `readJsonBodyLimited` helper and a 2 KiB hard limit (413 on excess, 400 on malformed JSON). Added a source regression assertion in `tests/tenant-roster-manual-actions.test.cjs`.
+- `tenant-management/schools/[schoolId]/administrators`: platform tenant-manager principal and target-school/teacher predicate plus last-admin guard and audit transaction are present. Found the same unbounded JSON parsing issue. Added a streamed 2 KiB limit and regression test in `tests/tenant-roster-manual-actions.test.cjs`.
+- `tenant-management/schools/[schoolId]/settings` and `student-directory/import`: already use transaction-bound school-principal revalidation, school-row locking and bounded JSON bodies (2 KiB settings; 2 MiB import).
+- `tenant-management/schools/[schoolId]/invoices`: tenant-manager context transaction, target-school lock and bounded 2 KiB body are present.
+- `submissions/download`: source filters by session school, teacher ownership or student enrollment/publication, rechecks through `canDownloadSubmissionFile`, returns a short-lived signed URL and uses private/no-store and no-referrer headers. Continue validating against adversarial object-key/role/enrollment cases.
+- `lms/lesson-attachments/[id]/download`: source checks school, teacher ownership or student access/progress before R2 retrieval; confirm every relation and locked lesson edge with cross-tenant negative integration tests.
+- `lms/quizzes/[id]/manual-grade`: teacher-owned subject, school predicate, request body limit and row locks are present. The item-analysis handler currently performs quiz lookup, teacher ownership check and submitted-attempt aggregation as separate root Prisma queries rather than one context-bearing transaction; move this read path into a revalidated school-principal transaction before Production RLS is considered.
+- `cron/tenant-billing-reminders`: constant-time CRON bearer check and dedicated tenant-billing worker context are present; verify job idempotency, upper bounds and partial mail-failure recovery in tests.
+- `profile/media`: now uses `readFormDataLimited` to enforce a streamed total-body cap of 3 MiB plus 64 KiB multipart overhead before constructing a bounded Request and invoking the platform multipart parser. Oversized chunked bodies return 413. The existing 3 MiB file-size/type check and private Blob namespace remain in place. Added valid multipart and oversized chunked-body tests in `tests/request-body-limit.test.mjs`, plus route contract assertions in `tests/department-logo-media.test.cjs`.
+- `tenant-management/schools/[schoolId]/portal-account` still has a cross-provider email delivery step after DB commit; failure cleanup and audit are explicit. Add tests for concurrent resend, email failure and token cleanup.
+
+### Remaining route-level gates
+
+This is a representative high-risk sample, not 128-handler completion. Next priority is the tenant-management/admin surface, upload and download routes, profile/security routes, quiz analytics and mutation handlers, OAuth callbacks, cron/outbox workers, raw SQL, inline Server Actions and page-local mutations. For each, record method, principal, tenant source, object/parent ownership, bounded input, transaction/context, provider access, audit event and negative tests. Production RLS remains disabled; do not infer effective authorization from the helper name or this static review.
+
+
+## 2026-12-30 — second high-risk authorization remediation pass
+
+The focused review was extended beyond the initial body-limit fixes:
+
+- `src/app/api/lms/quizzes/[id]/item-analysis/route.ts` now runs quiz lookup, teacher/school ownership revalidation, submitted-attempt aggregation and count through one `withSchoolPrincipalContextTransaction` transaction client. The root Prisma client was removed from the route. A source regression test verifies that all four reads use `tx`, the principal identity is explicit, and the 500-attempt cap remains in place.
+- The portal-account and school-administrator request-body limits remain covered by the tenant-roster test file.
+- The multipart `profile/media` handler remains an open item: a streamed total-body cap must be enforced before `request.formData()`; the 3 MiB post-parse file limit alone is insufficient.
+
+The latest feature changes require a fresh CI run on the new head. Do not treat the earlier green validation as covering this second pass.
+
+### Multipart body hardening update
+
+The profile media hardening gap identified in the first pass has now been addressed in source. The new helper reads the request stream under the configured byte ceiling, cancels the reader on overflow, reconstructs a bounded request with the original multipart content type/boundary, and only then invokes `formData()`. The new unit tests cover a valid form and a chunked oversized stream without relying on Content-Length. CI on the updated head is required before this is marked verified.
+
+
+### Profile identity endpoint body limits — 2026-12-30
+
+- `/api/profile/password` and `/api/profile/email-change` now parse through `readJsonBodyLimited` with a 2 KiB hard stream cap. Oversized bodies return 413 and malformed bodies return 400 before JSON parsing.
+- Regression assertions were added to `tests/auth-hardening.test.cjs`; OTP and identity mutation logic was otherwise left unchanged.
+- This closes the unbounded JSON parsing gap in these two profile identity routes only. It does not certify the remaining API handlers or inline Server Actions.
+
+### Corrected completion notes
+
+The earlier entries above describing quiz item analysis as an outstanding root-Prisma read-path issue and profile media as lacking a pre-parse multipart cap are superseded by the 2026-12-30 updates: item analysis now uses a single school-principal context transaction, and profile media now uses a streamed multipart total-body cap before parsing. Fresh CI on the latest head remains the validation gate.
+
+
+### Additional profile and quiz request-body limits — 2026-12-30
+
+- `/api/profile/security-otp` now uses a streamed 2 KiB JSON cap.
+- `/api/lms/quizzes/[id]/attempt` now uses a streamed 64 KiB JSON cap to accommodate bounded free-text answer payloads while rejecting oversized chunked requests before JSON parsing.
+- Both routes have regression assertions. These are focused source-level hardening changes, not completion of the full 128-handler audit.
+
+
+### File delivery authorization transaction update — 2026-12-30
+
+- Submission file download now performs attachment/submission lookup and `canDownloadSubmissionFile` ownership verification within a single `withSchoolPrincipalContextTransaction` callback. Only the authorized object key/name leaves the transaction; signed URL creation follows commit.
+- Lesson attachment download now performs attachment authorization and student prerequisite-progress lookup through the same school-principal transaction. R2 preview retrieval or signed URL creation follows commit.
+- The two handlers no longer import/use root Prisma for these protected reads. Principal revalidation failures return 401.
+- Added `tests/file-download-tenant-context.test.mjs` for the transaction boundary and provider-order contracts. These are source-contract tests; cross-tenant negative integration coverage remains open.
+
+
+### File download test and CI correction — 2026-12-30
+
+- Added source-contract checks for both file download routes, including transaction-bound reads, absence of root Prisma reads and provider access after authorization.
+- Corrected the quiz-attempt body-cap assertion to match the route's `error(message, 413)` helper signature. The initial test failure was an assertion-shape mismatch, not a route runtime failure.
+- Fresh CI on the updated head remains required; cross-tenant negative integration tests remain open.
+
+
+### Profile OTP delivery cleanup and file-download typing — 2026-12-30
+
+- Failed profile security-OTP email delivery now deletes only the OTP row created by that request, using its exact ID. This avoids broad cleanup racing with a newer code.
+- Added a source regression assertion for the exact row predicate.
+- CI identified a TypeScript union issue in the new lesson download transaction result; the access union now explicitly distinguishes the success and failure shapes and narrows the guarded non-null file key. Revalidate the updated head.
+
+
+### Lesson download result type refinement — 2026-12-30
+
+- Changed the transaction result to an explicit `ok` discriminant, avoiding optional-property union ambiguity and ensuring the authorized attachment record is narrowed before R2 delivery.
+- Authorization behavior and transaction boundaries are unchanged; rerun type-check and production build on the updated head.
+
+
+### Public Google class invitation — request cap and remaining context gap
+
+- The unauthenticated `/api/auth/google/class-invitation` POST now enforces a streamed 4 KiB JSON cap before parsing and returns 413 for oversized input.
+- At the time of this inventory checkpoint, the subsequent pre-session Subject, StudentSchoolRemoval, StudentDirectory and User reads still used root Prisma queries. This finding is superseded by the 2026-12-30 initiation transaction and synthetic PostgreSQL source coverage recorded below. Runtime validation remains deferred, so this route is not yet release-verified or ready for Production RLS.
+
+
+### Lesson download union correction follow-up — 2026-12-30
+
+- Type-check found two remaining failure branches without `ok: false` (teacher ownership mismatch and incomplete prerequisite). Both now return the explicit failure discriminator. Re-run type-check on the updated head.
+
+
+### Submission download lint correction — 2026-12-30
+
+- Replaced never-reassigned fileKey/fileName `let` declarations with `const` after CI's focused ESLint job reported `prefer-const`. No authorization or runtime behavior changed. Revalidate the new head.
+
+
+### Google class-invitation initiation transaction — 2026-12-30
+
+- `/api/auth/google/class-invitation` now performs the candidate Subject revalidation and StudentSchoolRemoval, StudentDirectory and User reads in one read-only transaction bound to the invitation digest, exact school ID and normalized student number.
+- The initial invitation-hash lookup only discovers the school selector. The scoped transaction rechecks the invitation digest, school, expiry and DRAFT status before roster/account reads.
+- Root Prisma data reads have been removed from this route; a source-contract test asserts the transaction and selector bindings.
+- Synthetic PostgreSQL source probes for invitation-hash, school and student-number mismatch, missing student-number context, disabled-account visibility and post-commit selector cleanup are now added in the later section below. They have not been executed. Full exact-head validation remains deferred, and this focused change does not close the remaining 128-handler, Server Action, raw SQL, OAuth callback or worker inventory.
+
+## 2026-12-30 — Google class-invitation snapshot synthetic PostgreSQL coverage
+
+Extended the disposable tests/tenant-context-postgres.integration.test.mjs fixture to model the exact pre-session read snapshot used by POST /api/auth/google/class-invitation:
+
+- Subject visibility now requires both the invitation hash and school selector, not the hash alone.
+- Separate synthetic StudentSchoolRemoval, StudentDirectory and User-like tables require both the selected school and normalized student-number marker; restored removal rows are filtered.
+- Added two-school fixtures that deliberately reuse the same student number, then assert only the selected school's records are visible.
+- Added mismatched school/hash, mismatched student number, and missing student-number-context negative cases.
+- Added an after-commit assertion that the new student-number selector is cleared on the same pooled backend.
+
+This is disposable PostgreSQL test source only; the test has not been executed. It does not enable Production RLS or prove any Production role/grant. The invitation snapshot helper remains read-only and every sensitive read still uses the same nested transaction client.
+
+The account snapshot policy intentionally does not hide disabled accounts. The scoped User read must be able to return the disabled flag so the initiation route can provide its explicit `account-disabled` denial; tenant selectors restrict which record may be read, while account lifecycle state is validated by the application. The synthetic fixture now includes a disabled, same-school account and asserts it remains visible only under its exact student-number selector.
+
+The snapshot RLS probes also bind the invitation digest to the selected school and student number for all roster/account-like tables. A negative case supplies a different invitation hash while keeping the otherwise-correct school and student selectors and verifies no StudentSchoolRemoval, StudentDirectory or candidate User row is returned. The disabled-account fixture remains visible only under the exact invitation/school/student-number scope so the application can issue its explicit account-disabled response.
+
+
+## 2026-12-30 follow-up — student Google identity status read
+
+- `GET /api/student/google-identity` now reads `GoogleIdentity` through `withSchoolPrincipalContextTransaction`, which revalidates the active student principal and school lifecycle on the same transaction client.
+- The record lookup constrains both `userId` and `schoolId`; demo/stale principals fail closed, and the endpoint continues to return only a masked Google email with private no-store response headers.
+- A source-contract test was added. It has not been run; this patch does not enable RLS or certify Production role/grant enforcement.
+- The related `/api/student/google-drive/connection` GET/DELETE operations are now transaction-bound in this follow-up; demo accounts receive an empty/idempotent response without a database lookup. Local deletion removes only CLEAR's stored token/connection row and does not revoke Google grants or alter owner-managed Drive permissions.
+
+
+## 2026-12-30 follow-up — public Quick Check identity and grade scope
+
+- `POST /api/quick-check` now reads removal, StudentDirectory and candidate User data through one read-only transaction bound to `app.current_public_quick_check_school_id` and `app.current_public_quick_check_student_number`. The former root-Prisma lookups were removed.
+- The verification callback binds those same selectors plus the exact email-challenge ID and HMAC binding hash, re-reads the current identity data, recomputes the binding including `emailIdentityChangedAt`, then consumes and confirms the OTP before any grade lookup.
+- The Serializable transaction performs the Enrollment/Subject/grade-band/category/assessment/score read via the supplied transaction client. The one-time challenge update and grade lookup commit or roll back together.
+- The public request body is streamed and capped at 4 KiB before JSON parsing; oversized chunked bodies return 413.
+- Added source-contract tests and a disposable forced-RLS PostgreSQL test with cross-school same-student-number fixtures, exact challenge selectors, unconsumed challenge and missing-context negative cases. These tests have not been executed.
+- This closes the identified root-Prisma data-read gap for this endpoint at source level only. The GUC markers are not authenticated database identity by themselves; Production RLS, trusted context issuance, restricted runtime-role grants and the broader route/Server Action/raw-SQL/worker review remain open. No Production database or SAGA Neon access was used.
+
+## 2026-12-31 — Student Google Drive OAuth callback transaction boundary
+
+The student Google Drive OAuth callback now treats its signed `uid`/`sid` state as a candidate selector only. It performs a transaction-bound preflight before provider token exchange, then repeats the account/school checks after the external exchange in the same school-context transaction that reads and upserts the connection. The transaction holds a shared lock on the exact Student and School rows, rejects disabled/unverified accounts, inactive/expired schools and active student-removal records, and serializes concurrent connection claims for the same tenant/student with an advisory lock.
+
+This closes the source-level gap where the account could be disabled or removed during the external provider round-trip and the callback could still persist tokens. The current #418 base predates the sessionVersion schema from #416; that claim must be integrated and passed into the OAuth state in the final restack before the callback can also reject a session-generation revocation that occurs while Google is processing the authorization.
+
+## 2026-12-31 — Student Google Drive token refresh persistence boundary
+
+Access-token refresh is an external provider round-trip, so its result is now persisted only after a fresh school-context transaction. The callback rechecks the Student row, school lifecycle and active removal status, reloads the exact connection and then uses a conditional update bound to the connection ID, tenant/student, Google subject, expected refresh-token ciphertext and previous expiry. A concurrent refresh that commits first causes a stale compare-and-set to miss; the callback then returns the newer token from the still-matching connection or fails closed if the connection changed/disappeared. No root Prisma write remains in the refresh function.
+
+This is application/source coverage only. It does not revoke Google-side grants and does not claim that already-authorized in-flight file requests are forcibly aborted.
+
+## 2026-12-31 — Google class-invitation OAuth transaction authorization
+
+The final Google class-invitation callback now runs in `withPublicGoogleClassInvitationContextTransaction`, which binds the invitation digest, school ID, verified Google email and normalized Student ID for the full writable transaction. School and invitation Subject rows are locked and revalidated, the approved StudentDirectory row is locked, and the exact matching/created User is locked before identity writes. The callback adds the exact User ID context before GoogleIdentity reads/upsert and enrollment; the User update is conditional on same school, role, Student ID, email and non-disabled status and checks the one-row result.
+
+This is a transaction-context/source hardening improvement, not Production RLS evidence. The base branch still predates the account `sessionVersion` schema on PR #416; after the ordered restack, carry the generation into the OAuth state/callback so revocation during an external Google round-trip also fails closed.
+
+## 2026-12-31 — Student Drive submission attachment and upload-session reads
+
+The student Drive attachment-verification and resumable-upload-session routes now perform assignment, enrollment, offline-submission and student Drive-connection reads through one school-principal transaction. The helper revalidates the signed Student ID, school membership, active status, verified email and active school subscription while holding User/School shared locks; queries use the supplied transaction client only. Both endpoints stream and cap their small JSON bodies at 4 KiB.
+
+The Google provider operation is deliberately outside the database transaction, and final submission creation still requires its own current assignment/enrollment authorization. This branch uses the compatibility principal contract without a signed `sessionVersion` until #416 is restacked, so the final merge must carry that generation into these principal calls. The added static regression has not yet been run.

@@ -1,3 +1,39 @@
+## 2026-12-31 — Student Google Drive assignment routes use tenant-bound reads and bounded JSON
+
+- Moved the assignment publication/availability/grade-state lookup, student enrollment resolution, offline-submission check and Drive connection lookup in both `/api/submissions/drive-attachment` and `/api/submissions/drive-upload-session` into one `withSchoolPrincipalContextTransaction` callback.
+- The authenticated Student and School are revalidated/locked before the protected assignment and connection reads. Root Prisma no longer reads these protected models in either endpoint.
+- Both small JSON payloads are streamed under a shared 4 KiB byte cap. Existing not-found, not-open, grade-lock, no-enrollment, offline-work and missing-Drive responses are preserved.
+- Google Drive metadata verification and resumable-upload initialization remain external network calls after the DB transaction commits; final submission persistence retains its separate authorization check.
+- Added source regression coverage for body cap, exact principal transaction, all four scoped reads and absence of root Prisma reads. Tests were not executed; generation-bound checks still await ordered #416 integration.
+
+## 2026-12-31 — Google class-invitation callback now uses exact public tenant/user contexts
+
+- Replaced the plain root `prisma.$transaction` in `completeGoogleClassInvitationOAuth` with `withPublicGoogleClassInvitationContextTransaction`, binding the signed invitation hash, school, verified Google email and normalized Student ID for the entire account/identity/enrollment transaction.
+- The callback now locks the exact School and invitation Subject rows with `FOR SHARE`, evaluates invitation expiry after acquiring those locks, locks the approved StudentDirectory row with `FOR UPDATE`, and locks/revalidates the exact Student User row with `FOR UPDATE`.
+- After resolving/creating the account, it installs the exact User ID context before GoogleIdentity reads/writes and enrollment. The conditional User update checks role, school, Student ID, email and active status and requires exactly one updated row.
+- Added a source regression for tenant/user context, row-lock order, fresh invitation timestamp and no root transaction escape.
+- This #418 branch still predates #416's sessionVersion schema. The final stack must integrate generation-bearing OAuth state and principal checks from #416 before claiming account-wide session-revocation coverage. No tests/build/Neon/Production DB, Google provider grant, deployment or merge was performed.
+## 2026-12-31 — Student Google Drive token refresh uses tenant-checked compare-and-set
+
+- Moved the post-refresh access-token write from root Prisma into a school-context transaction.
+- Before persistence the refresh path revalidates the active, verified Student and active school, checks that no active student-removal record exists, and confirms the exact connection ID, school, student and Google subject still match.
+- The update uses compare-and-set predicates for the expected refresh token and prior access-token expiry. If another request refreshed first, the later request reads and returns the newer persisted token instead of overwriting it.
+- Added source regression coverage for provider call → tenant transaction → account/connection check → conditional update → concurrent-refresh fallback.
+- No tests/build/Neon or Production database operation, Google grant modification, secret access, deployment or merge was performed. The #418 branch still requires #416 session-generation integration before claiming generation-bound OAuth state.
+## 2026-12-31 — Student Google Drive OAuth persistence revalidates live tenant authority
+
+- Replaced the callback's root-Prisma student/connection preflight and final upsert with school-context transactions.
+- The callback checks the signed-state student before exchanging the provider authorization code, then rechecks the current Student row, email verification, disabled status, active school/subscription and active student-removal state in the same transaction that reads and upserts the Google Drive connection.
+- Added transaction-scoped advisory serialization per school/student so concurrent OAuth callbacks cannot race to attach two different Google identities to the same Student.
+- Provider token exchange and userinfo HTTP calls remain outside database transactions; token persistence occurs only after verified email/Drive scope and the final transaction-bound account check.
+- Added source regression coverage for preflight → provider exchange → final principal transaction → connection upsert ordering and for the roster/school/advisory-lock requirements.
+- This branch's User schema predates PR #416's `sessionVersion` column, so OAuth state generation revocation still requires ordered integration of #416 before claiming end-to-end generation binding. No test, build, Neon/Production DB operation, Google provider grant, deployment or merge was performed.
+## 2026-12-31 — R2 conditional-delete capability boundary recorded
+
+- Checked Cloudflare's current R2 S3 conditional-operation matrix against AWS S3 DeleteObject documentation.
+- R2's documented conditional operations cover multipart initiation/completion, copy, and put; DeleteObject is not listed. The cleanup runbook now explicitly prohibits assuming that AWS `DeleteObject.IfMatch` is an R2-supported atomic guard.
+- The documented maintenance window, paused writes, candidate review, final read-only DB reference check, age gate and bounded delete batch remain mandatory. No R2 object, bucket, token, database, workflow or deployment was accessed or changed.
+
 ## 2026-12-21 — Confirmed deletion for student private lesson notes
 
 **Base:** `main` at `580cd6071c13d8c6026a60c4d34447ea6f3c7e2b`.
@@ -3356,3 +3392,394 @@ The all-user rollout remains the release target: all regular authenticated teach
 - Extended the tenant roster regression suite to assert the shared `StudentDirectory` then `User` lock ordering and the in-transaction removal recheck.
 - This is a targeted race fix only. The wider public registration transaction still needs a purpose-bound capability for invitation claim, school creation, User creation and student-directory/enrollment linking before Production RLS can be considered.
 - No schema/migration, SAGA Neon endpoint/compute/branch/query, Production data, role/grant, RLS policy, R2 object/bucket, Cloudflare setting, Vercel environment, secret, provider dispatch, manual workflow or deployment was changed.
+
+
+## 2026-12-27 — Student roster removal/restoration authorization transaction (source/CI only)
+
+- Continued the tenant-management audit in `/api/tenant-management/schools/[schoolId]/student-removals`. Both archive (POST) and restore (PATCH) now read streamed JSON bodies with an 8 KiB hard cap, returning 413 for oversized input and 400 for malformed JSON.
+- Moved current-password verification into the same database transaction as each roster mutation. Ordinary school administrators use `withSchoolPrincipalContextTransaction`; the helper locks/revalidates the authenticated teacher and school lifecycle, and the route separately rechecks `isSchoolAdmin`, active/verified actor state and the current password before touching the roster.
+- Retained the platform tenant-manager path as a separate cross-school exception: lock the exact active, verified teacher row `FOR SHARE`, re-evaluate the configured/linked manager identity and compare the password in that same transaction. This is not the future restricted-role platform-manager capability or an RLS policy.
+- Preserved the archive lock order (`StudentDirectory` → active removal state → matching student User), the restore removal/User locks, credential-token invalidation, audit events, password-throttle behavior, and post-commit Google Drive entitlement reconciliation. Successful password-throttle clearing occurs only after the mutation transaction commits.
+- Updated `tests/tenant-roster-manual-actions.test.cjs` to assert bounded body parsing, transactional actor/password checks, the explicit platform-manager branch, post-commit Drive reconciliation and student-row lock ordering.
+- Source and test changes were validated on exact commit `09e4181bd848280ced024a4a3c67d09b560636fc`: **Learning Workspace regression passed** (Prisma validation, LMS/learning and tenant roster/navigation suites, private R2 safety, release manifest/version checks, TypeScript, lint and Next.js production build); **Secret scan passed**; **Dependency security passed**. The initial CI attempts exposed only legacy whitespace-sensitive test assertions; those assertions were normalized before the successful run. Subsequent commits in this PR update only these audit notes; no application or test source changed after the validated commit.
+- No Production database, SAGA Neon endpoint/compute/branch/query, migration, RLS policy, database role/grant, R2 object/bucket, Cloudflare setting, Vercel environment, secret, provider dispatch, manual workflow, merge or deployment was changed.
+
+
+## 2026-12-27 — Bulk Student Directory import authorization and request bounds (source/CI only)
+
+- Continued the tenant-management audit in `/api/tenant-management/schools/[schoolId]/student-directory/import`. Replaced unbounded `request.json()` with streamed JSON parsing and a 2 MiB hard byte limit. This endpoint retains its 250-row maximum; the larger body allowance accommodates maximum-length field values and JSON escaping without imposing the small 8 KiB cap used by single-record actions.
+- Moved current-password verification from a root-Prisma lookup before the mutation transaction into the same transaction as the complete import. Ordinary school admins use `withSchoolPrincipalContextTransaction`, with an in-transaction `isSchoolAdmin`, active/verified actor and school-lifecycle recheck. The platform manager remains a separate cross-school branch with exact actor `FOR SHARE` locking, configured/linked identity verification and a locked target-School active/subscription/expiry check.
+- Kept the school-scoped import advisory lock, same-school directory/account/active-removal duplicate checks, `createMany(skipDuplicates: true)`, skip reporting, existing-record non-overwrite behavior and audit event inside the same transaction. Password throttle state is cleared only after successful commit; cleanup failure does not turn a committed import into an apparent error.
+- Extended `tests/tenant-student-directory-import.test.cjs` for body limits, authorization revalidation, in-transaction password proof and the explicit platform-manager exception. The test remains part of `npm run test:tenant`.
+- This work is on a dependent Draft branch based on the student-removal hardening branch so shared audit-log/inventory append changes remain conflict-free. On the initial PR #397 source/test head `13d13d0cc32ef9eedea6ab70d733529782dee974`, automatic **Dependency Security** and **Secret scan** passed. The source was subsequently tightened to lock/recheck the target School for platform-manager imports (latest source/test commit `d28ed78e52cd084a4455a42b1fa4814ed455e376`); those checks must be re-confirmed on the latest head. The Learning Workspace regression workflow does not trigger because its pull-request base filter allows only `main` and the designated LMS feature branch; this PR is intentionally based on the student-removal Draft branch to avoid overlapping shared audit-note changes. The tenant-specific test/type-check/lint/build gate remains unverified until the PR is retargeted/rebased onto `main`; no manual workflow dispatch or rerun was used. No SAGA Neon endpoint/compute/branch/query, Production data, migration, RLS policy, database role/grant, R2 object/bucket, Cloudflare setting, Vercel environment, secret, provider dispatch, manual workflow, merge or deployment was changed.
+
+
+## 2026-12-28 — Tenant invitation transaction authorization (source/CI only)
+
+- Continued the school tenant-management audit in `/api/tenant-management/schools/[schoolId]/invitations`. GET, POST and DELETE now perform their database work through one shared transaction helper that revalidates the actor and locks an active target School.
+- Ordinary school administrators use `withSchoolPrincipalContextTransaction`, then recheck the actor's exact school, teacher role, administrator flag, disabled state and email verification in the same transaction. The configured platform tenant manager uses an explicit separate cross-school branch with the exact actor row `FOR SHARE`, configured/linked identity revalidation, and a locked target-School lifecycle check. This is not a dedicated platform-manager RLS capability.
+- POST now applies a streamed 2 KiB JSON body limit, makes the `SCHOOL_ADMIN` appointment restriction inside the transaction, takes a school/email advisory lock, checks for an existing same-school account under `FOR SHARE`, and performs pending-invitation replacement, new invitation creation and its audit event atomically.
+- DELETE now applies the same body limit, locks the exact school invitation `FOR UPDATE`, refuses already accepted/non-pending rows, and performs deletion plus the audit event in one transaction. GET reads the pending list using the same actor/tenant revalidation transaction.
+- Preserved existing UI request/response fields, 7-day expiry, SHA-256 token-digest storage, canonical registration URL and email-after-commit behavior. Failed mail delivery still returns the secure invitation link without undoing a committed invitation.
+- Updated public registration's final invitation-claim transaction to take the same school/email advisory lock before claim. This serializes acceptance with admin-side invitation replacement and prevents stale pending invitations when an invite is accepted concurrently.
+- Added source regression coverage in `tests/tenant-invitations.test.cjs` for body limits, normal-admin and platform-manager branches, school lifecycle, lock ordering, transaction-scoped reads/writes/audit, email dispatch after commit, and the shared acceptance/replacement lock key.
+- The exact source/test commit `066a3d5c87ecfa0edc866885c08d9e2943d3e8ce` passed the automatic **Dependency Security** and **Secret Scan** workflows. The Learning Workspace workflow's current PR-base filter does not cover this dependent branch, so `tests/tenant-invitations.test.cjs`, `npm run test:tenant`, type-check, lint and the production build are not yet CI-certified on this branch. These must run after dependency PRs land or this PR is retargeted/rebased onto `main`. No manual workflow dispatch or rerun was used. No SAGA Neon endpoint/compute/branch/query, Production data, migration, RLS policy, database role/grant, R2 object/bucket, Cloudflare setting, Vercel environment, secret, provider dispatch, merge or deployment was changed.
+
+
+## 2026-12-28 — Student Directory request review authorization and serialization (source/CI only)
+
+- Continued the tenant-management audit in `/api/tenant-management/schools/[schoolId]/student-directory-requests`. GET and PATCH now use a shared transaction helper that revalidates the actor and locks/rechecks the target School lifecycle. Ordinary admins use `withSchoolPrincipalContextTransaction`; the platform tenant manager remains a distinct cross-school exception with locked actor identity and configured/linked manager verification.
+- PATCH now reads its JSON stream under a 2 KiB cap, locks the exact same-school PENDING request row `FOR UPDATE`, then performs rejection or approval and its audit event within the same transaction.
+- Approval takes the same `student-directory-import:${schoolId}` advisory lock used by CSV import. It checks StudentDirectory conflicts `FOR UPDATE`, then active StudentSchoolRemoval state `FOR SHARE`, then User conflicts `FOR SHARE`. Archived students cannot be re-added by approving a pending request.
+- Roster archive now takes that same school directory-write advisory lock before StudentDirectory/StudentSchoolRemoval/User row locks, so archive, bulk import and request approval serialize on the common directory-write path. The row-lock order remains StudentDirectory → StudentSchoolRemoval → User.
+- Updated `tests/student-directory-request.test.cjs` to cover the transaction-bound authorization, request and conflict locks, shared advisory key, active-removal rejection and archive/approval lock order. Its dedicated script is `npm run test:student-directory-request`, called from the full `npm test` chain.
+- The exact source/test commit `eba0a88bf4f284d61d034ada037ac576d769c76d` passed automatic **Dependency Security** and **Secret Scan**. The existing Learning Workspace workflow's PR-base filter excludes this dependent branch, so `tests/student-directory-request.test.cjs`, the full `npm test` chain, type-check, lint and production build are not CI-certified here; these remain required after the dependency PRs land or this branch is retargeted/rebased onto `main`. No manual workflow dispatch or rerun was used. This work is stacked behind PR #398, #397 and #396. No SAGA Neon endpoint/compute/branch/query, Production data, migration, RLS policy, DB role/grant, R2 object/bucket, Cloudflare setting, Vercel environment, secret, provider dispatch, merge or deployment was changed.
+
+
+## 2026-12-28 — School profile settings transaction authorization (source/CI only)
+
+- Continued tenant-management hardening in `/api/tenant-management/schools/[schoolId]/settings`. GET and PATCH now use one shared helper that revalidates the current actor and locks the target School row within the database transaction.
+- Ordinary school admins use `withSchoolPrincipalContextTransaction`, including teacher role, same-school membership, school-admin flag, active/verified status and school-lifecycle checks. The configured platform tenant manager uses a separate cross-school branch with exact actor `FOR SHARE` and configured/linked identity verification.
+- Preserved the platform manager's ability to manage profile metadata for inactive school workspaces. The target School row is still locked; ordinary school admins remain subject to principal-context lifecycle checks. Subscription/activation control itself remains in the separate tenant plan/status workflow.
+- PATCH now uses streamed JSON parsing with a 2 KiB limit. The normalized school-name advisory lock, duplicate-name check, profile update and audit event all run in the same transaction. The advisory key matches new-school creation and new-school teacher registration.
+- Extended `tests/tenant-operations.test.cjs` for body bounds, admin and platform-manager revalidation, absence of root-Prisma profile access, and name-lock ordering/shared lock key.
+- Exact pre-rebase source/test commit `c7f22cfccdaf7dcfa671c56abb5d0ff8905ab9ac` passed automatic **Dependency Security** and **Secret Scan**. The rebase changes the parent to the latest PR #399 head `913418a9d6480182ea17ce47ae8da26e7f3a6149` while preserving the settings route and test blobs. The Learning Workspace workflow filters by PR base and excludes this dependent branch; the full tenant test/type-check/lint/build gate remains unverified until this PR is retargeted/rebased onto main.
+- PR #400 is kept Draft and stacked on PR #399, itself stacked on PR #398, #397 and #396. No SAGA Neon endpoint/compute/branch/query, Production data, migration, RLS policy, database role/grant, R2 object/bucket, Cloudflare setting, Vercel environment, secret, provider dispatch, manual workflow dispatch/rerun, merge or deployment was changed.
+
+
+## 2026-12-28 — Tenant roster manual mutation transaction authorization (source/CI only)
+
+- Hardened PATCH for `/api/tenant-management/schools/[schoolId]/[roster]`. Replaced unbounded `request.json()` with streamed JSON parsing and a 2 KiB hard cap (400 for malformed JSON, 413 for oversized input).
+- Removed the root-Prisma password-hash lookup before the write transaction. Ordinary school admins now use `withSchoolPrincipalContextTransaction` and an in-transaction same-school teacher/admin/active/verified check; the current password is compared before any roster mutation. Platform tenant managers remain a separate cross-school exception with exact actor `FOR SHARE` locking, configured/linked identity revalidation and a locked active target School.
+- Every student PATCH action now takes the same `student-directory-import:${schoolId}` advisory lock used by bulk CSV import, student-directory request approval and student roster archive. This serializes class-only directory creation, directory edits, manual verification and student-account edits against archive/import/approval.
+- Class-only creation checks for same-school StudentDirectory/User conflicts and active StudentSchoolRemoval state before creating the record and audit event. Directory edits lock StudentDirectory, then StudentSchoolRemoval, then User before updating. Manual verification and student-account changes use the same directory/removal-before-mutating-User order; disabled accounts are not manually verified, active archives cannot be edited and restored accounts still require the normal OTP flow.
+- The current-password throttle is cleared only after the authorized mutation transaction commits. Existing manual-verification/email-change notices remain post-commit.
+- Updated `tests/tenant-roster-manual-actions.test.cjs` for the transactional password boundary, streamed body cap, shared advisory key and explicit StudentDirectory → StudentSchoolRemoval → User locking across all student write types. This file is part of `npm run test:tenant`.
+- The roster GET handler still performs its read-side queries with root Prisma after a preflight session check; that read path is intentionally not claimed as complete and remains a separate follow-up for transaction-bound tenant-context coverage.
+- Branch `security/saga-tenant-roster-manual-actions-20261228` is stacked on PR #400, #399, #398, #397 and #396. Automatic CI is pending. The Learning Workspace workflow's PR-base filter excludes this dependent branch, so the full tenant test/type-check/lint/build gates remain unverified until the dependencies land or a validation branch targets `main`. No SAGA Neon endpoint/compute/branch/query, Production data, migration, RLS policy, database role/grant, R2 object/bucket, Cloudflare setting, Vercel environment, secret, provider dispatch, manual workflow dispatch/rerun, merge or deployment was changed.
+
+
+## 2026-12-28 — Tenant roster read transaction authorization (source/CI only)
+
+- Closed the read-side tenant-context gap in GET for `/api/tenant-management/schools/[schoolId]/[roster]`. The teacher roster, student filter-option queries and combined student roster SQL now all execute through a single revalidated transaction client; the GET handler itself has no root-Prisma data reads.
+- Ordinary school admins use `withSchoolPrincipalContextTransaction`, followed by an in-transaction exact teacher/school/admin/active/verified check. Platform tenant managers remain a separate cross-school exception: exact actor `FOR SHARE`, configured/linked manager identity revalidation, and target School `FOR SHARE` with active/subscription/expiry validation.
+- Moved teacher protected-manager identity resolution into the same transaction client so the teacher roster no longer calls the root-backed `tenantManagerIdentity` helper after reading accounts.
+- Preserved teacher/student filter behavior, student filter options, class-only and archived roster entries, restored-account OTP marker, surname sorting, 25-row pagination and existing response shapes.
+- Extended `tests/tenant-roster-manual-actions.test.cjs` to assert the GET handler contains no root-Prisma queries and that teacher/student query paths use the validated transaction helper/client. Existing PATCH write-side assertions and lock-order coverage remain.
+- Source review passed 10 targeted checks: no root-Prisma access inside GET, both admin capability paths, active School lock, teacher/student transactional queries, and preserved response/pagination fields. Automatic CI is pending. This PR is stacked on PR #401; the Learning Workspace workflow's PR-base filter excludes the dependent branch, so full tenant regression/type-check/lint/build validation remains required after dependencies land or on a main-targeting validation branch.
+- Branch `security/saga-tenant-roster-read-context-20261228` is stacked on PR #401, #400, #399, #398, #397 and #396. No SAGA Neon endpoint/compute/branch/query, Production data, migration, RLS policy, database role/grant, R2 object/bucket, Cloudflare setting, Vercel environment, secret, provider dispatch, manual workflow dispatch/rerun, merge or deployment was changed.
+
+
+## 2026-12-28 — Integrated validation of tenant-management security stack
+
+- Ran the combined PR #396–#402 source/test tree through a Draft validation-only pull request targeting main (PR #403), to satisfy the existing Learning Workspace workflow base-branch filter without dispatching workflows manually.
+- The corrected validation head 4002b276c366b3e82b743f94fa65cfedffae4b4f passed all three automatic workflows: **Learning Workspace regression**, **Dependency Security**, and **Secret Scan**.
+- The Learning Workspace job passed Prisma validation; the full LMS/learning and tenant test chain; Class Workspace navigation regression; private R2 upload/orphan-cleanup safety tests; release manifest/version tests; TypeScript; lint; and the Next.js production build.
+- The initial combined attempt exposed over-escaped regular expressions in tests/student-directory-request.test.cjs. Replaced that test block with direct string and statement-order assertions on #402's branch; validation was rerun on the refreshed combined tree and all workflows passed. No application behavior was changed to accommodate that test fix.
+- PR #403 is validation-only and is kept Draft; it is not to be merged. The actual work remains in the dependency-ordered Draft PRs #396 → #397 → #398 → #399 → #400 → #401 → #402.
+- This validation was CI-only. No SAGA Neon endpoint/compute/branch/query, Production data, migration, RLS policy, database role/grant, R2 object/bucket, Cloudflare setting, Vercel environment, secret, provider dispatch, manual workflow dispatch/rerun, merge or deployment was used.
+
+
+## 2026-12-28 — Reconfirmed integrated tenant hardening validation
+
+- Re-ran the combined PR #396–#402 source/test tree through main-targeted validation-only PR #407 at exact head `befcb22388916487e0e14e69e1a71c3209fae386`.
+- Learning Workspace regression run `52216639125`, job `161472673720`, passed Prisma schema validation; LMS/learning tests; the full `npm run test` chain (including tenant operations, invitations, roster write-side, student-directory import and request review); private R2 safety tests; release checks; TypeScript; lint; and Next.js production build.
+- Dependency Security run `52216639130` and Secret Scan run `52216639106` also passed. PR #407 was closed Draft after recording these results; it was not merged. No manual dispatch/rerun or Production action was used.
+- This revalidation is for the combined #396–#402 tree only. The invoice/payment tranche on PR #408 is newer and still needs its own validation.
+
+## 2026-12-28 — Tenant invoice transaction authorization (source/CI only)
+
+- Added `withTenantManagerContextTransaction` in `src/lib/tenant-context.ts`. It locks the exact manager User row `FOR SHARE`, revalidates the current session email, teacher role, enabled state and verified email, and then verifies the configured/linked platform-manager identity using the narrow `app.current_tenant_manager_identity=tenant-manager-identity-bootstrap-v1` scope for the identity-owner query. This is an application authorization helper, not an installed RLS policy or broad tenant data capability.
+- Invoice GET, POST and PATCH now run through that helper and use a school-row `FOR SHARE` lock before reading or writing target-school invoice data. The route no longer performs root-Prisma school/invoice/payment reads or writes.
+- POST and PATCH now use streamed JSON parsing with a 2 KiB limit. Invoice creation and audit event are atomic; the invoice notification remains after commit. PATCH locks the exact school invoice `FOR UPDATE`, serializes the school/payment-reference pair with an advisory lock, rechecks reference uniqueness, and commits the ISSUED → PAID/VOID status transition, optional payment record and audit event together.
+- Existing Decimal(12,2) parsing/formatting, PHP string boundaries, the tenant-billing maintenance gate, seven-year/renewal semantics, invoice response shape, payment reference uniqueness and post-commit mail behavior remain unchanged.
+- Added `tests/tenant-billing-money.test.cjs` source assertions for manager identity revalidation, body bounds, school/invoice row locks, payment lock order, atomic audit and email-after-commit behavior.
+- This tranche is on `security/saga-tenant-invoices-transaction-auth-20261228`, stacked on PR #402 (which has the full #396–#402 validation pass above). The new invoice source/test changes have not yet passed the full validation workflow. No SAGA Neon endpoint/compute/branch/query, Production data, migration, RLS policy/grant, R2 object/bucket, Cloudflare setting, Vercel environment, secret, manual workflow, merge or deployment was used.
+
+
+## 2026-12-28 — Global tenant school list/create/subscription authorization (source/CI only)
+
+- Hardened `/api/tenant-management/schools` GET, POST and PATCH. Each handler now uses `withTenantManagerContextTransaction`, which locks and revalidates the platform manager's exact User ID, email, schoolId, teacher role, enabled/verified state and configured/linked manager identity before the cross-school callback.
+- GET now executes the school list, enrollment-seat aggregate, user/verified-user/subject aggregates and payment totals in the same transaction client; the dashboard's existing response fields, top-eight teacher list, recent-payment list and Decimal string formatting are preserved.
+- POST replaces unbounded JSON parsing with a streamed 2 KiB limit. It removes the root-Prisma duplicate-name precheck and checks uniqueness only after taking the normalized-name advisory lock inside the manager transaction. School create, initial SCHOOL_ADMIN invitation and audit event commit together; invitation email remains post-commit.
+- PATCH adds the same 2 KiB request boundary, moves the target-school read inside the manager transaction and locks the School row `FOR UPDATE` before checking the self-suspension guard. Subscription plan/status/expiry update, optional Decimal payment entry and audit event are one transaction. Manual-payment references use the same `tenant-payment:<schoolId>:<reference>` advisory key as invoice payment transitions, with the unique index retained as final backstop.
+- Preserved existing PHP amount string validation/Decimal writes, payment history fields, maintenance gate for school-list and subscription operations, own-school cannot-be-suspended guard and duplicate-reference conflict response.
+- Added source regression assertions to `tests/tenant-billing-money.test.cjs` for manager transaction use, response mapping, body limits, school-name and payment-reference lock ordering, and atomic school/invitation/payment/audit operations.
+- Source review passed 16 targeted checks. Automatic CI for the new source/test changes is pending. The preceding PR #396–#402 stack passed the main-targeted integrated validation PR #407 (run IDs and gates recorded in the preceding section); that result does not yet certify the invoice or global-school changes added in PR #408/#409.
+- This work is on `security/saga-global-tenant-management-transaction-auth-20261228`, stacked behind PR #408, #402, #401, #400, #399, #398, #397 and #396. No SAGA Neon endpoint/compute/branch/query, Production data, migration, RLS policy/grant, R2 object/bucket, Cloudflare setting, Vercel environment, secret, manual workflow, merge or deployment was used.
+
+
+## 2026-12-28 — Tenant activity history and payment CSV export read contexts (source/CI only)
+
+- Hardened `/api/tenant-management/schools/[schoolId]/activity` GET. Ordinary school admins now use `withSchoolPrincipalContextTransaction` and an in-transaction exact same-school teacher/admin/enabled/verified check. The configured platform manager uses `withTenantManagerContextTransaction` with exact ID/email/school binding and a locked target School row.
+- The audit-history query now runs entirely through the transaction client. It preserves the existing audit filter (school actor events excluding score entries, plus school-entity events), order by createdAt/id descending, 20-row page size, hasMore and response shape.
+- Hardened `/api/tenant-management/payments/export` GET. The manager identity and session school are revalidated inside `withTenantManagerContextTransaction`; an optional selected School is locked/read in the same transaction before payment rows are queried. The export path no longer uses root-Prisma data access.
+- Preserved the 10,000-payment export ceiling and 413 response, CSV formula-safe `csvCell` mapping, UTF-8 BOM, date-named attachment, content type, no-store and nosniff headers, and optional school filter semantics.
+- Added read-side source regression assertions to `tests/tenant-billing-money.test.cjs`. The combined checks verify both activity principal branches, exact actor revalidation, audit query filter/paging, payment export manager/tenant transaction, optional School lock, 10,001-row cap and CSV security headers.
+- Branch `security/saga-tenant-activity-payment-export-context-20261228` is stacked on PR #409, #408, #402, #401, #400, #399, #398, #397 and #396. Source checks pass; these three read-route/test changes have not yet passed the full validation workflow. No SAGA Neon/Production DB, migration, RLS/grant, R2 object/bucket, Cloudflare setting, Vercel environment, secret, manual workflow, merge or deployment was used.
+
+
+## 2026-12-28 — FCU Google Drive audit/readiness transaction context (source/CI only)
+
+- Hardened the read-only FCU Google Drive audit POST endpoint. It now uses `requireSchoolAdmin("school_fcu")`, preserving local FCU school-admin and configured platform-manager access while rejecting other school admins.
+- Local admins use `withSchoolPrincipalContextTransaction` and an in-transaction exact school/teacher/admin/enabled/verified check. The configured platform manager uses `withTenantManagerContextTransaction`, exact session ID/email/school binding and the locked configured/linked manager identity. The manager branch also locks the FCU target School row.
+- Replaced unbounded `request.json()` with streamed JSON parsing capped at 2 KiB. Current-password comparison now occurs inside the validated transaction before database inventory is read.
+- Split the audit core into `readInventoryFromTransaction` (SELECT-only, caller-owned validated transaction) and `runGoogleDrivePermissionAuditFromInventory` (provider GET scan, after the transaction completes). The existing standalone `runGoogleDrivePermissionAudit(prisma,...)` wrapper remains and still runs its database inventory under `SET TRANSACTION READ ONLY`. The authenticated API report labels its inventory boundary accurately as a validated tenant transaction with read-only data queries; provider GETs never hold database locks.
+- Hardened the independent FCU student identity readiness GET with the same local/global admin split. Attachment and enrollment data are read through the transaction client, with a locked FCU School row for platform managers. It continues to make zero Drive API requests and does not change permissions.
+- Updated `tests/google-drive-audit.test.cjs` and `tests/google-drive-audit-runner.test.mjs` for bounded body parsing, current-password transaction ordering, local/global manager revalidation, inventory/scan separation, readiness transaction reads, and zero provider permission changes.
+- The grant-only legacy pilot endpoint remains byte-for-byte unchanged. No Drive permission grants or revocations, token persistence, R2/Cloudflare/Google Workspace permission changes, or external provider actions were performed. In particular, no public/anyone permission was created and no owner-managed Drive permission was revoked.
+- Source review passes the endpoint, identity, request-boundary and read/write separation checks. Automatic CI is pending. The earlier PR #407 validation certified #396–#402 only; PRs #408–#411 still require a fresh combined main-targeted test/type-check/lint/build run.
+- This work is on `security/saga-google-drive-audit-read-context-20261228`, stacked behind PR #410, #409, #408, #402, #401, #400, #399, #398, #397 and #396. No SAGA Neon/Production database, migration, RLS/grant, R2 object/bucket, Cloudflare setting, Vercel environment, secret, manual workflow dispatch, merge or deployment was used.
+
+
+## 2026-12-28 — Integrated SAGA tenant/security validation through PR #411
+
+- Created validation-only PR #413 at the exact PR #411 source head to run the full main-targeted SAGA regression/build, Google Chat integration, Live Quiz PostgreSQL integration, dependency security and secret scan. The validation branch is never a merge/release candidate.
+- The Learning Workspace workflow reached Prisma validation and the LMS/learning-workspace tests successfully, then exposed a JavaScript test-file parse failure in `tests/tenant-billing-money.test.cjs:119`: the newly added RegExp literal over-escaped its opening parenthesis and became invalid.
+- Google Chat integration validation exposed a second test-file parse failure in `tests/google-drive-audit-runner.test.mjs:356–370` from over-escaped regular-expression literals in the new Drive readiness assertions. The failure occurred before the later TypeScript/full-build stages; it is a test harness syntax issue, not evidence of a production endpoint failure.
+- Corrected both test files by replacing fragile over-escaped regex assertions with literal source/ordering checks. These changes preserve the assertions' security intent and do not modify application behavior.
+- On the first combined run, Dependency Security, Secret Scan and Live Quiz PostgreSQL integration passed. The failing test syntax is corrected on the PR #411 source branch; a fresh main-targeted validation run is required to certify the corrected integrated tree.
+- No manual workflow dispatch/rerun, SAGA Neon endpoint/compute/branch/query, Production DB, migration, RLS/grant, R2/Cloudflare object/config, Vercel environment/secret, Drive permission change, merge or deployment was used.
+
+
+### Follow-up — activity query helper assertion corrected
+
+- The replacement integrated run reached the tenant activity/payment regression tests after the regex syntax fixes.
+- One additional assertion incorrectly searched for `transaction.auditEvent.findMany` only inside the `GET` function body, while the reviewed route deliberately extracts the query into `listSchoolActivity(transaction, schoolId, page)`.
+- Updated the test to inspect the helper for the tenant/actor/entity filters, deterministic ordering and page-size bound; separately verifies the authorized GET branches call the helper with their validated transaction client and that the route contains no root-Prisma access.
+- No application route behavior was changed by this correction. A fresh aggregate run on the newly corrected head is still required for full validation.
+
+
+### Follow-up — FCU Drive audit authorization contract aligned
+
+- The corrected aggregate SAGA run passed the Learning Workspace regression but still found a stale FCU Drive audit source-contract test expecting the removed direct `getSession()` pattern and inline role checks.
+- The route now uses the canonical `requireSchoolAdmin(SCHOOL_ID)` guard, revalidates the school principal or tenant manager in the corresponding transaction, verifies the password from the transaction client, and runs Drive inspection from the transaction-derived inventory after commit.
+- Updated the regression test to verify those current authorization/transaction boundaries, bounded request parsing, fixed FCU school/file scope, rate limiting and the read-only audit-core call. It also rejects root-Prisma access and the old direct-session pattern.
+- This changes only the stale test contract; application behavior is unchanged. A fresh integrated CI run is needed before typecheck/lint/build can be considered certified.
+
+
+### Follow-up — Drive audit test updated to the canonical school-admin guard
+
+- The next aggregate run moved past the tenant activity assertion and exposed a stale assertion expecting `getSession()`, inline teacher role checks, and the old `runGoogleDrivePermissionAudit(prisma, ...)` call.
+- The current endpoint correctly uses `requireSchoolAdmin(SCHOOL_ID)`, then revalidates school-principal or tenant-manager authority within a transaction and reads inventory through the transaction client before the read-only Drive API work.
+- Replaced the obsolete assertions with checks for the canonical school-admin guard, both transaction paths, verified school-principal attributes, bounded JSON, origin/password/confirmation/rate-limit controls, transaction-derived inventory, and no root-Prisma/direct-session access.
+- This is test-only; endpoint behavior is unchanged. The corrected SAGA aggregate needs a new automatic run before full certification.
+
+
+### TypeScript integration fix — Drive audit declaration contract
+
+- The latest SAGA aggregate passed all Learning Workspace functional regressions, Class Workspace navigation, private R2 upload/orphan-cleanup safety tests, and release manifest checks.
+- TypeScript then found that the FCU Drive route imported `readInventoryFromTransaction` and `runGoogleDrivePermissionAuditFromInventory`, which are exported by `google-drive-audit-core.mjs` but were absent from the companion `google-drive-audit-core.d.mts` declaration file.
+- Added the two declaration signatures and a bounded opaque inventory type; the inventory reader accepts the caller-owned transaction and the runner returns the existing `RawGoogleDriveAuditReport` without opening or persisting any DB transaction.
+- Extended the Drive regression test to assert that both JS exports and declaration exports remain paired. Application behavior remains unchanged by this type-level fix; integrated TypeScript/lint/build must still pass on the updated head.
+
+
+### Integrated SAGA security stack validation — all required workflows green
+
+- The corrected dependency-ordered security stack through PR #411 was validated by draft-only main-targeted PR #414 at code/test head `fdfbfe3bd2d06eaac4c76f1290cb05ac237e3583`.
+- All required workflows completed successfully: Learning Workspace regression (#1875), Google Chat integration validation (#1826), Live Quiz PostgreSQL integration (#658), Dependency Security (#3285), and Secret Scan (#3275).
+- Learning Workspace passed Prisma validation, LMS/Workspace and Class Workspace regression suites, private R2 upload/orphan-cleanup safety tests, release manifest checks, TypeScript, targeted lint, and Next.js production build.
+- Google Chat integration passed ISO workbook tests, Prisma/schema and isolated migration checks, Google Chat OAuth and Drive/Learning upload contracts, TypeScript, and the full application build/test suite.
+- The earlier test-only defects were corrected without changing the endpoint authorization behavior. The FCU Drive route's type declaration contract is now aligned with the actual exported transaction inventory functions.
+- PR #414 remains Draft and validation-only. The actual security PRs remain unmerged and in their existing dependency order. No SAGA Neon/Production database, R2/Cloudflare settings, Vercel environment/secrets, Drive permissions, or production deployment were touched.
+
+
+### Platform runtime and R2 secret review — 2026-12-28
+
+- Verified both repositories use Next.js 16.5.3 and Vercel Node 24.x. CLEAR's ESLint config imports eslint-config-next/core-web-vitals and eslint-config-next/typescript, matching SAGA's presets.
+- Reviewed SAGA Vercel project settings: Hobby plan, basic build machine, 300-second function timeout, and Node 24.x. The configured default Function region was iad1 while the primary SAGA Neon region is Singapore. Moved the Vercel project Function default region to sin1 and mirrored it in vercel.json. Git deployment remains disabled; no deployment was created.
+- Vercel environment metadata shows SAGA R2 endpoint/access key/secret values are typed as Secrets for Production and Preview. Their values were not retrieved. The exact R2_BUCKET_NAME and cleanup-maintenance role could not be confirmed because the Vercel environment listing is truncated; do not infer absence from a partial list.
+- Vercel flagged BLOB_READ_WRITE_TOKEN as a readable secret in both SAGA and CLEAR. Changed only its type to Secret; existing token values and target environments were preserved. Read-back confirms type=sensitive, visibility=secret, and no security warning on both projects.
+- Existing R2 source protections are present and CI-tested: six private presigned PUT handlers sign the exact validated content length; finalization checks provider object metadata; upload caps are 3 MiB ordinary and 5 MiB Content Canvas/Class Chat; orphan cleanup is a manual dry-run-first script with 7-day minimum age, allowlisted prefixes and repeated database reference checks.
+- Cloudflare bucket lifecycle/retention/versioning/public access and actual token bucket scope cannot be read through the connected GitHub/Vercel tools. No Cloudflare access token was retrieved, no bucket policy or lifecycle was changed, and no R2 objects were listed/deleted.
+- PR #365 session-revocation code and additive migration are up to date with main, and its six automatic workflows passed. Its separate comprehensive auth/tenant workflow is still manual-only; it was not dispatched.
+
+
+### GitHub Actions security controls — reviewed 2026-12-28
+
+- Pinned SAGA's remaining Google Chat integration workflow actions to immutable SHA references and disabled persisted checkout credentials.
+- Added a release-contract test over all nine workflows for explicit least-privilege permissions, immutable action refs, no `pull_request_target`, and exactly one branch-scoped `contents: write` workflow.
+- The one write-capable workflow is the dedicated lockfile-remediation workflow, limited to `security/dec-2026-hardening`; it is not a general CI or production deployment token.
+- The new Actions contract passed as part of the Learning Workspace validation workflow on the SAGA integrated head.
+- Repository/organization ruleset, secret inventory, runner and GitHub environment-level controls remain separate settings review; the source scan does not certify them.
+
+
+## 2026-12-30 — authorization inventory and request-body hardening
+
+- Re-scanned the active SAGA security branch recursively: 128 API Route Handler files remain in the current tree.
+- Started a source-level high-risk review of tenant-management, student provisioning, file delivery, quiz analytics and cron worker routes.
+- Fixed two unbounded JSON entry points: school-admin student portal provisioning and platform tenant-manager administrator changes now use the streamed 2 KiB request-body limit and return 413 on oversize input.
+- Added source regression checks for both bounded request paths in `tests/tenant-roster-manual-actions.test.cjs`.
+- Open follow-ups: `profile/media` still parses multipart FormData before a hard streamed total-body cap; quiz item analysis still uses multiple root Prisma reads rather than a single transaction-bound school-principal context. These are explicitly not marked complete.
+- No SAGA Neon/database connection, Production data operation, merge or deployment was performed. The current work remains on the Draft security feature branch.
+
+## 2026-12-30 — quiz analytics transaction boundary
+
+- Refactored teacher LMS quiz item analysis so quiz lookup, teacher/school ownership check, submitted-attempt reads and attempt count all execute through the same revalidated `withSchoolPrincipalContextTransaction` transaction client.
+- Removed the root Prisma client from that route and added a regression test asserting transaction-bound reads, explicit principal binding, school/teacher ownership and the existing 500-attempt analysis cap.
+- Profile media multipart parsing remains a known hardening gap pending a streamed multipart body limiter; do not mark Phase 2 route authorization inventory complete.
+
+## 2026-12-30 — multipart upload body cap
+
+- Added `readFormDataLimited` to stream and cap multipart requests before invoking the platform `formData()` parser.
+- Applied it to `/api/profile/media` with a 3 MiB file ceiling plus 64 KiB multipart framing allowance; oversized streamed requests return 413.
+- Added helper tests for valid multipart parsing and oversized chunked streams, plus route-level assertions that parsing occurs only through the bounded helper.
+- This closes the post-parse-only request-size gap found during the route authorization inventory. Await the fresh GitHub Actions run before treating the change as validated.
+
+
+## 2026-12-30 — profile identity endpoint body limits
+
+- Extended streamed JSON request-body enforcement to `/api/profile/password` and `/api/profile/email-change`; both reject malformed bodies with 400 and bodies above 2 KiB with 413 before JSON parsing.
+- Added `tests/auth-hardening.test.cjs` assertions for both routes, including the absence of direct `request.json()` parsing.
+- Existing OTP verification, password/email update transactions, session clearing and audit behavior were preserved; this change only bounds request parsing.
+- Await fresh automatic GitHub Actions on the new source head. No manual dispatch, SAGA Neon use, production mutation, merge or deployment.
+
+
+## 2026-12-30 — additional profile OTP and quiz attempt body caps
+
+- Added a streamed 2 KiB JSON cap to `/api/profile/security-otp` before parsing the password-change OTP request.
+- Added a streamed 64 KiB JSON cap to `/api/lms/quizzes/[id]/attempt`; this retains room for student answer payloads while bounding the request stream and returns 413 when exceeded.
+- Added source regression tests in `tests/auth-hardening.test.cjs` and `tests/lms-quiz-result-review-api.test.mjs`.
+- Fresh automatic CI on the updated main-targeted validation head remains required; no manual workflow was dispatched.
+
+
+## 2026-12-30 — tenant-bound file download authorization
+
+- Refactored `/api/submissions/download` so attachment/submission ownership lookup and the final school/teacher/enrollment authorization check run through one `withSchoolPrincipalContextTransaction` client. R2 signing remains after the DB transaction commits.
+- Refactored `/api/lms/lesson-attachments/[id]/download` so attachment access and student prerequisite-progress lookup share one revalidated school-principal transaction. R2 object retrieval/signing remains outside the transaction.
+- Both routes now map a failed principal revalidation to 401 and no longer import/use the root Prisma client for these protected reads.
+- Added `tests/file-download-tenant-context.test.mjs` to assert transaction-bound reads, no root Prisma access and provider access after authorization.
+- Fresh GitHub Actions validation on the updated main-targeted head is required; no SAGA Neon or R2 provider operation was used.
+
+
+## 2026-12-30 — file download transaction tests and correction
+
+- Added source-contract tests for the submission and lesson attachment download transaction boundaries and verified R2 provider access follows authorization.
+- Corrected the quiz attempt body-cap test to match the route's shared error-response helper (413 is supplied as the second argument, not a NextResponse options object).
+- Tightened the lesson-download test to compare the authorization block with the provider block rather than matching an import statement.
+- The first fresh validation run exposed only the test assertion mismatch; subsequent validation on the new head is still pending.
+
+
+## 2026-12-30 — profile OTP delivery cleanup race
+
+- Profile security-OTP issuance now retains the exact created OTP row ID and, if email delivery fails, deletes only that row. A failed older request can no longer delete a newer verification code created concurrently for the same user.
+- Added a regression assertion for the exact-ID cleanup predicate.
+- Fixed the TypeScript discriminated-union/narrowing issue found by the file-download transaction CI type-check; the returned lesson attachment record now explicitly narrows its non-null object key after the guard.
+- Fresh GitHub Actions on the new head remain the final verification gate.
+
+
+## 2026-12-30 — lesson download result typing refinement
+
+- Tightened the lesson attachment authorization result to an explicit `ok: true | false` discriminant so TypeScript can safely narrow the attachment record and failure reason after the principal-context transaction.
+- This is a compile-time refinement only; the authorization predicates, prerequisite checks and provider ordering are unchanged.
+- Fresh CI is required on the new head.
+
+
+## 2026-12-30 — public Google class-invitation body cap
+
+- Added a streamed 4 KiB JSON request limit to the unauthenticated Google class-invitation initiation endpoint. Oversized streams return 413 before JSON parsing; malformed bodies return 400.
+- Added a regression assertion to `tests/auth-hardening.test.cjs`.
+- Remaining explicit gap: the endpoint's subsequent pre-session Subject, StudentSchoolRemoval, StudentDirectory and User reads still use root Prisma queries. The new public invitation context helpers are not yet wired into this route. Do not treat this endpoint's tenant-context/RLS readiness as complete; refactor and add synthetic negative tests before any Production RLS activation.
+
+
+## 2026-12-30 — complete lesson download discriminant correction
+
+- The latest type-check showed two lesson-download failure returns still lacked the explicit `ok: false` discriminator. Both teacher-ownership failure and incomplete-prerequisite failure now return the discriminated shape.
+- This closes the remaining TypeScript union mismatch in the route result. Fresh CI on the next head is required.
+
+
+## 2026-12-30 — submission download lint correction
+
+- Replaced two never-reassigned `let` declarations with `const` in the transaction-bound submission download handler after CI lint flagged `prefer-const`.
+- The latest run already passed the LMS regression suite, Prisma schema validation, TypeScript type-check and integration checks; rerun lint/build and all main-targeted checks on the corrected head.
+
+
+## 2026-12-30 — Google class-invitation initiation tenant transaction
+
+- Replaced root-Prisma Subject, StudentSchoolRemoval, StudentDirectory and User reads in `/api/auth/google/class-invitation` with a read-only transaction bound to the exact invitation hash, school ID and normalized student number.
+- The transaction revalidates the active, unexpired DRAFT invitation and school subscription before reading removal, directory and candidate-account records through the same transaction client.
+- The initial hash-only invitation lookup is used only to discover the school selector; the exact invitation is revalidated inside the scoped transaction before any roster/account data is read.
+- Added a source-contract regression test. Synthetic PostgreSQL cross-tenant negative tests, full CI validation and the wider authorization inventory remain outstanding. No SAGA Neon or Production database access was used.
+
+## 2026-12-30 — Google invitation student-number RLS probe coverage
+
+Expanded the existing disposable PostgreSQL RLS integration harness for the public Google class-invitation initiation snapshot. The fixture now binds the Subject to both invitation hash and school; StudentSchoolRemoval, StudentDirectory and account-like rows additionally require the normalized student-number context. Two schools deliberately reuse the same student number so cross-school leakage is directly covered. Added wrong-school/hash, wrong-student-number and missing-student-number-context cases, plus a post-commit check that the student-number GUC is cleared.
+
+Updated the auth-hardening source contract to require these integration probes. This is test-source development only; no test command, SAGA Neon/Production database, migration, RLS policy, grant, workflow, merge or deployment was used.
+
+A final review of the synthetic account policy preserved a critical application contract: the User snapshot must still be able to read a disabled same-school account so the route can return its explicit account-disabled denial. The synthetic policy therefore scopes by school and student number without filtering disabled state, and an additional fixture asserts that disabled account remains visible only when its exact selectors are supplied.
+
+The synthetic Google class-invitation RLS fixture now binds invitation hash + school + normalized student number for all Subject/StudentSchoolRemoval/StudentDirectory/User-like snapshot reads. A deliberately wrong invite hash with matching school and student number returns no sensitive roster/account records. A disabled same-school account is still visible under the exact selectors so the route can return its distinct disabled-account denial rather than incorrectly treating the record as absent. Test source remains unexecuted.
+
+
+## 2026-12-30 — student Google identity status tenant context
+
+- Replaced the student Google-identity status endpoint's root-Prisma lookup with `withSchoolPrincipalContextTransaction`.
+- The status lookup now revalidates the ordinary student principal and active school lifecycle in the same transaction as the `GoogleIdentity` read, with both `userId` and `schoolId` selectors.
+- Demo and invalidated principals remain denied; the endpoint preserves its masked-email response and private no-store headers.
+- Added a source-contract regression requiring transaction context, exact tenant selectors, and no root-Prisma access.
+- No tests, type-check, lint, build, workflow, SAGA Neon access, Production database operation, migration, RLS/grant change, provider permission change, merge or deployment was performed. The related student Google Drive connection endpoint still requires separate review for its demo/disconnect semantics.
+
+
+## 2026-12-30 — student Google Drive connection tenant context
+
+- Moved the student Google Drive connection GET and local DELETE database operations to `withSchoolPrincipalContextTransaction`, revalidating the active student principal and school lifecycle before protected connection-row access.
+- Both reads and deletes bind the compound school/student identity; demo accounts return the existing empty/idempotent state without querying or mutating a protected connection.
+- Local disconnect deletes only CLEAR's stored connection/token row. It does not call Google revocation endpoints or change owner-managed Drive file permissions.
+- Added a source-contract regression for the tenant transaction, exact selectors, demo handling and no root-Prisma access. It has not been run.
+- No Google API call, Drive ACL change, SAGA Neon access, Production database operation, test, lint, type-check, build, workflow, migration, RLS/grant change, merge or deployment was performed.
+
+
+## 2026-12-30 — public Quick Check identity and grade transaction
+
+- Replaced the public `/api/quick-check` root-Prisma reads for StudentSchoolRemoval, StudentDirectory and candidate User data with a read-only transaction bound to the exact school and normalized student number.
+- The email-verification step now opens a Serializable transaction, binds school/student plus the exact opaque challenge ID and HMAC binding hash, and re-reads removal, directory and account state before accepting the OTP. The binding is recomputed against the current `emailIdentityChangedAt`, preventing a stale preflight challenge from surviving an account-email identity change.
+- The shared email challenge is consumed and its `usedAt` state is checked inside that same transaction before Enrollment/Subject/grade-band/category/assessment/score reads are performed through the transaction client. A failure rolls the challenge consumption back with the grade read.
+- Added a streamed 4 KiB JSON body cap (including chunked requests) before parsing.
+- Added source-contract regressions and disposable forced-RLS fixtures using two schools that share a student number. The fixture includes wrong-school, wrong-student, missing-context, wrong-challenge, wrong-binding and unconsumed-challenge denial cases, plus post-commit context cleanup.
+- Test, lint, type-check and build commands were not run; the PostgreSQL test source remains unexecuted. No SAGA Neon or Production database access, schema/migration/RLS/grant change, workflow/CircleCI, provider/email send, merge or deployment was performed. The transaction-local selectors remain context plumbing until independently reviewed Production policies and restricted-role enforcement exist.
+## 2026-12-28 — Legacy FCU Drive pilot candidate GET transaction context (source/CI only)
+
+- Hardened only GET for `/api/tenant-management/google-drive-audit/legacy-pilot`. It now uses `requireSchoolAdmin("school_fcu")`, then a transaction helper that branches between the exact local school-principal capability and the configured platform-manager capability.
+- Local school admins are revalidated inside `withSchoolPrincipalContextTransaction` as the same active/verified FCU teacher with `isSchoolAdmin: true`. Platform managers use `withTenantManagerContextTransaction` with ID/email/session-school binding and the configured/linked identity check; the FCU target School row is locked `FOR SHARE`.
+- Candidate attachment and enrollment reads now use the transaction client. Candidate file cap, one-row-per-entitlement selection behavior, owner connection metadata, eligibility statuses, masked email fields, signed selection tokens and response fields are preserved.
+- GET still makes zero Google Drive API requests and makes no permission changes; its transaction metadata now accurately identifies the validated transaction with read-only data queries.
+- The POST grant-only action in the same route was not modified. It remains a separately reviewed, tightly bounded grant path; this PR does not execute it, grant any reader permission, revoke permissions, create public/anyone permissions or persist refreshed tokens.
+- Updated `tests/google-drive-audit-runner.test.mjs` to assert the candidate GET transaction boundary and its separation from the grant-only POST.
+- Source review passed 10 targeted checks. Automatic CI is pending. PR #411's Dependency Security and Secret Scan both passed on head `89831cd3d117e40a6031492d65197b27416dd7bc`.
+- This branch `security/saga-drive-legacy-pilot-read-context-20261228` is stacked on PR #411 and prior tenant hardening PRs. No SAGA Neon/Production DB, migration, RLS/grant, Google Drive permission, R2 object/bucket, Cloudflare/Vercel configuration, secret, manual workflow, merge or deployment was used.
+
+
+## 2026-12-28 — Legacy FCU Drive pilot grant-only POST authorization and ledger boundary (source/CI only)
+
+- Hardened the legacy FCU pilot POST to use `requireSchoolAdmin("school_fcu")` and a streamed 8 KiB request-body limit. Local FCU administrators are revalidated through `withSchoolPrincipalContextTransaction`; platform managers use `withTenantManagerContextTransaction` with exact session identity and a locked FCU target School. The current password is compared inside the same transaction before grant preparation.
+- The grant preparation transaction locks the selected ClassActivityAttachment, ClassActivity, Subject, owning teacher, GoogleDriveConnection, the exact two Enrollment rows, the two student User rows, and their GoogleIdentity rows. Signed selection tokens are checked against the acting user and selected subject; both student identities must remain active, verified, distinct FCU Google identities.
+- The route reads and verifies PDF metadata and original Drive ownership before creating permission intents. It then revalidates the same owner connection, attachment and two student identities in a second tenant transaction and creates a `PENDING` permission-ledger intent for each selected student before the Google Drive grant operation.
+- Added `googleDriveAccessTokenInMemory` for this pilot path; refreshed credentials are not persisted to the GoogleDriveConnection row. The external operation is limited to the two selected reader grants. There is no writer grant, permission deletion, owner-managed permission revocation, or public/anyone sharing.
+- Split the shared permission library for this path: provider-only reader grant; transaction-client lookup of previously SAGA-managed permission IDs; transaction-client ACTIVE/FAILED ledger writes. The older root-Prisma wrapper remains for other application callers, but the legacy pilot POST now uses the new transaction-client ledger functions. If a post-grant ledger update fails, the pre-staged PENDING row remains visible for reconciliation rather than disappearing.
+- Audit event creation is also transaction-bound. Partial grants remain individually reflected in the two status results, and no automatic rollback or revocation is attempted.
+- Regression assertions cover current-password timing, bounded JSON, FCU/subject/teacher/connection/student locks, PENDING-before-provider ordering, transaction-ledger success/failure helpers, non-persisting token refresh, no public sharing, and no revocation.
+- This is source/CI work only: no Google Drive API was invoked and no permission was granted or revoked during development. The legacy pilot POST is still an explicit user-initiated write path; this work does not enable RLS or a restricted runtime DB role.
+- Branch `security/saga-drive-legacy-pilot-grant-auth-20261228` is stacked behind #412, #411, #410, #409, #408, #402, #401, #400, #399, #398, #397 and #396. Full combined validation is pending.
+
+
+## 2026-12-28 — Legacy FCU pilot pending-ledger retry and owner-lock refinement
+
+- Finalized the owner Drive connection read as one `SELECT ... FOR SHARE` returning the exact encrypted access/refresh tokens and owner Google identity used by the pilot. It no longer reads the token row first and locks it later.
+- Sorted the two selected Enrollment rows by ID before `FOR SHARE` locking the Enrollment, student User and GoogleIdentity records, giving the pilot a deterministic lock order.
+- Retrying an existing permission-ledger entitlement now resets the intent to `PENDING` and refreshes only the validated owner/recipient/subject/activity metadata plus `lastError = null`; it preserves the prior permission ID and `managedBySaga` ownership state until provider verification completes.
+- Provider grant failures are recorded with a generic message rather than persisting raw provider error strings. If the post-provider ledger transaction fails, the pre-staged PENDING intent remains as a visible reconciliation item; no permission revoke or rollback is attempted.
+- Expanded `tests/google-drive-audit-runner.test.mjs` to assert the single locked owner-token read, deterministic student row lock ordering, and PENDING retry metadata. This is source/test work only; no Google Drive API or permission action was invoked.
+## 2026-12-31 — SAGA R2 cleanup reference-coverage audit
+
+- Cross-checked every Prisma model carrying a direct `fileKey` against the cleanup query: ClassActivityAttachment, ActivitySubmission, ActivitySubmissionFile, LmsLessonAttachment and ClassChatMessage.
+- Confirmed the additional JSON attachment holders are ActivitySubmission.files and LmsQuizResponse.studentAnswerJson.attachments. Content Canvas LMS/activity images use the existing lesson/activity attachment rows, which are already part of the same query.
+- Added a schema-driven source regression that fails if a future Prisma model adds a direct fileKey without a matching reference query, or if the two JSON attachment scans/content-image prefix mapping are omitted.
+- Tests remain unrun until consolidated validation. The change is source/docs only; no SAGA Neon access, R2 bucket operation, object deletion, lifecycle change, credential use or deployment was performed.
+
+## 2027-01-01 — Bounded cleanup of expired verification challenges (source only)
+
+- Added `/api/cron/email-challenge-cleanup` (daily, `CRON_SECRET` required) to replace the removed request-time delete.
+- Removes rows expired for more than 24 hours, 500 per transaction, at most 5,000 per run.
+- Uses its own transaction marker `app.current_email_challenge_cleanup_worker`; a future RLS policy must allow it to read and delete expired rows only.
+- Not deployed. No migration or Production data change.

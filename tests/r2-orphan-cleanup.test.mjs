@@ -64,6 +64,9 @@ test("cleanup implementation defaults to dry-run and requires explicit bounded a
   assert.match(script, /NO_ACTIVE_UPLOAD_WRITES/);
   assert.match(script, /--max-delete must be an integer from 1 to 1000/);
   assert.match(script, /SET TRANSACTION READ ONLY/);
+  assert.match(script, /R2_CLEANUP_DATABASE_URL/);
+  assert.doesNotMatch(script, /process\.env\.DATABASE_URL/);
+  assert.match(script, /databaseUrl\.searchParams\.set\("sslmode", "verify-full"\)/);
   assert.match(script, /R2_CLEANUP_DATABASE_ROLE/);
   assert.match(script, /async function assertSafeReferenceReadRole/);
   assert.match(script, /rolsuper/);
@@ -91,7 +94,7 @@ test("cleanup uses the repository Prisma 7 PostgreSQL adapter and bounds listing
   assert.match(script, /from "\.\.\/src\/generated\/prisma\/client\.ts"/);
   assert.match(script, /new PrismaClient\(\{ adapter \}\)/);
   assert.match(script, /SET TRANSACTION READ ONLY/);
-  assert.match(script, /async function listEligibleObjects/);
+  assert.match(script, /async function scanEligibleObjects/);
   assert.match(script, /R2_ORPHAN_CLEANUP_PREFIXES/);
   assert.match(script, /Prefix: prefix/);
   assert.match(script, /isEligibleR2OrphanCandidate\(object, now, minAgeHours\)/);
@@ -152,4 +155,59 @@ test("R2 cleanup accepts only the explicitly named, cross-tenant read-only maint
   const duplicateTableRows = validRows.map(row => ({ ...row }));
   duplicateTableRows[0].tableName = duplicateTableRows[1].tableName;
   assert.equal(isSafeR2CleanupDatabaseRole(expectedRole, duplicateTableRows), false);
+});
+
+test("orphan scan batches database reference checks per S3 page and caps retained apply candidates", () => {
+  const script = readFileSync(new URL("../scripts/cleanup-r2-orphan-objects.mjs", import.meta.url), "utf8");
+  assert.match(script, /async function readReferencedKeysForKeys/);
+  assert.match(script, /refs\."key" = ANY\(\$1::text\[\]\)/);
+  assert.match(script, /async function scanEligibleObjects/);
+  assert.match(script, /MaxKeys: 1000/);
+  assert.match(script, /inventory\.candidates\.length < candidateLimit/);
+  assert.doesNotMatch(script, /const referencedKeys = await withReadOnlyTransaction\(prisma, readReferencedKeys\)/);
+  assert.doesNotMatch(script, /const eligible = \[\]/);
+});
+
+test("R2 reference coverage matches every Prisma file-key holder and JSON attachment store", () => {
+  const schema = readFileSync(new URL("../prisma/schema.prisma", import.meta.url), "utf8");
+  const script = readFileSync(new URL("../scripts/cleanup-r2-orphan-objects.mjs", import.meta.url), "utf8");
+  const contentImages = readFileSync(new URL("../src/lib/content-images.ts", import.meta.url), "utf8");
+  const newline = String.fromCharCode(10);
+
+  const models = schema.split(newline + "model ").slice(1).map(block => {
+    const headerEnd = block.indexOf(newline);
+    const modelEnd = block.indexOf(newline + "}");
+    return {
+      name: block.slice(0, headerEnd).trim().split(" ")[0],
+      body: block.slice(headerEnd, modelEnd < 0 ? undefined : modelEnd)
+    };
+  });
+  const fileKeyModels = models
+    .filter(model => model.body.split(newline).some(line => line.trim().startsWith("fileKey ")))
+    .map(model => model.name)
+    .sort();
+
+  assert.deepEqual(fileKeyModels, [
+    "ActivitySubmission",
+    "ActivitySubmissionFile",
+    "ClassActivityAttachment",
+    "ClassChatMessage",
+    "LmsLessonAttachment",
+  ]);
+
+  for (const model of fileKeyModels) {
+    assert.ok(script.includes('FROM "' + model + '"'), "R2 reference query must include " + model);
+  }
+
+  const submission = models.find(model => model.name === "ActivitySubmission")?.body ?? "";
+  const quizResponse = models.find(model => model.name === "LmsQuizResponse")?.body ?? "";
+  assert.ok(submission.split(newline).some(line => /^files\s+Json\?/.test(line.trim())));
+  assert.ok(quizResponse.split(newline).some(line => /^studentAnswerJson\s+Json\?/.test(line.trim())));
+  assert.ok(script.includes('submission."files"'));
+  assert.ok(script.includes('response."studentAnswerJson"'));
+
+  assert.ok(contentImages.includes("content-images/lms/"));
+  assert.ok(contentImages.includes("content-images/activity/"));
+  assert.ok(script.includes('FROM "LmsLessonAttachment"'), "LMS Content Canvas images must resolve through lesson attachments");
+  assert.ok(script.includes('FROM "ClassActivityAttachment"'), "Activity Content Canvas images must resolve through activity attachments");
 });

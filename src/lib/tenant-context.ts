@@ -50,6 +50,25 @@ export function withLiveQuizOutboxWorkerContextTransaction<TResult>(
   );
 }
 
+/** Installs the fixed cron-only marker for expired verification-challenge cleanup.
+ * The cron route must authenticate its request before calling this helper.
+ * A future RLS policy should allow this marker to read and delete expired rows only.
+ */
+export function withEmailChallengeCleanupWorkerContextTransaction<TResult>(
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  const runTransaction = <T>(
+    callback: (transaction: Prisma.TransactionClient) => Promise<T>
+  ) => prisma.$transaction(callback, TENANT_TRANSACTION_OPTIONS);
+
+  return withTransactionLocalTenantContext(
+    runTransaction,
+    "email-challenge-cleanup-cron-v1",
+    TENANT_CONTEXT_SETTING_NAMES.emailChallengeCleanupWorker,
+    operation
+  );
+}
+
 export type PublicClassInvitationCandidate = {
   id: string;
   code: string;
@@ -79,6 +98,114 @@ export type PublicClassInvitationStudent = {
   emailVerifiedAt: Date | null;
   emailIdentityChangedAt: Date | null;
 };
+
+export type PublicGoogleClassInvitationInitiationSnapshot = {
+  subject: {
+    id: string;
+    schoolId: string;
+    school: {
+      isActive: boolean;
+      subscriptionStatus: string;
+      subscriptionExpiresAt: Date | null;
+    };
+  } | null;
+  removed: { id: string } | null;
+  directoryProfile: { email: string } | null;
+  existingAccount: {
+    role: Role;
+    disabledAt: Date | null;
+    email: string;
+    emailVerifiedAt: Date | null;
+  } | null;
+};
+
+/**
+ * Reads the public Google class-invitation candidate in one read-only
+ * transaction bound to the exact invitation digest, school and student number.
+ * The initial hash-only lookup is used only to discover the school selector;
+ * this transaction revalidates the live invitation before reading any roster
+ * or account data. Every protected query uses the transaction client.
+ */
+export async function readPublicGoogleClassInvitationInitiationSnapshot(
+  invitationHash: string,
+  schoolId: string,
+  studentNumber: string
+): Promise<PublicGoogleClassInvitationInitiationSnapshot> {
+  const normalizedHash = typeof invitationHash === "string" ? invitationHash.trim().toLowerCase() : "";
+  const normalizedSchoolId = typeof schoolId === "string" ? schoolId.trim() : "";
+  const normalizedStudentNumber = typeof studentNumber === "string" ? studentNumber.trim().toUpperCase() : "";
+  if (!/^[a-f0-9]{64}$/.test(normalizedHash) || !normalizedSchoolId ||
+      normalizedSchoolId.length > 255 || !normalizedStudentNumber || normalizedStudentNumber.length > 40) {
+    throw new Error("A valid public class-invitation lookup scope is required.");
+  }
+
+  return prisma.$transaction(async transaction => {
+    await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+    return withTransactionLocalTenantContext<Prisma.TransactionClient, PublicGoogleClassInvitationInitiationSnapshot>(
+      async callback => callback(transaction),
+      normalizedHash,
+      TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationHash,
+      async invitationTx => withTransactionLocalTenantContext<Prisma.TransactionClient, PublicGoogleClassInvitationInitiationSnapshot>(
+        async callback => callback(invitationTx),
+        normalizedSchoolId,
+        TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationSchoolId,
+        async schoolTx => withTransactionLocalTenantContext<Prisma.TransactionClient, PublicGoogleClassInvitationInitiationSnapshot>(
+          async callback => callback(schoolTx),
+          normalizedStudentNumber,
+          TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationStudentNumber,
+          async scopedTx => {
+            const now = new Date();
+            const subject = await scopedTx.subject.findFirst({
+              where: {
+                schoolId: normalizedSchoolId,
+                joinCodeHash: normalizedHash,
+                joinCodeExpiresAt: { gt: now },
+                gradeStatus: "DRAFT"
+              },
+              select: {
+                id: true,
+                schoolId: true,
+                school: {
+                  select: {
+                    isActive: true,
+                    subscriptionStatus: true,
+                    subscriptionExpiresAt: true
+                  }
+                }
+              }
+            });
+            if (!subject) {
+              return { subject: null, removed: null, directoryProfile: null, existingAccount: null };
+            }
+            const [removed, directoryProfile, existingAccount] = await Promise.all([
+              scopedTx.studentSchoolRemoval.findFirst({
+                where: { schoolId: normalizedSchoolId, studentNumber: normalizedStudentNumber, restoredAt: null },
+                select: { id: true }
+              }),
+              scopedTx.studentDirectory.findUnique({
+                where: {
+                  schoolId_studentNumber: {
+                    schoolId: normalizedSchoolId,
+                    studentNumber: normalizedStudentNumber
+                  }
+                },
+                select: { email: true }
+              }),
+              scopedTx.user.findFirst({
+                where: {
+                  schoolId: normalizedSchoolId,
+                  studentNumber: { equals: normalizedStudentNumber, mode: "insensitive" }
+                },
+                select: { role: true, disabledAt: true, email: true, emailVerifiedAt: true }
+              })
+            ]);
+            return { subject, removed, directoryProfile, existingAccount };
+          }
+        )
+      )
+    );
+  }, TENANT_TRANSACTION_OPTIONS);
+}
 
 export type PublicGoogleClassInvitationScope = {
   invitationHash: string;
@@ -284,6 +411,124 @@ export function withPublicEmailChallengeContextInTransaction<TResult>(
     )
   );
 }
+export type PublicQuickCheckIdentitySnapshot = {
+  removed: { id: string } | null;
+  profile: { studentNumber: string; fullName: string; email: string } | null;
+  existingAccount: {
+    email: string;
+    emailVerifiedAt: Date | null;
+    emailIdentityChangedAt: Date | null;
+  } | null;
+};
+
+/**
+ * Public Quick Check bootstrap is read-only and scoped to one school and
+ * normalized student number. Removal, directory and account records are
+ * resolved on the same transaction client before any grade data is eligible.
+ */
+export async function readPublicQuickCheckIdentitySnapshot(
+  schoolId: string,
+  studentNumber: string
+): Promise<PublicQuickCheckIdentitySnapshot> {
+  const normalizedSchoolId = typeof schoolId === "string" ? schoolId.trim() : "";
+  const normalizedStudentNumber = typeof studentNumber === "string" ? studentNumber.trim().toUpperCase() : "";
+  if (!normalizedSchoolId || normalizedSchoolId.length > 255 ||
+      !normalizedStudentNumber || normalizedStudentNumber.length < 4 || normalizedStudentNumber.length > 40) {
+    throw new Error("A valid public Quick Check identity scope is required.");
+  }
+
+  return prisma.$transaction(async transaction => {
+    await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+    return withTransactionLocalTenantContext<Prisma.TransactionClient, PublicQuickCheckIdentitySnapshot>(
+      async callback => callback(transaction),
+      normalizedSchoolId,
+      TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckSchoolId,
+      async schoolTx => withTransactionLocalTenantContext<Prisma.TransactionClient, PublicQuickCheckIdentitySnapshot>(
+        async callback => callback(schoolTx),
+        normalizedStudentNumber,
+        TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckStudentNumber,
+        async scopedTx => {
+          const removed = await scopedTx.studentSchoolRemoval.findFirst({
+            where: { schoolId: normalizedSchoolId, studentNumber: normalizedStudentNumber, restoredAt: null },
+            select: { id: true }
+          });
+          if (removed) return { removed, profile: null, existingAccount: null };
+
+          const profile = await scopedTx.studentDirectory.findUnique({
+            where: {
+              schoolId_studentNumber: {
+                schoolId: normalizedSchoolId,
+                studentNumber: normalizedStudentNumber
+              }
+            },
+            select: { studentNumber: true, fullName: true, email: true }
+          });
+          if (!profile) return { removed: null, profile: null, existingAccount: null };
+
+          const existingAccount = await scopedTx.user.findFirst({
+            where: {
+              schoolId: normalizedSchoolId,
+              role: "STUDENT",
+              studentNumber: profile.studentNumber
+            },
+            select: { email: true, emailVerifiedAt: true, emailIdentityChangedAt: true }
+          });
+          return { removed: null, profile, existingAccount };
+        }
+      )
+    );
+  }, TENANT_TRANSACTION_OPTIONS);
+}
+
+/**
+ * Installs the exact school, student and email-challenge selectors on the
+ * caller's transaction. The callback must re-read current identity data,
+ * consume this challenge through the shared challenge service, and only then
+ * query grade rows; do not open a nested transaction or use root Prisma.
+ */
+export function withPublicQuickCheckContextInTransaction<TResult>(
+  transaction: Prisma.TransactionClient,
+  input: {
+    schoolId: string;
+    studentNumber: string;
+    challengeId: string;
+    bindingHash: string;
+  },
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  const schoolId = typeof input?.schoolId === "string" ? input.schoolId.trim() : "";
+  const studentNumber = typeof input?.studentNumber === "string" ? input.studentNumber.trim().toUpperCase() : "";
+  const challengeId = typeof input?.challengeId === "string" ? input.challengeId.trim().toLowerCase() : "";
+  const bindingHash = typeof input?.bindingHash === "string" ? input.bindingHash.trim().toLowerCase() : "";
+  if (!schoolId || schoolId.length > 255 ||
+      !studentNumber || studentNumber.length < 4 || studentNumber.length > 40 ||
+      !/^[a-f0-9]{48}$/.test(challengeId) || !/^[a-f0-9]{64}$/.test(bindingHash)) {
+    throw new Error("A verified public Quick Check challenge scope is required.");
+  }
+
+  return withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+    async callback => callback(transaction),
+    schoolId,
+    TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckSchoolId,
+    async schoolTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+      async callback => callback(schoolTx),
+      studentNumber,
+      TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckStudentNumber,
+      async studentTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+        async callback => callback(studentTx),
+        challengeId,
+        TENANT_CONTEXT_SETTING_NAMES.publicEmailChallengeId,
+        async challengeIdTx => withTransactionLocalTenantContext<Prisma.TransactionClient, TResult>(
+          async callback => callback(challengeIdTx),
+          bindingHash,
+          TENANT_CONTEXT_SETTING_NAMES.publicEmailChallengeBindingHash,
+          async challengeTx => operation(challengeTx)
+        )
+      )
+    )
+  );
+}
+
 export type PublicPasswordRecoveryScope = {
   schoolId: string;
   email: string;
@@ -711,6 +956,85 @@ export async function hasTenantManagerIdentityOwner(email: string): Promise<bool
         return owner !== null;
       }
     );
+  }, TENANT_TRANSACTION_OPTIONS);
+}
+
+export type TenantManagerTransactionPrincipal = {
+  id: string;
+  email: string;
+  schoolId: string;
+};
+
+export class TenantManagerContextError extends Error {
+  constructor() {
+    super("The configured tenant-manager identity is no longer valid.");
+    this.name = "TenantManagerContextError";
+  }
+}
+
+/**
+ * Opens a transaction and revalidates the configured platform-manager
+ * principal under a row lock before any cross-school operation. The linked
+ * identity fallback is evaluated through the narrow manager-identity GUC;
+ * this helper is application authorization, not a Production RLS policy.
+ */
+export function withTenantManagerContextTransaction<TResult>(
+  principal: TenantManagerTransactionPrincipal,
+  configuredManagerEmail: string,
+  operation: (transaction: Prisma.TransactionClient) => Promise<TResult>
+): Promise<TResult> {
+  const normalizedSessionEmail = principal.email.trim().toLowerCase();
+  const normalizedSchoolId = principal.schoolId.trim();
+  const normalizedConfiguredEmail = configuredManagerEmail.trim().toLowerCase();
+  if (!principal.id || !normalizedSessionEmail || !normalizedSchoolId || !normalizedConfiguredEmail) {
+    throw new TenantManagerContextError();
+  }
+
+  return prisma.$transaction(async transaction => {
+    const actors = await transaction.$queryRaw<Array<{
+      id: string;
+      email: string;
+      tenantManagerEmail: string | null;
+    }>>`
+      SELECT "id", "email", "tenantManagerEmail"
+      FROM "User"
+      WHERE "id" = ${principal.id}
+        AND lower("email") = ${normalizedSessionEmail}
+        AND "schoolId" = ${normalizedSchoolId}
+        AND "role" = 'TEACHER'
+        AND "disabledAt" IS NULL
+        AND "emailVerifiedAt" IS NOT NULL
+      FOR SHARE
+    `;
+    const actor = actors[0];
+    if (!actor) throw new TenantManagerContextError();
+
+    let managerIdentityValid =
+      actor.tenantManagerEmail?.trim().toLowerCase() === normalizedConfiguredEmail;
+    if (!managerIdentityValid &&
+        actor.email.trim().toLowerCase() === normalizedConfiguredEmail) {
+      const linkedOwnerExists = await withTransactionLocalTenantContext<
+        Prisma.TransactionClient,
+        boolean
+      >(
+        async callback => callback(transaction),
+        "tenant-manager-identity-bootstrap-v1",
+        TENANT_CONTEXT_SETTING_NAMES.tenantManagerIdentity,
+        async contextualTransaction => {
+          const owners = await contextualTransaction.$queryRaw<Array<{ id: string }>>`
+            SELECT "id"
+            FROM "User"
+            WHERE "tenantManagerEmail" = ${normalizedConfiguredEmail}
+            FOR SHARE
+          `;
+          return owners.length > 0;
+        }
+      );
+      managerIdentityValid = !linkedOwnerExists;
+    }
+
+    if (!managerIdentityValid) throw new TenantManagerContextError();
+    return operation(transaction);
   }, TENANT_TRANSACTION_OPTIONS);
 }
 

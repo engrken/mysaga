@@ -122,3 +122,73 @@ test("scheduled class-material Drive permissions wait until availableAt", () => 
   assert.match(publishGrant, /status: "OPEN",[\s\S]*?AND: \[[\s\S]*?availableAt: null[\s\S]*?availableAt: \{ lte: accessNow \}/);
   assert.match(studentSync, /availableAt: \{ lte: now \}/);
 });
+
+
+test("student Google Drive connection status and local disconnect use a verified school transaction", () => {
+  const route = read("../src/app/api/student/google-drive/connection/route.ts");
+  assert.match(route, /withSchoolPrincipalContextTransaction/);
+  assert.match(route, /tx\.googleDriveStudentConnection\.findUnique/);
+  assert.match(route, /tx\.googleDriveStudentConnection\.deleteMany/);
+  assert.match(route, /schoolId: student\.schoolId/);
+  assert.match(route, /studentId: student\.id/);
+  assert.match(route, /if \(student\.isDemo\)/);
+  assert.doesNotMatch(route, /prisma\./);
+  assert.match(route, /does not revoke Google grants or change owner-managed Drive permissions/);
+});
+
+test("student Drive OAuth revalidates the student, roster and school in the token-persistence transaction", () => {
+  const drive = read("../src/lib/google-drive-student.ts");
+  const start = drive.indexOf("export async function completeGoogleDriveStudentOAuth");
+  const end = drive.indexOf("export async function googleDriveStudentAccessToken", start);
+  assert.ok(start >= 0 && end > start, "Student Drive OAuth completion function must remain explicit.");
+  const completion = drive.slice(start, end);
+  const preflight = completion.indexOf("withSchoolContextTransaction(");
+  const exchange = completion.indexOf('fetch("https://oauth2.googleapis.com/token"');
+  const finalTransaction = completion.lastIndexOf("withSchoolContextTransaction(");
+  const persist = completion.indexOf("transaction.googleDriveStudentConnection.upsert(");
+  assert.ok(preflight >= 0 && exchange > preflight && finalTransaction > exchange && persist > finalTransaction,
+    "The signed state must be preflighted, provider exchange completed, and student authority rechecked before persistence.");
+  assert.match(drive, /FOR SHARE/);
+  assert.match(drive, /transaction\.studentSchoolRemoval\.findFirst/);
+  assert.match(drive, /subscriptionStatus !== "ACTIVE"/);
+  assert.match(completion, /pg_advisory_xact_lock/);
+  assert.match(completion, /transaction\.googleDriveStudentConnection\.findUnique/);
+  assert.doesNotMatch(completion, /prisma\.(?:user|googleDriveStudentConnection)\./);
+});
+
+test("student Drive token refresh rechecks account and connection before a compare-and-set write", () => {
+  const drive = read("../src/lib/google-drive-student.ts");
+  const start = drive.indexOf("export async function googleDriveStudentAccessToken");
+  const end = drive.indexOf("export async function getGoogleDriveStudentFile", start);
+  assert.ok(start >= 0 && end > start, "Student Drive token refresh function must remain explicit.");
+  const refresh = drive.slice(start, end);
+  const provider = refresh.indexOf('fetch("https://oauth2.googleapis.com/token"');
+  const context = refresh.indexOf("withSchoolContextTransaction(");
+  const principal = refresh.indexOf("findActiveStudentForGoogleDrive(", context);
+  const current = refresh.indexOf("transaction.googleDriveStudentConnection.findUnique(", principal);
+  const update = refresh.indexOf("transaction.googleDriveStudentConnection.updateMany(", current);
+  assert.ok(provider >= 0 && context > provider && principal > context && current > principal && update > current,
+    "Provider refresh must be followed by live student/connection revalidation before token persistence.");
+  assert.match(refresh, /encryptedRefreshToken: connection\.encryptedRefreshToken/);
+  assert.match(refresh, /accessTokenExpiresAt: connection\.accessTokenExpiresAt/);
+  assert.match(refresh, /if \(updated\.count === 1\) return refreshedAccessToken/);
+  assert.match(refresh, /const latest = await transaction\.googleDriveStudentConnection\.findUnique/);
+  assert.doesNotMatch(refresh, /prisma\.googleDriveStudentConnection\./);
+});
+
+test("student Drive submission lookup is tenant-bound and JSON bodies are limited", () => {
+  for (const file of [
+    "../src/app/api/submissions/drive-attachment/route.ts",
+    "../src/app/api/submissions/drive-upload-session/route.ts"
+  ]) {
+    const route = read(file);
+    assert.match(route, /readJsonBodyLimited\(request, 4 \* 1024\)/, file);
+    assert.match(route, /withSchoolPrincipalContextTransaction\(/, file);
+    assert.match(route, /tx\.classActivity\.findFirst\(/, file);
+    assert.match(route, /tx\.enrollment\.findMany\(/, file);
+    assert.match(route, /tx\.activitySubmission\.findUnique\(/, file);
+    assert.match(route, /tx\.googleDriveStudentConnection\.findUnique\(/, file);
+    assert.match(route, /SchoolPrincipalContextError/, file);
+    assert.doesNotMatch(route, /prisma\.(?:classActivity|enrollment|activitySubmission|googleDriveStudentConnection)\./, file);
+  }
+});

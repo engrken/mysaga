@@ -72,3 +72,15 @@ The disposable PostgreSQL 16 integration suite adds a synthetic challenge table 
 The shared generic email-verification service has now been aligned with the exact opaque challenge capability described above. Challenge creation, consumption/attempt updates, and failed-mail cleanup use the pair `app.current_public_email_challenge_id` + `app.current_public_email_challenge_binding_hash` inside the same interactive transaction. Public quick-check no longer calls the consumer through the root Prisma client. Request-time global expired-row deletion was removed; retention cleanup remains a separate bounded worker requirement.
 
 This closes the generic challenge-table access-path mismatch only. It does not finish the overall registration transaction, whose School/TenantInvitation/User/StudentDirectory/Enrollment writes still require a separately designed public-registration capability and two-school restricted-role tests. See [PR #390](https://github.com/engrken/mysaga/pull/390).
+
+
+## 2026-12-30 follow-up — public Quick Check identity and grade scope
+
+The public `POST /api/quick-check` path now uses two distinct transaction stages:
+
+- Identity preflight runs as a read-only transaction under `app.current_public_quick_check_school_id` and `app.current_public_quick_check_student_number`. StudentSchoolRemoval, StudentDirectory and candidate User records are read using only that transaction client.
+- Verification runs in a Serializable transaction carrying the same school/student selectors and the exact `app.current_public_email_challenge_id` + `app.current_public_email_challenge_binding_hash`. It re-reads the removal, directory and account rows, recomputes the HMAC binding including the current `emailIdentityChangedAt`, consumes the one-time challenge, confirms `usedAt`, and then reads Enrollment/Subject/grade-band/category/assessment/score data through that same transaction client.
+- A roster/account/email-identity change between the initial OTP request and verification makes the binding mismatch or the verification transaction serialize-fail; the grade query does not proceed. The OTP consumption and grade read commit/roll back together.
+- The endpoint now rejects oversized streamed or chunked JSON at 4 KiB before parsing. A disposable forced-RLS test source covers same-student-number records across two schools, wrong student/school/challenge/hash, unconsumed challenge, missing-context denial and context cleanup.
+
+The synthetic database test and source-contract tests have not been run. The generic EmailVerificationChallenge table remains a global identity-bootstrap table with no school key; exact ID/hash context is still required, and its future RLS policy/role design remains separate. These transaction-local GUCs are still context plumbing rather than an unforgeable database principal. No Production RLS policy, SAGA Neon access, schema migration, role/grant or tenant data change was performed. Full authorization inventory and restricted Production-role proof remain release gates.

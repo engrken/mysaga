@@ -6,7 +6,9 @@ import { consumeEmailChallenge, issueEmailChangeChallenge } from "@/lib/email-ve
 import { emailDeliveryConfigured, sendPortalEmail } from "@/lib/mailer";
 import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle } from "@/lib/rate-limit";
+import { InvalidRequestBodyError, readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 
+const PROFILE_EMAIL_CHANGE_BODY_LIMIT = 2_048;
 const details = z.object({
   currentPassword: z.string().min(1).max(100),
   newEmail: z.string().trim().email().max(200)
@@ -16,15 +18,27 @@ const schema = z.discriminatedUnion("action", [
   details.extend({
     action: z.literal("confirm"),
     challengeId: z.string().regex(/^[a-f0-9]{48}$/),
-    currentCode: z.string().regex(/^\d{6}$/),
-    newCode: z.string().regex(/^\d{6}$/)
+    currentCode: z.string().regex(/^\\d{6}$/),
+    newCode: z.string().regex(/^\\d{6}$/)
   })
 ]);
 
 export async function POST(request: Request) {
   const user = await getSession();
   if (!user) return NextResponse.json({ error: "Sign in again to change your email." }, { status: 401 });
-  const parsed = schema.safeParse(await request.json().catch(() => null));
+  let body: unknown;
+  try {
+    body = await readJsonBodyLimited(request, PROFILE_EMAIL_CHANGE_BODY_LIMIT);
+  } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) {
+      return NextResponse.json({ error: "Request body exceeds the 2 KiB limit." }, { status: 413 });
+    }
+    if (error instanceof InvalidRequestBodyError) {
+      return NextResponse.json({ error: "Enter your current password, a valid new email, and both six-digit codes when confirming." }, { status: 400 });
+    }
+    throw error;
+  }
+  const parsed = schema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "Enter your current password, a valid new email, and both six-digit codes when confirming." }, { status: 400 });
 
   const input = parsed.data;

@@ -711,8 +711,18 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
     await pool.query(
       "CREATE TEMP TABLE class_invitation_enrollment_probe (user_id text NOT NULL, school_id text NOT NULL, subject_id text NOT NULL, invitation_hash text NOT NULL, PRIMARY KEY (user_id, subject_id)) ON COMMIT PRESERVE ROWS"
     );
+    await pool.query(
+      "CREATE TEMP TABLE class_invitation_removal_snapshot_probe (id text PRIMARY KEY, invitation_hash text NOT NULL, school_id text NOT NULL, student_number text NOT NULL, restored_at timestamptz) ON COMMIT PRESERVE ROWS"
+    );
+    await pool.query(
+      "CREATE TEMP TABLE class_invitation_directory_snapshot_probe (invitation_hash text NOT NULL, school_id text NOT NULL, student_number text NOT NULL, email text NOT NULL, PRIMARY KEY (school_id, student_number)) ON COMMIT PRESERVE ROWS"
+    );
+    await pool.query(
+      "CREATE TEMP TABLE class_invitation_account_snapshot_probe (user_id text PRIMARY KEY, invitation_hash text NOT NULL, school_id text NOT NULL, student_number text NOT NULL, email text NOT NULL, disabled boolean NOT NULL DEFAULT false, role text NOT NULL) ON COMMIT PRESERVE ROWS"
+    );
     const classInviteHash = "f".repeat(64);
     const classInviteHashOther = "9".repeat(64);
+    const classInviteHashUnknown = "e".repeat(64);
     const classBindingHash = "8".repeat(64);
     const classChallengeId = "7".repeat(48);
     await pool.query(
@@ -724,8 +734,28 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
     await pool.query(
       "INSERT INTO pg_temp.class_invitation_student_probe (user_id, school_id, email, role, password_hash, full_name, student_number) VALUES " +
       "('class-user-a', 'school-a', 'student@example.invalid', 'STUDENT', 'password-a', 'Student A', 'A-001'), " +
-      "('class-user-b', 'school-b', 'student@example.invalid', 'STUDENT', 'password-b', 'Student B', 'B-001'), " +
+      "('class-user-b', 'school-b', 'student@example.invalid', 'STUDENT', 'password-b', 'Student B', 'A-001'), " +
       "('class-user-c', 'school-a', 'other@example.invalid', 'STUDENT', 'password-c', 'Student C', 'A-003')"
+    );
+    await pool.query(
+      "INSERT INTO pg_temp.class_invitation_removal_snapshot_probe (id, invitation_hash, school_id, student_number, restored_at) VALUES " +
+      "('removal-a', $1, 'school-a', 'A-001', NULL), ('removal-b', $2, 'school-b', 'A-001', NULL), " +
+      "('removal-restored', $1, 'school-a', 'A-001', NOW())",
+      [classInviteHash, classInviteHashOther]
+    );
+    await pool.query(
+      "INSERT INTO pg_temp.class_invitation_directory_snapshot_probe (invitation_hash, school_id, student_number, email) VALUES " +
+      "($1, 'school-a', 'A-001', 'student@example.invalid'), ($2, 'school-b', 'A-001', 'student@example.invalid'), " +
+      "($1, 'school-a', 'A-003', 'other@example.invalid')",
+      [classInviteHash, classInviteHashOther]
+    );
+    await pool.query(
+      "INSERT INTO pg_temp.class_invitation_account_snapshot_probe (user_id, invitation_hash, school_id, student_number, email, disabled, role) VALUES " +
+      "('class-user-a', $1, 'school-a', 'A-001', 'student@example.invalid', false, 'STUDENT'), " +
+      "('class-user-b', $2, 'school-b', 'A-001', 'student@example.invalid', false, 'STUDENT'), " +
+      "('class-user-c', $1, 'school-a', 'A-003', 'other@example.invalid', false, 'STUDENT'), " +
+      "('class-user-d', $1, 'school-a', 'A-004', 'disabled@example.invalid', true, 'STUDENT')",
+      [classInviteHash, classInviteHashOther]
     );
     await pool.query(
       "INSERT INTO pg_temp.class_invitation_challenge_probe (id, binding_hash, code_hash) VALUES ($1, $2, 'code-hash-a')",
@@ -735,6 +765,9 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
     await pool.query("GRANT SELECT, UPDATE ON class_invitation_student_probe TO " + runtimeRole);
     await pool.query("GRANT SELECT, UPDATE ON class_invitation_challenge_probe TO " + runtimeRole);
     await pool.query("GRANT SELECT, INSERT ON class_invitation_enrollment_probe TO " + runtimeRole);
+    await pool.query("GRANT SELECT ON class_invitation_removal_snapshot_probe TO " + runtimeRole);
+    await pool.query("GRANT SELECT ON class_invitation_directory_snapshot_probe TO " + runtimeRole);
+    await pool.query("GRANT SELECT ON class_invitation_account_snapshot_probe TO " + runtimeRole);
     await pool.query("ALTER TABLE class_invitation_probe ENABLE ROW LEVEL SECURITY");
     await pool.query("ALTER TABLE class_invitation_probe FORCE ROW LEVEL SECURITY");
     await pool.query("ALTER TABLE class_invitation_student_probe ENABLE ROW LEVEL SECURITY");
@@ -743,9 +776,16 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
     await pool.query("ALTER TABLE class_invitation_challenge_probe FORCE ROW LEVEL SECURITY");
     await pool.query("ALTER TABLE class_invitation_enrollment_probe ENABLE ROW LEVEL SECURITY");
     await pool.query("ALTER TABLE class_invitation_enrollment_probe FORCE ROW LEVEL SECURITY");
+    await pool.query("ALTER TABLE class_invitation_removal_snapshot_probe ENABLE ROW LEVEL SECURITY");
+    await pool.query("ALTER TABLE class_invitation_removal_snapshot_probe FORCE ROW LEVEL SECURITY");
+    await pool.query("ALTER TABLE class_invitation_directory_snapshot_probe ENABLE ROW LEVEL SECURITY");
+    await pool.query("ALTER TABLE class_invitation_directory_snapshot_probe FORCE ROW LEVEL SECURITY");
+    await pool.query("ALTER TABLE class_invitation_account_snapshot_probe ENABLE ROW LEVEL SECURITY");
+    await pool.query("ALTER TABLE class_invitation_account_snapshot_probe FORCE ROW LEVEL SECURITY");
     await pool.query(
       "CREATE POLICY class_invitation_probe_isolation ON class_invitation_probe " +
-      "USING (invitation_hash = NULLIF(current_setting('app.current_public_class_invitation_hash', true), ''))"
+      "USING (invitation_hash = NULLIF(current_setting('app.current_public_class_invitation_hash', true), '') " +
+      "AND school_id = NULLIF(current_setting('app.current_public_class_invitation_school_id', true), ''))"
     );
     await pool.query(
       "CREATE POLICY class_invitation_student_probe_isolation ON class_invitation_student_probe " +
@@ -756,6 +796,25 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
       "OR user_id = NULLIF(current_setting('app.current_public_class_invitation_user_id', true), ''))) " +
       "WITH CHECK (school_id = NULLIF(current_setting('app.current_public_class_invitation_school_id', true), '') " +
       "AND user_id = NULLIF(current_setting('app.current_public_class_invitation_user_id', true), ''))"
+    );
+    await pool.query(
+      "CREATE POLICY class_invitation_removal_snapshot_probe_isolation ON class_invitation_removal_snapshot_probe " +
+      "USING (invitation_hash = NULLIF(current_setting('app.current_public_class_invitation_hash', true), '') " +
+      "AND school_id = NULLIF(current_setting('app.current_public_class_invitation_school_id', true), '') " +
+      "AND student_number = NULLIF(current_setting('app.current_public_class_invitation_student_number', true), '') " +
+      "AND restored_at IS NULL)"
+    );
+    await pool.query(
+      "CREATE POLICY class_invitation_directory_snapshot_probe_isolation ON class_invitation_directory_snapshot_probe " +
+      "USING (invitation_hash = NULLIF(current_setting('app.current_public_class_invitation_hash', true), '') " +
+      "AND school_id = NULLIF(current_setting('app.current_public_class_invitation_school_id', true), '') " +
+      "AND student_number = NULLIF(current_setting('app.current_public_class_invitation_student_number', true), ''))"
+    );
+    await pool.query(
+      "CREATE POLICY class_invitation_account_snapshot_probe_isolation ON class_invitation_account_snapshot_probe " +
+      "USING (invitation_hash = NULLIF(current_setting('app.current_public_class_invitation_hash', true), '') " +
+      "AND school_id = NULLIF(current_setting('app.current_public_class_invitation_school_id', true), '') " +
+      "AND student_number = NULLIF(current_setting('app.current_public_class_invitation_student_number', true), ''))"
     );
     await pool.query(
       "CREATE POLICY class_invitation_challenge_probe_isolation ON class_invitation_challenge_probe " +
@@ -782,15 +841,207 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
         async callback => callback(transaction),
         classInviteHash,
         TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationHash,
-        async inviteTx => {
-          await inviteTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
-          return inviteTx.$queryRawUnsafe(
-            "SELECT subject_id, school_id FROM pg_temp.class_invitation_probe"
-          );
-        }
+        async inviteTx => withTransactionLocalTenantContext(
+          async callback => callback(inviteTx),
+          "school-a",
+          TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationSchoolId,
+          async schoolTx => {
+            await schoolTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+            return schoolTx.$queryRawUnsafe(
+              "SELECT subject_id, school_id FROM pg_temp.class_invitation_probe"
+            );
+          }
+        )
       );
     });
     assert.deepEqual(classInvitationCandidate, [{ subject_id: "subject-class-a", school_id: "school-a" }]);
+
+    const classInvitationSnapshot = await runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+      return withTransactionLocalTenantContext(
+        async callback => callback(transaction),
+        classInviteHash,
+        TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationHash,
+        async inviteTx => withTransactionLocalTenantContext(
+          async callback => callback(inviteTx),
+          "school-a",
+          TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationSchoolId,
+          async schoolTx => withTransactionLocalTenantContext(
+            async callback => callback(schoolTx),
+            "A-001",
+            TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationStudentNumber,
+            async studentTx => {
+              await studentTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+              const subjects = await studentTx.$queryRawUnsafe(
+                "SELECT subject_id, school_id FROM pg_temp.class_invitation_probe ORDER BY subject_id"
+              );
+              const removals = await studentTx.$queryRawUnsafe(
+                "SELECT id, school_id, student_number FROM pg_temp.class_invitation_removal_snapshot_probe ORDER BY id"
+              );
+              const directory = await studentTx.$queryRawUnsafe(
+                "SELECT school_id, student_number, email FROM pg_temp.class_invitation_directory_snapshot_probe ORDER BY school_id, student_number"
+              );
+              const accounts = await studentTx.$queryRawUnsafe(
+                "SELECT user_id, school_id, student_number, email FROM pg_temp.class_invitation_account_snapshot_probe ORDER BY user_id"
+              );
+              return { subjects, removals, directory, accounts };
+            }
+          )
+        )
+      );
+    });
+    assert.deepEqual(classInvitationSnapshot, {
+      subjects: [{ subject_id: "subject-class-a", school_id: "school-a" }],
+      removals: [{ id: "removal-a", school_id: "school-a", student_number: "A-001" }],
+      directory: [{ school_id: "school-a", student_number: "A-001", email: "student@example.invalid" }],
+      accounts: [{ user_id: "class-user-a", school_id: "school-a", student_number: "A-001", email: "student@example.invalid" }]
+    }, "Invitation hash + school + student number must scope all pre-session snapshot reads.");
+
+    const disabledAccountSnapshot = await runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+      return withTransactionLocalTenantContext(
+        async callback => callback(transaction),
+        classInviteHash,
+        TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationHash,
+        async inviteTx => withTransactionLocalTenantContext(
+          async callback => callback(inviteTx),
+          "school-a",
+          TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationSchoolId,
+          async schoolTx => withTransactionLocalTenantContext(
+            async callback => callback(schoolTx),
+            "A-004",
+            TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationStudentNumber,
+            async studentTx => {
+              await studentTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+              return studentTx.$queryRawUnsafe(
+                "SELECT user_id, disabled FROM pg_temp.class_invitation_account_snapshot_probe"
+              );
+            }
+          )
+        )
+      );
+    });
+    assert.deepEqual(disabledAccountSnapshot, [{ user_id: "class-user-d", disabled: true }],
+      "The scoped snapshot must still see a disabled same-school account so the application can return its explicit disabled-account result.");
+
+    const wrongInvitationHashSnapshot = await runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+      return withTransactionLocalTenantContext(
+        async callback => callback(transaction),
+        classInviteHashUnknown,
+        TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationHash,
+        async inviteTx => withTransactionLocalTenantContext(
+          async callback => callback(inviteTx),
+          "school-a",
+          TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationSchoolId,
+          async schoolTx => withTransactionLocalTenantContext(
+            async callback => callback(schoolTx),
+            "A-001",
+            TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationStudentNumber,
+            async studentTx => {
+              await studentTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+              const subjects = await studentTx.$queryRawUnsafe(
+                "SELECT subject_id FROM pg_temp.class_invitation_probe"
+              );
+              const removals = await studentTx.$queryRawUnsafe(
+                "SELECT id FROM pg_temp.class_invitation_removal_snapshot_probe"
+              );
+              const directory = await studentTx.$queryRawUnsafe(
+                "SELECT student_number FROM pg_temp.class_invitation_directory_snapshot_probe"
+              );
+              const accounts = await studentTx.$queryRawUnsafe(
+                "SELECT user_id FROM pg_temp.class_invitation_account_snapshot_probe"
+              );
+              return { subjects, removals, directory, accounts };
+            }
+          )
+        )
+      );
+    });
+    assert.deepEqual(wrongInvitationHashSnapshot, {
+      subjects: [],
+      removals: [],
+      directory: [],
+      accounts: []
+    }, "The wrong invitation digest must not unlock selected-school roster/account records.");
+
+    const wrongSchoolClassSnapshot = await runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+      return withTransactionLocalTenantContext(
+        async callback => callback(transaction),
+        classInviteHash,
+        TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationHash,
+        async inviteTx => withTransactionLocalTenantContext(
+          async callback => callback(inviteTx),
+          "school-b",
+          TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationSchoolId,
+          async schoolTx => {
+            await schoolTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+            return schoolTx.$queryRawUnsafe(
+              "SELECT subject_id, school_id FROM pg_temp.class_invitation_probe"
+            );
+          }
+        )
+      );
+    });
+    assert.deepEqual(wrongSchoolClassSnapshot, [],
+      "An invitation digest must not resolve under a mismatched school selector.");
+
+    const wrongStudentNumberSnapshot = await runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+      return withTransactionLocalTenantContext(
+        async callback => callback(transaction),
+        classInviteHash,
+        TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationHash,
+        async inviteTx => withTransactionLocalTenantContext(
+          async callback => callback(inviteTx),
+          "school-a",
+          TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationSchoolId,
+          async schoolTx => withTransactionLocalTenantContext(
+            async callback => callback(schoolTx),
+            "A-999",
+            TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationStudentNumber,
+            async studentTx => {
+              await studentTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+              const removals = await studentTx.$queryRawUnsafe(
+                "SELECT id FROM pg_temp.class_invitation_removal_snapshot_probe"
+              );
+              const directory = await studentTx.$queryRawUnsafe(
+                "SELECT student_number FROM pg_temp.class_invitation_directory_snapshot_probe"
+              );
+              const accounts = await studentTx.$queryRawUnsafe(
+                "SELECT user_id FROM pg_temp.class_invitation_account_snapshot_probe"
+              );
+              return { removals, directory, accounts };
+            }
+          )
+        )
+      );
+    });
+    assert.deepEqual(wrongStudentNumberSnapshot, { removals: [], directory: [], accounts: [] },
+      "A mismatched student-number selector must not read another roster/account record.");
+
+    const missingStudentNumberContext = await runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+      return withTransactionLocalTenantContext(
+        async callback => callback(transaction),
+        classInviteHash,
+        TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationHash,
+        async inviteTx => withTransactionLocalTenantContext(
+          async callback => callback(inviteTx),
+          "school-a",
+          TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationSchoolId,
+          async schoolTx => {
+            await schoolTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+            return schoolTx.$queryRawUnsafe(
+              "SELECT student_number FROM pg_temp.class_invitation_directory_snapshot_probe"
+            );
+          }
+        )
+      );
+    });
+    assert.deepEqual(missingStudentNumberContext, [],
+      "Missing student-number context must fail closed for roster reads.");
 
     const classStudentCandidate = await runTransaction(async transaction => {
       await transaction.$executeRawUnsafe("SET TRANSACTION READ ONLY");
@@ -880,7 +1131,7 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
 
     const workerContextAfterCommit = await runTransaction(async transaction => {
       const [row] = await transaction.$queryRawUnsafe(
-        "SELECT current_setting($1, true) AS outbox_worker, current_setting($2, true) AS billing_worker, current_setting($3, true) AS manager_identity, current_setting($4, true) AS public_login_school, current_setting($5, true) AS invitation_hash, current_setting($6, true) AS password_reset_hash, current_setting($7, true) AS password_reset_user, current_setting($8, true) AS password_reset_school, current_setting($9, true) AS recovery_school, current_setting($10, true) AS recovery_email, current_setting($11, true) AS recovery_user, current_setting($12, true) AS class_invitation_hash, current_setting($13, true) AS class_invitation_school, current_setting($14, true) AS class_invitation_email, current_setting($15, true) AS class_invitation_user, current_setting($16, true) AS email_challenge_id, current_setting($17, true) AS email_challenge_binding",
+        "SELECT current_setting($1, true) AS outbox_worker, current_setting($2, true) AS billing_worker, current_setting($3, true) AS manager_identity, current_setting($4, true) AS public_login_school, current_setting($5, true) AS invitation_hash, current_setting($6, true) AS password_reset_hash, current_setting($7, true) AS password_reset_user, current_setting($8, true) AS password_reset_school, current_setting($9, true) AS recovery_school, current_setting($10, true) AS recovery_email, current_setting($11, true) AS recovery_user, current_setting($12, true) AS class_invitation_hash, current_setting($13, true) AS class_invitation_school, current_setting($14, true) AS class_invitation_email, current_setting($15, true) AS class_invitation_student_number, current_setting($16, true) AS class_invitation_user, current_setting($17, true) AS email_challenge_id, current_setting($18, true) AS email_challenge_binding",
         TENANT_CONTEXT_SETTING_NAMES.liveQuizOutboxWorker,
         TENANT_CONTEXT_SETTING_NAMES.tenantBillingReminderWorker,
         TENANT_CONTEXT_SETTING_NAMES.tenantManagerIdentity,
@@ -895,6 +1146,7 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
         TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationHash,
         TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationSchoolId,
         TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationEmail,
+        TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationStudentNumber,
         TENANT_CONTEXT_SETTING_NAMES.publicClassInvitationUserId,
         TENANT_CONTEXT_SETTING_NAMES.publicEmailChallengeId,
         TENANT_CONTEXT_SETTING_NAMES.publicEmailChallengeBindingHash
@@ -929,6 +1181,8 @@ test("transaction-local school context enforces synthetic RLS and clears on comm
       "Public class invitation school must not leak after commit.");
     assert.ok(workerContextAfterCommit.class_invitation_email === null || workerContextAfterCommit.class_invitation_email === "",
       "Public class invitation email must not leak after commit.");
+    assert.ok(workerContextAfterCommit.class_invitation_student_number === null || workerContextAfterCommit.class_invitation_student_number === "",
+      "Public class invitation student number must not leak after commit.");
     assert.ok(workerContextAfterCommit.class_invitation_user === null || workerContextAfterCommit.class_invitation_user === "",
       "Public class invitation user must not leak after commit.");
     assert.ok(workerContextAfterCommit.email_challenge_id === null || workerContextAfterCommit.email_challenge_id === "",
@@ -1039,5 +1293,209 @@ test("school principal row locks serialize account and school revocation", {
     await lockPool.query("DROP TABLE IF EXISTS public.saga_principal_user_probe").catch(() => {});
     await lockPool.query("DROP TABLE IF EXISTS public.saga_principal_school_probe").catch(() => {});
     await lockPool.end();
+  }
+});
+
+
+test("public Quick Check forced RLS binds roster and grade reads to school, student and consumed challenge", {
+  skip: process.env.LIVE_QUIZ_POSTGRES_INTEGRATION !== "true"
+}, async () => {
+  assert.equal(process.env.CI, "true", "This integration test is CI-only.");
+  assert.ok(process.env.DATABASE_URL, "DATABASE_URL is required.");
+  const databaseUrl = new URL(process.env.DATABASE_URL);
+  assert.ok(["127.0.0.1", "localhost"].includes(databaseUrl.hostname),
+    "Refusing to run public Quick Check RLS tests against a remote database.");
+  assert.equal(databaseUrl.pathname.slice(1), "saga_live_quiz_ci");
+
+  const pool = new Pool({ connectionString: databaseUrl.toString(), max: 1 });
+  const challengeId = "a".repeat(48);
+  const bindingHash = "b".repeat(64);
+  const otherChallengeId = "c".repeat(48);
+  const otherBindingHash = "d".repeat(64);
+
+  const runTransaction = async work => {
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      const transaction = {
+        async $queryRawUnsafe(sql, ...values) {
+          const result = await client.query(sql, values);
+          return result.rows;
+        },
+        async $executeRawUnsafe(sql, ...values) {
+          const result = await client.query(sql, values);
+          return result.rowCount;
+        }
+      };
+      const result = await work(transaction);
+      await client.query("COMMIT");
+      return result;
+    } catch (error) {
+      try { await client.query("ROLLBACK"); } catch { /* preserve original error */ }
+      throw error;
+    } finally {
+      client.release();
+    }
+  };
+
+  async function withIdentityScope(schoolId, studentNumber, operation) {
+    return runTransaction(transaction =>
+      withTransactionLocalTenantContext(
+        async callback => callback(transaction),
+        schoolId,
+        TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckSchoolId,
+        async schoolTx => withTransactionLocalTenantContext(
+          async callback => callback(schoolTx),
+          studentNumber,
+          TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckStudentNumber,
+          async scopedTx => {
+            await scopedTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+            return operation(scopedTx);
+          }
+        )
+      )
+    );
+  }
+
+  async function readGrades(schoolId, studentNumber, id, hash) {
+    return runTransaction(transaction =>
+      withTransactionLocalTenantContext(
+        async callback => callback(transaction),
+        schoolId,
+        TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckSchoolId,
+        async schoolTx => withTransactionLocalTenantContext(
+          async callback => callback(schoolTx),
+          studentNumber,
+          TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckStudentNumber,
+          async studentTx => withTransactionLocalTenantContext(
+            async callback => callback(studentTx),
+            id,
+            TENANT_CONTEXT_SETTING_NAMES.publicEmailChallengeId,
+            async challengeTx => withTransactionLocalTenantContext(
+              async callback => callback(challengeTx),
+              hash,
+              TENANT_CONTEXT_SETTING_NAMES.publicEmailChallengeBindingHash,
+              async scopedTx => {
+                await scopedTx.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+                return scopedTx.$queryRawUnsafe(
+                  "SELECT school_id, student_number, grade_label FROM pg_temp.quick_check_grade_probe ORDER BY grade_label"
+                );
+              }
+            )
+          )
+        )
+      )
+    );
+  }
+
+  try {
+    await pool.query(
+      "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = $runtime$" + runtimeRole + "$runtime$) THEN CREATE ROLE " + runtimeRole + " NOLOGIN; END IF; END $$"
+    );
+
+    await pool.query(
+      "CREATE TEMP TABLE quick_check_identity_probe (school_id text NOT NULL, student_number text NOT NULL, record_type text NOT NULL, marker text NOT NULL) ON COMMIT PRESERVE ROWS"
+    );
+    await pool.query(
+      "INSERT INTO pg_temp.quick_check_identity_probe VALUES " +
+      "('school-a', 'STUDENT-1000', 'directory', 'school-a directory'), " +
+      "('school-b', 'STUDENT-1000', 'directory', 'school-b directory'), " +
+      "('school-b', 'STUDENT-1000', 'account', 'school-b account'), " +
+      "('school-b', 'STUDENT-2000', 'directory', 'school-b other student')"
+    );
+    await pool.query("GRANT SELECT ON quick_check_identity_probe TO " + runtimeRole);
+    await pool.query("ALTER TABLE quick_check_identity_probe ENABLE ROW LEVEL SECURITY");
+    await pool.query("ALTER TABLE quick_check_identity_probe FORCE ROW LEVEL SECURITY");
+    await pool.query(
+      "CREATE POLICY quick_check_identity_scope ON quick_check_identity_probe " +
+      "USING (school_id = NULLIF(current_setting('app.current_public_quick_check_school_id', true), '') " +
+      "AND student_number = NULLIF(current_setting('app.current_public_quick_check_student_number', true), ''))"
+    );
+
+    const identityRows = await withIdentityScope("school-b", "STUDENT-1000", tx =>
+      tx.$queryRawUnsafe(
+        "SELECT school_id, student_number, record_type, marker FROM pg_temp.quick_check_identity_probe ORDER BY record_type"
+      )
+    );
+    assert.deepEqual(identityRows.map(row => row.marker), ["school-b account", "school-b directory"]);
+    assert.ok(identityRows.every(row => row.school_id === "school-b" && row.student_number === "STUDENT-1000"));
+
+    const otherStudentRows = await withIdentityScope("school-b", "STUDENT-9999", tx =>
+      tx.$queryRawUnsafe("SELECT marker FROM pg_temp.quick_check_identity_probe")
+    );
+    assert.deepEqual(otherStudentRows, [], "A different student number must not reveal directory or account data.");
+
+    const otherSchoolRows = await withIdentityScope("school-c", "STUDENT-1000", tx =>
+      tx.$queryRawUnsafe("SELECT marker FROM pg_temp.quick_check_identity_probe")
+    );
+    assert.deepEqual(otherSchoolRows, [], "An unknown school selector must fail closed.");
+
+    const missingIdentityContextRows = await runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+      return transaction.$queryRawUnsafe("SELECT marker FROM pg_temp.quick_check_identity_probe");
+    });
+    assert.deepEqual(missingIdentityContextRows, [],
+      "Missing school/student context must not reveal any Quick Check identity rows.");
+
+    await pool.query(
+      "CREATE TEMP TABLE quick_check_grade_probe (school_id text NOT NULL, student_number text NOT NULL, challenge_id text NOT NULL, binding_hash text NOT NULL, challenge_used boolean NOT NULL, grade_label text NOT NULL) ON COMMIT PRESERVE ROWS"
+    );
+    await pool.query(
+      "INSERT INTO pg_temp.quick_check_grade_probe VALUES " +
+      "($1, $2, $3, $4, true, 'correct grade'), " +
+      "('school-a', $2, $3, $4, true, 'foreign school'), " +
+      "('school-b', 'STUDENT-2000', $3, $4, true, 'foreign student'), " +
+      "('school-b', $2, $5, $4, true, 'different challenge'), " +
+      "('school-b', $2, $3, $6, true, 'different binding'), " +
+      "('school-b', $2, $3, $4, false, 'unconsumed challenge')",
+      ["school-b", "STUDENT-1000", challengeId, bindingHash, otherChallengeId, otherBindingHash]
+    );
+    await pool.query("GRANT SELECT ON quick_check_grade_probe TO " + runtimeRole);
+    await pool.query("ALTER TABLE quick_check_grade_probe ENABLE ROW LEVEL SECURITY");
+    await pool.query("ALTER TABLE quick_check_grade_probe FORCE ROW LEVEL SECURITY");
+    await pool.query(
+      "CREATE POLICY quick_check_grade_scope ON quick_check_grade_probe " +
+      "USING (school_id = NULLIF(current_setting('app.current_public_quick_check_school_id', true), '') " +
+      "AND student_number = NULLIF(current_setting('app.current_public_quick_check_student_number', true), '') " +
+      "AND challenge_id = NULLIF(current_setting('app.current_public_email_challenge_id', true), '') " +
+      "AND binding_hash = NULLIF(current_setting('app.current_public_email_challenge_binding_hash', true), '') " +
+      "AND challenge_used = true)"
+    );
+
+    const validGrades = await readGrades("school-b", "STUDENT-1000", challengeId, bindingHash);
+    assert.deepEqual(validGrades.map(row => row.grade_label), ["correct grade"],
+      "Only the selected school's student grades behind the exact consumed challenge may be visible.");
+
+    const deniedCases = [
+      ["school-c", "STUDENT-1000", challengeId, bindingHash, "wrong school"],
+      ["school-b", "STUDENT-9999", challengeId, bindingHash, "wrong student"],
+      // "e..." matches no fixture row; otherChallengeId deliberately owns one above.
+      ["school-b", "STUDENT-1000", "e".repeat(48), bindingHash, "wrong challenge ID"],
+      ["school-b", "STUDENT-1000", challengeId, "f".repeat(64), "wrong challenge binding"],
+    ];
+    for (const [schoolId, studentNumber, id, hash, label] of deniedCases) {
+      const rows = await readGrades(schoolId, studentNumber, id, hash);
+      assert.deepEqual(rows, [], label + " must not reveal grade rows.");
+    }
+    const missingGradeContextRows = await runTransaction(async transaction => {
+      await transaction.$executeRawUnsafe("SET LOCAL ROLE " + runtimeRole);
+      return transaction.$queryRawUnsafe("SELECT grade_label FROM pg_temp.quick_check_grade_probe");
+    });
+    assert.deepEqual(missingGradeContextRows, [],
+      "Missing school/student/challenge selectors must not reveal grade rows.");
+
+    const cleanup = await runTransaction(transaction => transaction.$queryRawUnsafe(
+      "SELECT current_setting($1, true) AS quick_school, current_setting($2, true) AS quick_student, " +
+      "current_setting($3, true) AS challenge_id, current_setting($4, true) AS challenge_binding",
+      TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckSchoolId,
+      TENANT_CONTEXT_SETTING_NAMES.publicQuickCheckStudentNumber,
+      TENANT_CONTEXT_SETTING_NAMES.publicEmailChallengeId,
+      TENANT_CONTEXT_SETTING_NAMES.publicEmailChallengeBindingHash
+    ));
+    for (const [key, value] of Object.entries(cleanup[0])) {
+      assert.ok(value === null || value === "", key + " must be cleared after commit.");
+    }
+  } finally {
+    await pool.end();
   }
 });

@@ -1,12 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { prisma } from "@/lib/prisma";
+import { findPublicClassInvitation, readPublicGoogleClassInvitationInitiationSnapshot } from "@/lib/tenant-context";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { hashClassJoinCode, normalizeClassJoinCode } from "@/lib/class-invite-code";
 import { createGoogleSignInOAuthUrl, CURRENT_TERMS_VERSION, GoogleSignInError } from "@/lib/google-auth";
+import { InvalidRequestBodyError, readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 
 export const runtime = "nodejs";
 
+const GOOGLE_CLASS_INVITATION_BODY_LIMIT = 4 * 1024;
 const inputSchema = z.object({
   code: z.string().trim().min(12).max(32),
   studentNumber: z.string().trim().min(1).max(40),
@@ -22,7 +24,19 @@ function responseError(message: string, code: string, status: number) {
 }
 
 export async function POST(request: Request) {
-  const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+  let body: unknown;
+  try {
+    body = await readJsonBodyLimited(request, GOOGLE_CLASS_INVITATION_BODY_LIMIT);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    if (!tooLarge && !(cause instanceof InvalidRequestBodyError)) throw cause;
+    return responseError(
+      tooLarge ? "The class invitation request is too large." : "Enter your invitation code and Student ID, then acknowledge the Privacy Notice and Terms.",
+      tooLarge ? "request-too-large" : "class-invitation-invalid",
+      tooLarge ? 413 : 400
+    );
+  }
+  const parsed = inputSchema.safeParse(body);
   if (!parsed.success) {
     return responseError("Enter your invitation code and Student ID, then acknowledge the Privacy Notice and Terms.", "class-invitation-invalid", 400);
   }
@@ -41,38 +55,28 @@ export async function POST(request: Request) {
     return responseError("Too many class invitation attempts. Please try again later.", "throttled", 429);
   }
 
-  const now = new Date();
-  const subject = await prisma.subject.findFirst({
-    where: { joinCodeHash: inviteHash, joinCodeExpiresAt: { gt: now }, gradeStatus: "DRAFT" },
-    select: {
-      id: true,
-      schoolId: true,
-      school: { select: { isActive: true, subscriptionStatus: true, subscriptionExpiresAt: true } }
-    }
-  });
+  // The hash-only lookup discovers the candidate school. The following
+  // transaction revalidates the invitation and reads the removal, directory,
+  // and account records under one exact invitation/school/student scope.
+  const invitation = await findPublicClassInvitation(inviteHash);
+  if (!invitation) {
+    return responseError("This class invitation is invalid, expired, or no longer accepting students.", "class-invitation-invalid", 404);
+  }
+  const snapshot = await readPublicGoogleClassInvitationInitiationSnapshot(
+    inviteHash,
+    invitation.schoolId,
+    studentNumber
+  );
+  const { subject, removed, directoryProfile, existingAccount } = snapshot;
   if (!subject || !subject.school.isActive || subject.school.subscriptionStatus !== "ACTIVE" ||
-      (subject.school.subscriptionExpiresAt && subject.school.subscriptionExpiresAt <= now)) {
+      (subject.school.subscriptionExpiresAt && subject.school.subscriptionExpiresAt <= new Date())) {
     return responseError("This class invitation is invalid, expired, or no longer accepting students.", "class-invitation-invalid", 404);
   }
 
-  const removed = await prisma.studentSchoolRemoval.findFirst({
-    where: { schoolId: subject.schoolId, studentNumber, restoredAt: null },
-    select: { id: true }
-  });
   if (removed) {
     return responseError("This student record was removed from the active school roster.", "student-removed", 409);
   }
 
-  const [directoryProfile, existingAccount] = await Promise.all([
-    prisma.studentDirectory.findUnique({
-      where: { schoolId_studentNumber: { schoolId: subject.schoolId, studentNumber } },
-      select: { email: true }
-    }),
-    prisma.user.findFirst({
-      where: { schoolId: subject.schoolId, studentNumber: { equals: studentNumber, mode: "insensitive" } },
-      select: { role: true, disabledAt: true, email: true, emailVerifiedAt: true }
-    })
-  ]);
   if (existingAccount && existingAccount.role !== "STUDENT") {
     return responseError("This Student ID is not registered as a student account.", "student-account-conflict", 409);
   }

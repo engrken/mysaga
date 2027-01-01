@@ -1,16 +1,30 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireTenantManager, tenantManagerIdentity } from "@/lib/auth";
+import { InvalidRequestBodyError, readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import { prisma } from "@/lib/prisma";
 
 type Context = { params: Promise<{ schoolId: string }> };
 const schema = z.object({ userId: z.string().min(1).max(100), isSchoolAdmin: z.boolean() });
+const ADMINISTRATOR_REQUEST_BODY_LIMIT = 2_048;
 
 export async function PATCH(request: Request, { params }: Context) {
   const manager = await requireTenantManager();
   if (!manager) return NextResponse.json({ error: "Platform administrator access is required." }, { status: 403 });
   const { schoolId } = await params;
-  const parsed = schema.safeParse(await request.json().catch(() => null));
+  let requestBody: unknown;
+  try {
+    requestBody = await readJsonBodyLimited(request, ADMINISTRATOR_REQUEST_BODY_LIMIT);
+  } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) {
+      return NextResponse.json({ error: "Request body exceeds the 2 KiB limit." }, { status: 413 });
+    }
+    if (error instanceof InvalidRequestBodyError) {
+      return NextResponse.json({ error: "Choose a teacher and administrator access setting." }, { status: 400 });
+    }
+    throw error;
+  }
+  const parsed = schema.safeParse(requestBody);
   if (!parsed.success) return NextResponse.json({ error: "Choose a teacher and administrator access setting." }, { status: 400 });
   const teacher = await prisma.user.findFirst({
     where: { id: parsed.data.userId, schoolId, role: "TEACHER" },

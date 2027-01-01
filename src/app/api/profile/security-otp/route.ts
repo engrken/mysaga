@@ -6,7 +6,9 @@ import { getSession } from "@/lib/auth";
 import { emailDeliveryConfigured, sendPortalEmail } from "@/lib/mailer";
 import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle } from "@/lib/rate-limit";
+import { InvalidRequestBodyError, readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 
+const PROFILE_SECURITY_OTP_BODY_LIMIT = 2_048;
 const schema = z.object({
   purpose: z.literal("PASSWORD_CHANGE"),
   currentPassword: z.string().min(1).max(100)
@@ -20,7 +22,19 @@ function maskEmail(email: string) {
 export async function POST(request: Request) {
   const user = await getSession();
   if (!user) return NextResponse.json({ error: "Sign in again to request a verification code." }, { status: 401 });
-  const parsed = schema.safeParse(await request.json().catch(() => null));
+  let body: unknown;
+  try {
+    body = await readJsonBodyLimited(request, PROFILE_SECURITY_OTP_BODY_LIMIT);
+  } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) {
+      return NextResponse.json({ error: "Request body exceeds the 2 KiB limit." }, { status: 413 });
+    }
+    if (error instanceof InvalidRequestBodyError) {
+      return NextResponse.json({ error: "Enter your current password and the required account details." }, { status: 400 });
+    }
+    throw error;
+  }
+  const parsed = schema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: "Enter your current password and the required account details." }, { status: 400 });
   }
@@ -34,14 +48,17 @@ export async function POST(request: Request) {
 
   const code = randomInt(100000, 1000000).toString();
   const codeHash = await bcrypt.hash(code, 10);
-  await prisma.$transaction(async tx => {
+  const otp = await prisma.$transaction(async tx => {
     await tx.securityOtp.deleteMany({ where: { userId: user.id, purpose, usedAt: null } });
-    await tx.securityOtp.create({ data: { userId: user.id, purpose, target, codeHash, expiresAt: new Date(Date.now() + 10 * 60 * 1000) } });
+    return tx.securityOtp.create({
+      data: { userId: user.id, purpose, target, codeHash, expiresAt: new Date(Date.now() + 10 * 60 * 1000) },
+      select: { id: true }
+    });
   });
   try {
     await sendPortalEmail({ to: target, subject: "Your SAGA verification code", text: `Your verification code to change your SAGA password is ${code}.\n\nIt expires in 10 minutes and can be used once. If you did not request this code, you can ignore this email.` });
   } catch (error) {
-    await prisma.securityOtp.deleteMany({ where: { userId: user.id, purpose, target, usedAt: null } });
+    await prisma.securityOtp.deleteMany({ where: { id: otp.id, userId: user.id, purpose, target, usedAt: null } });
     console.error("Account security OTP email failed", error);
     return NextResponse.json({ error: "We could not send the verification code. Check the mail settings or try again later." }, { status: 503 });
   }

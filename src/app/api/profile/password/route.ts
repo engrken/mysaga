@@ -5,13 +5,27 @@ import { getSession } from "@/lib/auth";
 import { sendPortalEmail } from "@/lib/mailer";
 import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle } from "@/lib/rate-limit";
+import { InvalidRequestBodyError, readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 
-const schema = z.object({ currentPassword: z.string().min(1).max(100), newPassword: z.string().min(12).max(100), code: z.string().regex(/^\d{6}$/) });
+const PROFILE_PASSWORD_CHANGE_BODY_LIMIT = 2_048;
+const schema = z.object({ currentPassword: z.string().min(1).max(100), newPassword: z.string().min(12).max(100), code: z.string().regex(/^\\d{6}$/) });
 
 export async function POST(request: Request) {
   const user = await getSession();
   if (!user) return NextResponse.json({ error: "Sign in again to change your password." }, { status: 401 });
-  const parsed = schema.safeParse(await request.json());
+  let body: unknown;
+  try {
+    body = await readJsonBodyLimited(request, PROFILE_PASSWORD_CHANGE_BODY_LIMIT);
+  } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) {
+      return NextResponse.json({ error: "Request body exceeds the 2 KiB limit." }, { status: 413 });
+    }
+    if (error instanceof InvalidRequestBodyError) {
+      return NextResponse.json({ error: "Enter your current password, a new password with at least 12 characters, and the six-digit verification code." }, { status: 400 });
+    }
+    throw error;
+  }
+  const parsed = schema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "Enter your current password, a new password with at least 12 characters, and the six-digit verification code." }, { status: 400 });
   const throttle = await checkAuthThrottle(request, `profile-password-change:${user.id}`, 5);
   if (!throttle.allowed) return NextResponse.json({ error: "Too many password change attempts. Try again in 15 minutes." }, { status: 429 });

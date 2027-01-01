@@ -28,7 +28,8 @@ test("manual verification requires a manager password and explicit school-record
   assert.match(component, /confirmedSchoolRecord: true/);
   assert.match(route, /kind: z\.literal\("VERIFY_MANUALLY"\)/);
   assert.match(route, /confirmedSchoolRecord: z\.literal\(true\)/);
-  assert.match(route, /bcrypt\.compare\(input\.currentPassword, credentials\.passwordHash\)/);
+  assert.match(route, /withConfirmedRosterAdminTransaction/);
+  assert.match(route, /bcrypt\.compare\(currentPassword, actor\.passwordHash\)/);
   assert.match(route, /role: "STUDENT", updatedAt: new Date\(input\.updatedAt\)/);
   assert.match(route, /emailVerifiedAt: now, emailIdentityChangedAt: now/);
   assert.match(route, /manually verified student email after school-record confirmation/);
@@ -63,6 +64,12 @@ test("tenant managers can create a student portal account and send a secure acti
   assert.match(action, /currentPassword: password/);
   assert.match(action, /confirmedSchoolRecord: true/);
   assert.match(provisionRoute, /requireSchoolAdmin/);
+  assert.match(provisionRoute, /PORTAL_ACCOUNT_REQUEST_BODY_LIMIT = 2_048/);
+  assert.match(provisionRoute, /readJsonBodyLimited\(request, PORTAL_ACCOUNT_REQUEST_BODY_LIMIT\)/);
+  assert.match(provisionRoute, /RequestBodyTooLargeError/);
+  assert.match(provisionRoute, /InvalidRequestBodyError/);
+  assert.match(provisionRoute, /status: 413/);
+  assert.doesNotMatch(provisionRoute, /request\.json\(\)/);
   assert.match(provisionRoute, /bcrypt\.compare/);
   assert.match(provisionRoute, /emailDeliveryConfigured/);
   assert.match(provisionRoute, /temporaryPasswordHash/);
@@ -81,6 +88,16 @@ test("tenant managers can create a student portal account and send a secure acti
   assert.match(resetPage, /Activate student account/);
 });
 
+
+test("tenant-manager administrator mutations bound request bodies before parsing", () => {
+  const route = read("src/app/api/tenant-management/schools/[schoolId]/administrators/route.ts");
+  assert.match(route, /ADMINISTRATOR_REQUEST_BODY_LIMIT = 2_048/);
+  assert.match(route, /readJsonBodyLimited\(request, ADMINISTRATOR_REQUEST_BODY_LIMIT\)/);
+  assert.match(route, /RequestBodyTooLargeError/);
+  assert.match(route, /InvalidRequestBodyError/);
+  assert.match(route, /status: 413/);
+  assert.doesNotMatch(route, /request\.json\(\)/);
+});
 
 test("school-level student removal is reversible, audited, and preserves academic history", () => {
   const schema = read("prisma/schema.prisma");
@@ -109,8 +126,8 @@ test("school-level student removal is reversible, audited, and preserves academi
   assert.match(removal, /export async function POST/);
   assert.match(removal, /export async function PATCH/);
   assert.match(removal, /studentSchoolRemoval\.upsert/);
-  assert.match(removal, /restoredAt:null/);
-  assert.match(removal, /emailVerifiedAt:null/);
+  assert.ok(removal.includes("restoredAt: null"));
+  assert.ok(removal.includes("emailVerifiedAt: null"));
   assert.match(removal, /passwordResetToken\.deleteMany/);
   assert.match(removal, /manually removed student from active school roster/);
   assert.match(roster, /RESTORE_REQUIRES_EMAIL_OTP/);
@@ -130,9 +147,42 @@ test("school-level student removal is reversible, audited, and preserves academi
 
   const removalDirectoryLock = removal.indexOf('FROM "StudentDirectory"');
   const removalStateCheck = removal.indexOf("studentSchoolRemoval.findUnique");
-  const removalUserLock = removal.indexOf('FROM "User"');
-  assert.ok(removalDirectoryLock >= 0 && removalStateCheck > removalDirectoryLock && removalUserLock > removalStateCheck,
-    "Roster removal must lock StudentDirectory, recheck archive state, then read/lock the User row.");
+  const removalStudentUserLock = removal.indexOf(`AND "role" = 'STUDENT'`);
+  assert.ok(
+    removalDirectoryLock >= 0 &&
+    removalStateCheck > removalDirectoryLock &&
+    removalStudentUserLock > removalStateCheck,
+    "Roster removal must lock StudentDirectory, recheck archive state, then read/lock the student User row."
+  );
+});
+
+test("student removal and restoration revalidate administrators and bound request bodies", () => {
+  const removal = read("src/app/api/tenant-management/schools/[schoolId]/student-removals/route.ts");
+
+  assert.match(removal, /STUDENT_REMOVAL_REQUEST_BODY_LIMIT = 8 \* 1024/);
+  assert.match(removal, /readJsonBodyLimited\(request, STUDENT_REMOVAL_REQUEST_BODY_LIMIT\)/);
+  assert.match(removal, /RequestBodyTooLargeError/);
+  assert.match(removal, /status: 413/);
+  assert.match(removal, /InvalidRequestBodyError/);
+  assert.doesNotMatch(removal, /request\.json\(\)/);
+
+  assert.match(removal, /withConfirmedAdminTransaction/);
+  assert.equal((removal.match(/withConfirmedAdminTransaction\(/g) || []).length, 2);
+  assert.match(removal, /withSchoolPrincipalContextTransaction/);
+  assert.match(removal, /isSchoolAdmin: true/);
+  assert.match(removal, /bcrypt\.compare\(currentPassword, passwordHash\)/);
+  assert.match(removal, /configuredTenantManagerEmail\(\)/);
+  assert.match(removal, /FOR SHARE/);
+  assert.match(removal, /SCHOOL_ADMIN_ACCESS_REVOKED/);
+  assert.match(removal, /TENANT_MANAGER_ACCESS_REVOKED/);
+  assert.match(removal, /SchoolPrincipalContextError/);
+  assert.doesNotMatch(removal, /prisma\.user\.findUnique/);
+
+  const archiveTransaction = removal.indexOf("const result = await withConfirmedAdminTransaction(");
+  const throttleClear = removal.indexOf("await clearAuthThrottle(throttle.key)", archiveTransaction);
+  const driveCleanup = removal.indexOf("const cleanup = await reconcileGoogleDrivePermissionEntitlements", archiveTransaction);
+  assert.ok(archiveTransaction >= 0 && throttleClear > archiveTransaction && driveCleanup > throttleClear,
+    "Drive entitlement reconciliation must remain post-commit, after successful administrator/password verification.");
 });
 
 
@@ -143,4 +193,105 @@ test("a manually verified student can sign in despite a stale pre-verification O
   assert.match(login, /if \(requiresFreshEmailVerification\) \{/);
   assert.doesNotMatch(login, /!user\.emailVerifiedAt \|\| manager \|\| challengeId/);
   assert.match(login, /await createSession\(user, manager\)/);
+});
+
+
+test("tenant roster PATCH bounds requests and revalidates the administrator in the mutation transaction", () => {
+  const route = read("src/app/api/tenant-management/schools/[schoolId]/[roster]/route.ts");
+
+  assert.match(route, /ROSTER_MUTATION_BODY_LIMIT = 2_048/);
+  assert.match(route, /readJsonBodyLimited\(request, ROSTER_MUTATION_BODY_LIMIT\)/);
+  assert.match(route, /RequestBodyTooLargeError/);
+  assert.match(route, /InvalidRequestBodyError/);
+  assert.match(route, /status: 413/);
+  assert.doesNotMatch(route, /request\.json\(\)/);
+
+  assert.match(route, /withConfirmedRosterAdminTransaction/);
+  assert.match(route, /withSchoolPrincipalContextTransaction/);
+  assert.match(route, /isSchoolAdmin: true/);
+  assert.match(route, /SCHOOL_ADMIN_ACCESS_REVOKED/);
+  assert.match(route, /TENANT_MANAGER_ACCESS_REVOKED/);
+  assert.match(route, /configuredTenantManagerEmail\(\)/);
+  assert.match(route, /FOR SHARE/);
+  assert.match(route, /bcrypt\.compare\(currentPassword, actor\.passwordHash\)/);
+  assert.doesNotMatch(route, /const credentials = await prisma\.user\.findUnique/);
+
+  const transactionStart = route.indexOf("const result = await withConfirmedRosterAdminTransaction(");
+  const studentAdvisoryLock = route.indexOf("pg_advisory_xact_lock", transactionStart);
+  const classOnlyBranch = route.indexOf('if (input.kind === "CLASS_ONLY")', transactionStart);
+  const directoryBranch = route.indexOf('if (input.kind === "DIRECTORY")', transactionStart);
+  const throttleClear = route.indexOf("await clearAuthThrottle(throttle.key)", transactionStart);
+  const staleResult = route.indexOf("if (!result)", transactionStart);
+  assert.ok(
+    transactionStart >= 0 &&
+    studentAdvisoryLock > transactionStart &&
+    classOnlyBranch > studentAdvisoryLock &&
+    directoryBranch > studentAdvisoryLock &&
+    throttleClear > transactionStart &&
+    staleResult > throttleClear,
+    "Student mutations and authentication-throttle clearing must occur after transactional authorization and commit."
+  );
+  const classOnlyDirectoryLock = route.indexOf('FROM "StudentDirectory"', classOnlyBranch);
+  const classOnlyRemovalLock = route.indexOf('FROM "StudentSchoolRemoval"', classOnlyDirectoryLock);
+  const classOnlyUserLock = route.indexOf('FROM "User"', classOnlyRemovalLock);
+  const classOnlyCreate = route.indexOf("tx.studentDirectory.create", classOnlyUserLock);
+  assert.ok(classOnlyDirectoryLock > classOnlyBranch && classOnlyRemovalLock > classOnlyDirectoryLock &&
+    classOnlyUserLock > classOnlyRemovalLock && classOnlyCreate > classOnlyUserLock,
+    "Class-only registration must lock StudentDirectory, StudentSchoolRemoval, then User before creating the directory record.");
+
+  const directoryTargetLock = route.indexOf('FROM "StudentDirectory"', directoryBranch);
+  const directoryRemovalLock = route.indexOf('FROM "StudentSchoolRemoval"', directoryTargetLock);
+  const directoryUserLock = route.indexOf('FROM "User"', directoryRemovalLock);
+  const directoryUpdate = route.indexOf("tx.studentDirectory.update", directoryUserLock);
+  assert.ok(directoryTargetLock > directoryBranch && directoryRemovalLock > directoryTargetLock &&
+    directoryUserLock > directoryRemovalLock && directoryUpdate > directoryUserLock,
+    "Directory edits must keep the same directory/removal/User lock order.");
+
+  const manualBranch = route.indexOf('if (input.kind === "VERIFY_MANUALLY")', transactionStart);
+  const manualDirectoryLock = route.indexOf('FROM "StudentDirectory"', manualBranch);
+  const manualRemovalLock = route.indexOf('FROM "StudentSchoolRemoval"', manualDirectoryLock);
+  const manualUserUpdate = route.indexOf("tx.user.updateMany", manualRemovalLock);
+  assert.ok(manualDirectoryLock > manualBranch && manualRemovalLock > manualDirectoryLock && manualUserUpdate > manualRemovalLock,
+    "Manual verification must lock directory/removal rows before changing the student User.");
+
+  const accountBranch = route.indexOf("const account = await tx.user.findUnique", directoryBranch);
+  const accountDirectoryLock = route.indexOf('FROM "StudentDirectory"', accountBranch);
+  const accountRemovalLock = route.indexOf('FROM "StudentSchoolRemoval"', accountDirectoryLock);
+  const accountUserUpdate = route.indexOf("tx.user.updateMany", accountRemovalLock);
+  assert.ok(accountBranch > directoryBranch && accountDirectoryLock > accountBranch &&
+    accountRemovalLock > accountDirectoryLock && accountUserUpdate > accountRemovalLock,
+    "Student account edits must lock directory/removal rows before changing the User.");
+
+  assert.ok(route.includes("\"student-directory-import:\" + schoolId"));
+  assert.match(route, /STUDENT_ARCHIVED/);
+  assert.match(route, /tx\.auditEvent\.create/);
+});
+
+test("tenant roster GET reads all roster data in a revalidated school transaction", () => {
+  const route = read("src/app/api/tenant-management/schools/[schoolId]/[roster]/route.ts");
+  const start = route.indexOf("export async function GET");
+  const end = route.indexOf("const changeDetails", start);
+  assert.ok(start >= 0 && end > start, "GET handler should end before the roster mutation schema.");
+  const getRoute = route.slice(start, end);
+
+  assert.ok(getRoute.includes("requireSchoolAdmin(schoolId)"));
+  assert.ok(getRoute.includes("withRosterReadAdminTransaction"));
+  assert.ok(!getRoute.includes("prisma."));
+  assert.ok(!getRoute.includes("tenantManagerIdentity"));
+
+  assert.ok(route.includes("withSchoolPrincipalContextTransaction"));
+  assert.ok(route.includes("isSchoolAdmin: true"));
+  assert.ok(route.includes("TENANT_MANAGER_ACCESS_REVOKED"));
+  assert.ok(route.includes("configuredTenantManagerEmail()"));
+  assert.ok(route.includes("FOR SHARE"));
+  assert.ok(route.includes("function rosterReadAuthorizationFailure"));
+  assert.ok(route.includes("function isProtectedRosterTenantManager"));
+
+  assert.ok(getRoute.includes("transaction.user.findMany"));
+  assert.ok(getRoute.includes("transaction.$queryRaw"));
+  assert.ok(getRoute.includes("isProtectedRosterTenantManager(transaction, account)"));
+  assert.ok(getRoute.includes("filterOptions"));
+  assert.ok(getRoute.includes("students: sortedRows.slice"));
+  assert.ok(getRoute.includes("teachers, hasMore: accounts.length > pageSize"));
+  assert.ok(getRoute.includes("sortRosterBySurname"));
 });

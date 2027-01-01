@@ -1,20 +1,36 @@
 import { NextResponse } from "next/server";
+import { Prisma } from "@/generated/prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle } from "@/lib/rate-limit";
-import { consumeEmailChallenge, emailVerificationFields, issueEmailChallenge, opaqueChallengeId } from "@/lib/email-verification";
+import { consumeEmailChallenge, emailChallengeBindingHash, emailVerificationFields, issueEmailChallenge, opaqueChallengeId } from "@/lib/email-verification";
 import { emailDeliveryConfigured } from "@/lib/mailer";
 import { calculateCategoryPercent, calculateGradeBreakdown, equivalentFromBands } from "@/lib/grades";
+import { readPublicQuickCheckIdentitySnapshot, withPublicQuickCheckContextInTransaction } from "@/lib/tenant-context";
+import { InvalidRequestBodyError, readJsonBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
+
+const QUICK_CHECK_BODY_LIMIT = 4 * 1024;
 
 const schema = z.object({
-  schoolId: z.string().min(1),
+  schoolId: z.string().trim().min(1).max(255),
   studentNumber: z.string().trim().min(4).max(40),
   email: z.string().trim().email().max(200),
   ...emailVerificationFields
 });
 
 export async function POST(request: Request) {
-  const parsed = schema.safeParse(await request.json().catch(() => null));
+  let body: unknown;
+  try {
+    body = await readJsonBodyLimited(request, QUICK_CHECK_BODY_LIMIT);
+  } catch (cause) {
+    const tooLarge = cause instanceof RequestBodyTooLargeError;
+    if (!tooLarge && !(cause instanceof InvalidRequestBodyError)) throw cause;
+    return NextResponse.json(
+      { error: tooLarge ? "The Quick Check request is too large." : "Enter a valid student ID and email address." },
+      { status: tooLarge ? 413 : 400, headers: { "Cache-Control": "no-store" } }
+    );
+  }
+  const parsed = schema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "Enter a valid student ID and email address." }, { status: 400 });
   const schoolId = parsed.data.schoolId;
   const studentNumber = parsed.data.studentNumber.toUpperCase();
@@ -26,15 +42,7 @@ export async function POST(request: Request) {
   const networkThrottle = await checkAuthThrottle(request, `quick-check:${phase}:network`, 25);
   if (!throttle.allowed || !networkThrottle.allowed) return NextResponse.json({ error: "Too many quick-check attempts. Try again in 15 minutes." }, { status: 429 });
 
-  const removed = await prisma.studentSchoolRemoval.findFirst({
-    where: { schoolId, studentNumber, restoredAt: null },
-    select: { id: true }
-  });
-  const profile = removed ? null : await prisma.studentDirectory.findUnique({ where: { schoolId_studentNumber: { schoolId, studentNumber } } });
-  const existingAccount = profile ? await prisma.user.findFirst({
-    where: { schoolId, role: "STUDENT", studentNumber: profile.studentNumber },
-    select: { email: true, emailVerifiedAt: true, emailIdentityChangedAt: true }
-  }) : null;
+  const { profile, existingAccount } = await readPublicQuickCheckIdentitySnapshot(schoolId, studentNumber);
   const binding = ["quick-check", schoolId, studentNumber, email];
   if (existingAccount?.emailIdentityChangedAt) binding.push(existingAccount.emailIdentityChangedAt.toISOString());
   const allowedEmail = existingAccount
@@ -53,21 +61,98 @@ export async function POST(request: Request) {
   if (!profile || !matches) {
     return NextResponse.json({ error: "The verification code is invalid, expired, or already used." }, { status: 400 });
   }
-  const challengeAccepted = await prisma.$transaction(
-    tx => consumeEmailChallenge(tx, binding, challengeId!, code!)
+  const bindingHash = emailChallengeBindingHash(binding);
+  const verification = await prisma.$transaction(async tx =>
+    withPublicQuickCheckContextInTransaction(
+      tx,
+      {
+        schoolId,
+        studentNumber: profile.studentNumber,
+        challengeId: challengeId!,
+        bindingHash
+      },
+      async scopedTx => {
+        // Re-read the roster and account after binding the OTP. This closes the
+        // gap where identity data changes after the read-only preflight snapshot.
+        const currentRemoval = await scopedTx.studentSchoolRemoval.findFirst({
+          where: { schoolId, studentNumber: profile.studentNumber, restoredAt: null },
+          select: { id: true }
+        });
+        if (currentRemoval) {
+          return { accepted: false as const, enrollments: [], fullName: null, accountExists: false };
+        }
+
+        const currentProfile = await scopedTx.studentDirectory.findUnique({
+          where: {
+            schoolId_studentNumber: {
+              schoolId,
+              studentNumber: profile.studentNumber
+            }
+          },
+          select: { studentNumber: true, fullName: true, email: true }
+        });
+        if (!currentProfile) {
+          return { accepted: false as const, enrollments: [], fullName: null, accountExists: false };
+        }
+
+        const currentAccount = await scopedTx.user.findFirst({
+          where: {
+            schoolId,
+            role: "STUDENT",
+            studentNumber: currentProfile.studentNumber
+          },
+          select: { email: true, emailVerifiedAt: true, emailIdentityChangedAt: true }
+        });
+        const currentBinding = ["quick-check", schoolId, studentNumber, email];
+        if (currentAccount?.emailIdentityChangedAt) {
+          currentBinding.push(currentAccount.emailIdentityChangedAt.toISOString());
+        }
+        const currentAllowedEmail = currentAccount
+          ? (currentAccount.emailVerifiedAt ? currentAccount.email : null)
+          : currentProfile.email;
+        if (currentAllowedEmail?.toLowerCase() !== email ||
+            emailChallengeBindingHash(currentBinding) !== bindingHash) {
+          return { accepted: false as const, enrollments: [], fullName: null, accountExists: false };
+        }
+
+        const accepted = await consumeEmailChallenge(scopedTx, currentBinding, challengeId!, code!);
+        if (!accepted) {
+          return { accepted: false as const, enrollments: [], fullName: null, accountExists: false };
+        }
+        const consumed = await scopedTx.emailVerificationChallenge.findFirst({
+          where: { id: challengeId!, bindingHash, usedAt: { not: null } },
+          select: { id: true }
+        });
+        if (!consumed) {
+          return { accepted: false as const, enrollments: [], fullName: null, accountExists: false };
+        }
+
+        const enrollments = await scopedTx.enrollment.findMany({
+          where: { studentNumber: currentProfile.studentNumber, subject: { schoolId, isPublished: true } },
+          include: { subject: { include: {
+            teacher: { select: { fullName: true } }, gradeBands: true,
+            categories: { orderBy: { sortOrder: "asc" }, include: { assessments: { orderBy: { createdAt: "asc" }, include: { scores: { where: { enrollment: { studentNumber: currentProfile.studentNumber } }, select: { enrollmentId: true, points: true, remark: true } } } } } }
+          } } },
+          orderBy: [{ subject: { academicYear: "desc" } }, { subject: { code: "asc" } }]
+        });
+        return {
+          accepted: true as const,
+          enrollments,
+          fullName: currentProfile.fullName,
+          accountExists: Boolean(currentAccount)
+        };
+      }
+    ),
+    {
+      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+      maxWait: 10_000,
+      timeout: 30_000
+    }
   );
-  if (!challengeAccepted) {
+  if (!verification.accepted) {
     return NextResponse.json({ error: "The verification code is invalid, expired, or already used." }, { status: 400 });
   }
-
-  const enrollments = await prisma.enrollment.findMany({
-    where: { studentNumber: profile.studentNumber, subject: { schoolId, isPublished: true } },
-    include: { subject: { include: {
-      teacher: { select: { fullName: true } }, gradeBands: true,
-      categories: { orderBy: { sortOrder: "asc" }, include: { assessments: { orderBy: { createdAt: "asc" }, include: { scores: { where: { enrollment: { studentNumber: profile.studentNumber } }, select: { enrollmentId: true, points: true, remark: true } } } } } }
-    } } },
-    orderBy: [{ subject: { academicYear: "desc" } }, { subject: { code: "asc" } }]
-  });
+  const enrollments = verification.enrollments;
 
   const grades = enrollments.map(enrollment => {
     const { subject } = enrollment;
@@ -93,5 +178,5 @@ export async function POST(request: Request) {
       })
     };
   });
-  return NextResponse.json({ student: { fullName: profile.fullName }, accountExists: !!existingAccount, schoolId, grades }, { headers: { "Cache-Control": "no-store" } });
+  return NextResponse.json({ student: { fullName: verification.fullName }, accountExists: verification.accountExists, schoolId, grades }, { headers: { "Cache-Control": "no-store" } });
 }

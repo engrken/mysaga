@@ -3,6 +3,7 @@ export const TENANT_CONTEXT_SETTING_NAMES = Object.freeze({
   organization: "app.current_organization_id",
   liveQuizOutboxWorker: "app.current_live_quiz_outbox_worker",
   tenantBillingReminderWorker: "app.current_tenant_billing_reminder_worker",
+  emailChallengeCleanupWorker: "app.current_email_challenge_cleanup_worker",
   tenantManagerIdentity: "app.current_tenant_manager_identity",
   publicLoginSchool: "app.current_public_login_school_id",
   publicTenantInvitationHash: "app.current_public_tenant_invitation_hash",
@@ -18,7 +19,9 @@ export const TENANT_CONTEXT_SETTING_NAMES = Object.freeze({
   publicClassInvitationStudentNumber: "app.current_public_class_invitation_student_number",
   publicClassInvitationUserId: "app.current_public_class_invitation_user_id",
   publicEmailChallengeId: "app.current_public_email_challenge_id",
-  publicEmailChallengeBindingHash: "app.current_public_email_challenge_binding_hash"
+  publicEmailChallengeBindingHash: "app.current_public_email_challenge_binding_hash",
+  publicQuickCheckSchoolId: "app.current_public_quick_check_school_id",
+  publicQuickCheckStudentNumber: "app.current_public_quick_check_student_number"
 } as const);
 
 export type TenantContextSettingName =

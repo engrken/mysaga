@@ -285,11 +285,7 @@ function addAttachmentReference(fileMap, folderMap, unresolvedReferences, row, r
   });
 }
 
-async function readInventory(prisma, schoolId, maxFiles) {
-  return prisma.$transaction(async (tx) => {
-    // This must be the first statement in the transaction. PostgreSQL rejects writes afterwards.
-    await tx.$executeRawUnsafe("SET TRANSACTION READ ONLY");
-
+export async function readInventoryFromTransaction(tx, schoolId, maxFiles) {
     const take = Math.max(maxFiles, MAX_FOLDERS) + 1;
     const unresolvedReferences = [];
     const [
@@ -640,8 +636,16 @@ async function readInventory(prisma, schoolId, maxFiles) {
         legacySubmissionLinks.length > maxFiles ||
         ledgerRows.length > maxFiles * 20
     };
+
+}
+
+async function readInventory(prisma, schoolId, maxFiles) {
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+    return readInventoryFromTransaction(tx, schoolId, maxFiles);
   }, { maxWait: 5_000, timeout: 15_000 });
 }
+
 
 async function listAllPermissions(accessToken, fileId) {
   const permissions = [];
@@ -875,7 +879,7 @@ async function mapWithConcurrency(items, concurrency, callback) {
 
 
 
-export async function runGoogleDrivePermissionAudit(prisma, schoolId, rawMaxFiles = 6) {
+export async function runGoogleDrivePermissionAuditFromInventory(inventory, schoolId, rawMaxFiles = 6) {
   if (typeof schoolId !== "string" || !schoolId.trim() || schoolId.length > 100) {
     throw new Error("A valid school ID is required.");
   }
@@ -883,7 +887,6 @@ export async function runGoogleDrivePermissionAudit(prisma, schoolId, rawMaxFile
     throw new Error("The requested audit limit is invalid.");
   }
 
-  const inventory = await readInventory(prisma, schoolId, rawMaxFiles);
   const connectionMaps = {
     teachers: new Map(inventory.teacherConnections.map((connection) => [connection.teacherId, connection])),
     students: new Map(inventory.studentConnections.map((connection) => [connection.studentId, connection])),
@@ -1016,4 +1019,15 @@ export async function runGoogleDrivePermissionAudit(prisma, schoolId, rawMaxFile
     };
 
   return report;
+}
+
+export async function runGoogleDrivePermissionAudit(prisma, schoolId, rawMaxFiles = 6) {
+  if (typeof schoolId !== "string" || !schoolId.trim() || schoolId.length > 100) {
+    throw new Error("A valid school ID is required.");
+  }
+  if (!Number.isInteger(rawMaxFiles) || rawMaxFiles < 1 || rawMaxFiles > MAX_FILES) {
+    throw new Error("The requested audit limit is invalid.");
+  }
+  const inventory = await readInventory(prisma, schoolId, rawMaxFiles);
+  return runGoogleDrivePermissionAuditFromInventory(inventory, schoolId, rawMaxFiles);
 }
