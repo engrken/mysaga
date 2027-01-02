@@ -1,11 +1,11 @@
 import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { NextResponse } from "next/server";
-import { findClassChatAccess } from "@/lib/class-chat-access";
+import { findClassChatAccess, findClassChatSubjectInTransaction } from "@/lib/class-chat-access";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { isAllowedClassChatMimeType } from "@/lib/class-chat-files";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { withPortalFileDeliveryTelemetry } from "@/lib/portal-performance";
 
 export const runtime = "nodejs";
@@ -25,15 +25,35 @@ export async function GET(request: Request, context: { params: Promise<{ subject
   if (!throttle.allowed) return json("Too many file requests. Please try again shortly.", 429);
 
   const inlineRequested = new URL(request.url).searchParams.get("inline") === "1";
-  const message = await telemetry.measureStage("lookup", () => prisma.classChatMessage.findFirst({
-    where: { id: messageId, subjectId, fileKey: { not: null }, fileName: { not: null } },
-    select: { fileKey: true, fileName: true, mimeType: true }
-  }));
-  if (!message?.fileKey || !message.fileName ||
-      !message.fileKey.startsWith(`class-chat-messages/${subjectId}/`) ||
-      message.fileKey.includes("..") || message.fileKey.includes("\\")) {
-    return json("File not found.", 404);
-  }
+  const message = await telemetry.measureStage("lookup", () =>
+    withSchoolPrincipalContextTransaction({
+      id: access.user.id,
+      schoolId: access.user.schoolId,
+      role: access.user.role,
+      isDemo: access.user.isDemo
+    }, async tx => {
+      const subject = await findClassChatSubjectInTransaction(tx, access.user, subjectId);
+      if (!subject) return null;
+      const loaded = await tx.classChatMessage.findFirst({
+        where: { id: messageId, subjectId: subject.id, fileKey: { not: null }, fileName: { not: null } },
+        select: { fileKey: true, fileName: true, mimeType: true }
+      });
+      if (!loaded?.fileKey || !loaded.fileName ||
+          !loaded.fileKey.startsWith(`class-chat-messages/${subjectId}/`) ||
+          loaded.fileKey.includes("..") || loaded.fileKey.includes("\\")) {
+        return null;
+      }
+      return {
+        fileKey: loaded.fileKey!,
+        fileName: loaded.fileName!,
+        mimeType: loaded.mimeType
+      };
+    }).catch(cause => {
+      if (cause instanceof SchoolPrincipalContextError) return null;
+      throw cause;
+    })
+  );
+  if (!message) return json("File not found.", 404);
   try {
     const safeName = sanitizeR2FileName(message.fileName);
     const inlineSafe = inlineRequested && isAllowedClassChatMimeType(message.mimeType) && /^(image|audio|video)\//.test(message.mimeType || "");

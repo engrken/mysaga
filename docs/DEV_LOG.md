@@ -28,6 +28,17 @@
 - Provider token exchange and userinfo HTTP calls remain outside database transactions; token persistence occurs only after verified email/Drive scope and the final transaction-bound account check.
 - Added source regression coverage for preflight → provider exchange → final principal transaction → connection upsert ordering and for the roster/school/advisory-lock requirements.
 - This branch's User schema predates PR #416's `sessionVersion` column, so OAuth state generation revocation still requires ordered integration of #416 before claiming end-to-end generation binding. No test, build, Neon/Production DB operation, Google provider grant, deployment or merge was performed.
+## 2027-01-01 — Partial R2 cleanup failure reporting
+
+- Changed partial R2 deletion failures to set a non-zero process exit status while preserving the detailed partial-result report; added a source-contract regression and documented the operator response. No R2 operation or test execution was performed.
+
+## 2027-01-01 — R2 orphan apply bound to a reviewed candidate inventory
+
+- Added an order-independent, versioned SHA-256 digest for the complete orphan-candidate key set. Dry-run reports the digest without exposing object keys or student/tenant file paths.
+- Apply mode now requires `--confirm-candidate-digest` from a reviewed dry run, rescans the inventory, and aborts before the first R2 delete when the candidate-set digest differs. The digest covers all candidates even when the apply batch is capped; each later batch requires a fresh dry-run review.
+- Preserved the seven-day minimum age, prefix allowlist, dedicated read-only maintenance role, exact bucket and paused-upload confirmations, bounded batch, and immediate per-object reference recheck. The cross-service race still requires the documented no-upload-writes maintenance window.
+- Added a source-contract regression for the digest and pre-delete guard. No test/build/Actions run, SAGA Neon access, R2 listing/deletion, environment/credential change, merge or deployment was performed; consolidated validation remains pending.
+
 ## 2026-12-31 — R2 conditional-delete capability boundary recorded
 
 - Checked Cloudflare's current R2 S3 conditional-operation matrix against AWS S3 DeleteObject documentation.
@@ -3783,3 +3794,73 @@ The synthetic Google class-invitation RLS fixture now binds invitation hash + sc
 - Removes rows expired for more than 24 hours, 500 per transaction, at most 5,000 per run.
 - Uses its own transaction marker `app.current_email_challenge_cleanup_worker`; a future RLS policy must allow it to read and delete expired rows only.
 - Not deployed. No migration or Production data change.
+## 2026-12-26 — LMS Content Canvas image authorization and cleanup (source/CI only)
+
+- Moved teacher-owned class lookup and Draft-grade-state preflight for Content Canvas image upload URLs into a verified teacher school-principal transaction.
+- Moved Content Canvas pending-image cleanup's class ownership check and both saved-reference checks (LMS lesson attachments and class-activity attachments) into one verified teacher transaction.
+- R2 `HEAD`, `PUT` URL signing and object deletion all remain outside the database transactions. The provider path still rejects an already-used object key, and saved-content references still prevent deletion.
+- Preserved the explicit demo-account denial, Activities read-only upload gate, 5 MB maximum, supported image MIME types, upload headers, ten-minute URL lifetime and existing telemetry.
+- Added regression contracts for the transaction-client class/reference queries, absence of root Prisma calls, and post-commit R2 deletion.
+- Source/CI only: no Production database, schema/RLS/grant, Neon resource, R2 object, Drive permission, environment/secret, merge or deployment change was performed.
+## 2026-12-26 — Private Content Canvas image retrieval tenant scope (source/CI only)
+
+- Moved saved LMS lesson image lookup, saved activity image lookup, prerequisite lesson-progress verification and student enrollment checks into one verified teacher/student school-principal transaction.
+- Moved unsaved teacher-preview class ownership and Draft-grade-state lookup into that same principal transaction. Object keys remain derived server-side from class, teacher, image ID and purpose; client-supplied object keys are never used.
+- Kept R2 HeadObject/GetObject reads outside the database transaction and preserved private/no-store, nosniff, same-origin, restrictive CSP and inline image response headers.
+- Preserved the old/no-purpose fallback between lesson and activity attachments, explicit purpose handling, the 5 MB and image MIME checks, locked-lesson/prerequisite behavior and existing sanitized file-delivery telemetry.
+- Added regression contracts for transaction-client reads, no root Prisma access, and post-commit provider retrieval.
+## 2026-12-26 — Class Chat message and attachment tenant scope (source/CI only)
+
+- Added a transaction-aware Class Chat subject membership resolver for teacher ownership and same-school student enrollment (including the existing student-number compatibility path).
+- Moved Class Chat message pagination, cursor validation, read-receipt upsert, and message creation into verified principal transactions; membership is rechecked in the same transaction as each dependent read/write.
+- Moved pending attachment cleanup's class membership and sent-message linkage checks into one principal transaction. R2 DeleteObject runs only after commit and remains blocked for an attachment already linked to a sent message.
+- Moved attachment metadata lookup and access authorization into a principal transaction; R2 presigning remains post-commit. The existing upload-URL flow continues to delegate class authorization to the verified access helper and signs only after it returns.
+- Added a dedicated Learning Workspace regression step for Class Chat tenant-context source contracts. No provider operation is executed while the database transaction is open.
+- Source/CI only: no Production database, schema/RLS/grant, Neon resource, R2 object, secret/environment, merge or deployment change was performed.
+## 2026-12-26 — Class Chat Space and Portal Chat listing tenant scope (source/CI only)
+
+- Moved teacher Class Chat class/roster/membership summary reads, Google Chat connection lookup, and URI persistence into verified teacher school-principal transactions.
+- Moved student Class Chat enrollment/space summary reads into verified student school-principal transactions using the exact student account or existing same-school student-number enrollment identity.
+- Preserved legacy Google Chat Space URI resolution as a best-effort provider call outside database transactions. A returned URI is accepted only for the approved Google Chat/ Gmail hostnames, then persisted using a new principal transaction that rechecks the exact Space, subject, school and teacher ownership.
+- Moved teacher/student Portal Chat class summary reads, latest-message metadata and read-receipt aggregation into school-principal transactions.
+- Added dedicated source regression assertions for both listing endpoints and extended Learning Workspace and Class Messenger validation workflows.
+- No Google Chat provider permissions, OAuth scopes, Google Chat membership or external Space settings were changed. Source/CI only: no Production DB, RLS/grant, Neon resource, provider credential, merge or deployment change.
+
+## 2027-01-01 — SAGA R2 cleanup confirmation scope tightened
+
+- Bound the versioned orphan-candidate digest to the complete candidate inventory plus the exact bucket, minimum-age threshold, and maximum deletion batch. This prevents an apply run from reusing a reviewed digest with a larger deletion cap or altered cleanup scope.
+- Added a pure regression proving that changes to the bucket, age threshold, batch cap, candidate count, or key-set accumulators produce a different digest; invalid batch limits fail closed.
+- Source-only change on the R2 cleanup Draft PR. No R2 listing/deletion, Neon query, credential access, workflow dispatch, merge, or deployment was performed.
+## 2026-12-27 — Harden school administrator assignment boundary (source/CI only)
+
+- Updated `PATCH /api/tenant-management/schools/[schoolId]/administrators` to parse JSON through the streamed 2 KiB request-body limiter and return 413 for oversized requests.
+- Moved target-teacher lookup and platform-manager identity classification into the same mutation transaction. The transaction first serializes administrator changes with the school advisory lock, then selects the exact same-school TEACHER row `FOR UPDATE`.
+- The locked row is rechecked against the configured platform-manager email/link before any school-admin privilege change. The update is conditional on the exact teacher ID, school, role, current admin flag, email and tenant-manager identity.
+- The last-administrator count and the privilege update remain serialized; the audit event remains in the same transaction. Added a source regression to the existing tenant roster test suite, which is already part of `test:tenant`.
+- This is an endpoint-specific guard, not completion of the platform-manager RLS capability design or the remaining tenant-management route inventory.
+- No SAGA Neon endpoint/compute/branch/query, Production database, RLS policy, role/grant, R2 object/bucket, Cloudflare setting, Vercel environment, secret, provider permission, manual workflow dispatch, merge or deployment was changed.
+
+
+- Tracking correction: the initial [Draft PR #393](https://github.com/engrken/mysaga/pull/393) was closed as superseded because its branch was behind the updated base. The same four-file change was reapplied on current `main` and is tracked in [Draft PR #394](https://github.com/engrken/mysaga/pull/394), based at `3b716912775d56ea42337b41dd620ca928196cc5`.
+## 2026-12-27 — Revalidate authority during student portal account provisioning (source/CI only)
+
+- Hardened `POST /api/tenant-management/schools/[schoolId]/portal-account` with a streamed 2 KiB JSON body limit and explicit 400/413 handling.
+- Moved current-password verification into the same database transaction as student account creation/resend, activation-token issuance, enrollment linking and the audit event.
+- For ordinary school administrators, use `withSchoolPrincipalContextTransaction` so the current User and School rows are locked/revalidated for the operation; additionally require the same actor to remain an active, verified TEACHER with `isSchoolAdmin=true` inside the transaction before provisioning.
+- The platform tenant-manager path remains a distinct cross-school exception: it locks the exact actor User row with `FOR SHARE`, rechecks active/verified teacher state and the configured/linked tenant-manager identity inside the transaction, then performs the target-school operation. This does not yet supply the future dedicated restricted-role/RLS platform-manager capability.
+- SMTP remains after commit. On delivery failure the existing exact activation-token cleanup and redacted audit event remain outside the provisioning transaction.
+- Added regression checks to `tests/tenant-roster-manual-actions.test.cjs`; that test is included in `npm run test:tenant` and the full `npm run test` CI job.
+- No SAGA Neon endpoint/compute/branch/query, Production database, migration, RLS policy, role/grant, R2 object/bucket, Cloudflare setting, Vercel environment, secret, external provider permission, email dispatch, manual workflow dispatch, merge or deployment was changed.
+
+
+- Tracking: opened [Draft PR #395](https://github.com/engrken/mysaga/pull/395). Exact-head GitHub Actions validation is pending; keep the PR Draft until full regression/build, secret scan, dependency security and focused review complete.
+
+
+- First exact-head Learning Workspace CI attempt exposed a test-contract naming mismatch only: the new assertion used `tenantManagerIdentityValid` while the implementation variable is `managerIdentityValid`. The source change compiled through Prisma validation and the learning/LMS regression step; the tenant test stopped at that assertion before later build steps. Corrected the regression assertion in commit `c15fb7fb1af347a1c25446753b2e18467248e434`; rerun is pending.
+
+
+- Corrected CI follow-up (2026-12-27): the rerun on corrected source commit `c15fb7fb1af347a1c25446753b2e18467248e434` passed Prisma validation, Learning Workspace tests, the tenant/navigation test suite, R2 safety tests, release tests, TypeScript, lint, Secret Scan and Dependency Security. The Next.js production build step was still in progress at the time of this note. Later branch changes are documentation-only; no application/test source changed after the corrected commit.
+- Next tenant-management tranche identified: `student-removals/route.ts` and `student-directory/import/route.ts` still perform administrator password verification using root Prisma before their mutation transactions. Move actor revalidation/password confirmation into the same transaction as removal/restoration or batch import. Preserve the platform-manager cross-school exception as its own reviewed authority path. Apply small streamed body caps to student removal and a separately sized cap compatible with the 250-row import schema.
+
+
+- Final corrected PR #395 CI result (2026-12-27): Learning Workspace regression **passed**, including schema validation, all configured regression suites, TypeScript, lint and Next.js production build. Secret Scan **passed**. Dependency Security **passed**. These runs executed against corrected application/test commit `c15fb7fb1af347a1c25446753b2e18467248e434`. A subsequent Git comparison confirms the four commits after that test commit changed only `docs/DEV_LOG.md` and `docs/tenant-database-access-path-inventory.md`; the application and test source are unchanged. PR #395 remains Draft for focused security review; it was not merged or deployed.

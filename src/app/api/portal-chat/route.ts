@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { academicPeriodPrismaFilter } from "@/lib/academic-period";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
@@ -62,36 +62,49 @@ export async function GET(request: Request) {
   if (!academicYear || !term) return NextResponse.json({ error: "Select an academic year and term." }, { status: 400, headers });
   const period = academicPeriodPrismaFilter(academicYear, term);
 
-  if (user.role === "TEACHER") {
-    const subjects = await prisma.subject.findMany({
-      where: { schoolId: user.schoolId, teacherId: user.id, ...period },
-      select: chatSelect(user.id),
-      orderBy: [{ academicYear: "desc" }, { term: "desc" }, { code: "asc" }]
-    });
+  try {
+    if (user.role === "TEACHER") {
+      const principal = { id: user.id, schoolId: user.schoolId, role: "TEACHER" as const, isDemo: user.isDemo };
+      const subjects = await withSchoolPrincipalContextTransaction(principal, tx =>
+        tx.subject.findMany({
+          where: { schoolId: user.schoolId, teacherId: user.id, ...period },
+          select: chatSelect(user.id),
+          orderBy: [{ academicYear: "desc" }, { term: "desc" }, { code: "asc" }]
+        })
+      );
+      return NextResponse.json({
+        role: "TEACHER",
+        classes: subjects.map(subject => classSummary(subject, user.id))
+      }, { headers });
+    }
+
+    const principal = { id: user.id, schoolId: user.schoolId, role: "STUDENT" as const, isDemo: user.isDemo };
+    const identity = [
+      { studentUserId: user.id },
+      ...(user.studentNumber?.trim() ? [{
+        studentUserId: null,
+        studentNumber: { equals: user.studentNumber.trim(), mode: "insensitive" as const }
+      }] : [])
+    ];
+    const subjects = await withSchoolPrincipalContextTransaction(principal, tx =>
+      tx.subject.findMany({
+        where: {
+          schoolId: user.schoolId,
+          ...period,
+          enrollments: { some: { OR: identity } }
+        },
+        select: chatSelect(user.id),
+        orderBy: [{ academicYear: "desc" }, { term: "desc" }, { code: "asc" }]
+      })
+    );
     return NextResponse.json({
-      role: "TEACHER",
+      role: "STUDENT",
       classes: subjects.map(subject => classSummary(subject, user.id))
     }, { headers });
+  } catch (cause) {
+    if (cause instanceof SchoolPrincipalContextError) {
+      return NextResponse.json({ error: "Unauthorized." }, { status: 401, headers });
+    }
+    throw cause;
   }
-
-  const identity = [
-    { studentUserId: user.id },
-    ...(user.studentNumber?.trim() ? [{
-      studentUserId: null,
-      studentNumber: { equals: user.studentNumber.trim(), mode: "insensitive" as const }
-    }] : [])
-  ];
-  const subjects = await prisma.subject.findMany({
-    where: {
-      schoolId: user.schoolId,
-      ...period,
-      enrollments: { some: { OR: identity } }
-    },
-    select: chatSelect(user.id),
-    orderBy: [{ academicYear: "desc" }, { term: "desc" }, { code: "asc" }]
-  });
-  return NextResponse.json({
-    role: "STUDENT",
-    classes: subjects.map(subject => classSummary(subject, user.id))
-  }, { headers });
 }
