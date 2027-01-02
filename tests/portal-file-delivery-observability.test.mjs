@@ -164,6 +164,20 @@ test("all six existing R2 upload-URL routes use the wrapper and preserve Content
   const contentCanvas = read("../src/app/api/lms/classes/[classId]/content-images/route.ts");
   const deleteHandler = contentCanvas.slice(contentCanvas.indexOf("export async function DELETE"));
   assert.doesNotMatch(deleteHandler, /withPortalFileUploadUrlTelemetry/);
+  assert.match(contentCanvas, /withSchoolPrincipalContextTransaction/);
+  assert.match(contentCanvas, /tx\.subject\.findFirst/);
+  assert.doesNotMatch(contentCanvas, /\bprisma\./);
+  assert.match(deleteHandler, /withSchoolPrincipalContextTransaction/);
+  assert.match(deleteHandler, /tx\.subject\.findFirst/);
+  assert.match(deleteHandler, /tx\.lmsLessonAttachment\.findFirst/);
+  assert.match(deleteHandler, /tx\.classActivityAttachment\.findFirst/);
+  assert.doesNotMatch(deleteHandler, /\bprisma\./);
+  assert.ok(
+    deleteHandler.indexOf("new DeleteObjectCommand") > deleteHandler.indexOf("withSchoolPrincipalContextTransaction"),
+    "R2 object deletion must occur after the reference check transaction commits"
+  );
+  assert.match(deleteHandler, /already attached to saved learning content/);
+  assert.match(deleteHandler, /SchoolPrincipalContextError/);
   assert.match(deleteHandler, /DeleteObjectCommand/);
 });
 

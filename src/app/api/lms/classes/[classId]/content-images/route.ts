@@ -3,7 +3,7 @@ import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { activityHeaders } from "@/lib/class-activities";
 import {
@@ -30,22 +30,39 @@ const reply = (body: unknown, status = 200) =>
   NextResponse.json(body, { status, headers: activityHeaders });
 const error = (message: string, status = 400) => reply({ error: message }, status);
 
-async function authorizedClass(classId: string, requireDraft = true) {
+async function authorizedTeacher(requireWritable = true) {
   const teacher = await requireRole("TEACHER");
   if (!teacher) return { ok: false as const, error: error("Unauthorized.", 401) } as const;
   if (teacher.isDemo) return { ok: false as const, error: error("Demo teacher accounts cannot upload Content Canvas images.", 423) } as const;
-  if (requireDraft && !assertActivitiesWritable("teacher")) {
+  if (requireWritable && !assertActivitiesWritable("teacher")) {
     return { ok: false as const, error: error("LMS uploads are disabled while Activities are in read-only mode.", 423) } as const;
   }
-  const subject = await prisma.subject.findFirst({
-    where: { id: classId, teacherId: teacher.id, schoolId: teacher.schoolId },
+  return { ok: true as const, teacher } as const;
+}
+
+async function authorizedClass(classId: string, requireDraft = true) {
+  const access = await authorizedTeacher(requireDraft);
+  if (!access.ok) return access;
+  const subjectResult = await withSchoolPrincipalContextTransaction({
+    id: access.teacher.id,
+    schoolId: access.teacher.schoolId,
+    role: "TEACHER"
+  }, tx => tx.subject.findFirst({
+    where: { id: classId, teacherId: access.teacher.id, schoolId: access.teacher.schoolId },
     select: { id: true, gradeStatus: true }
+  })).then(subject => ({ kind: "data" as const, subject })).catch(cause => {
+    if (cause instanceof SchoolPrincipalContextError) return { kind: "unauthorized" as const };
+    throw cause;
   });
+  if (subjectResult.kind === "unauthorized") {
+    return { ok: false as const, error: error("Unauthorized.", 401) } as const;
+  }
+  const subject = subjectResult.subject;
   if (!subject) return { ok: false as const, error: error("Class not found.", 404) } as const;
   if (requireDraft && subject.gradeStatus !== "DRAFT") {
     return { ok: false as const, error: error("Recall the class record to Draft before uploading Content Canvas images.", 409) } as const;
   }
-  return { ok: true as const, teacher, subject } as const;
+  return { ok: true as const, teacher: access.teacher, subject } as const;
 }
 
 export async function POST(request: Request, context: { params: Promise<{ classId: string }> }) {
@@ -123,7 +140,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
 
 export async function DELETE(request: Request, context: { params: Promise<{ classId: string }> }) {
   const { classId } = await context.params;
-  const access = await authorizedClass(classId, false);
+  const access = await authorizedTeacher(false);
   if (!access.ok) return access.error;
   const parsed = z.object({
     id: z.string().uuid(),
@@ -132,12 +149,33 @@ export async function DELETE(request: Request, context: { params: Promise<{ clas
   if (!parsed.success) return error("Invalid pending image reference.");
 
   const key = contentImageObjectKey(parsed.data.purpose, classId, access.teacher.id, parsed.data.id);
-  try {
+  const cleanupCheck = await withSchoolPrincipalContextTransaction({
+    id: access.teacher.id,
+    schoolId: access.teacher.schoolId,
+    role: "TEACHER"
+  }, async tx => {
+    const subject = await tx.subject.findFirst({
+      where: { id: classId, teacherId: access.teacher.id, schoolId: access.teacher.schoolId },
+      select: { id: true }
+    });
+    if (!subject) return { kind: "class-not-found" as const };
     const [lessonImage, activityImage] = await Promise.all([
-      prisma.lmsLessonAttachment.findFirst({ where: { fileKey: key }, select: { id: true } }),
-      prisma.classActivityAttachment.findFirst({ where: { fileKey: key }, select: { id: true } })
+      tx.lmsLessonAttachment.findFirst({ where: { fileKey: key }, select: { id: true } }),
+      tx.classActivityAttachment.findFirst({ where: { fileKey: key }, select: { id: true } })
     ]);
-    if (lessonImage || activityImage) return error("This image is already attached to saved learning content.", 409);
+    if (lessonImage || activityImage) return { kind: "attached" as const };
+    return { kind: "delete" as const };
+  }).catch(cause => {
+    if (cause instanceof SchoolPrincipalContextError) return { kind: "unauthorized" as const };
+    throw cause;
+  });
+  if (cleanupCheck.kind === "unauthorized") return error("Unauthorized.", 401);
+  if (cleanupCheck.kind === "class-not-found") return error("Class not found.", 404);
+  if (cleanupCheck.kind === "attached") {
+    return error("This image is already attached to saved learning content.", 409);
+  }
+
+  try {
     await getR2Client().send(new DeleteObjectCommand({ Bucket: getR2BucketName(), Key: key }));
     return reply({ deleted: true });
   } catch (cause) {

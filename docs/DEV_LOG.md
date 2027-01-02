@@ -3783,3 +3783,11 @@ The synthetic Google class-invitation RLS fixture now binds invitation hash + sc
 - Removes rows expired for more than 24 hours, 500 per transaction, at most 5,000 per run.
 - Uses its own transaction marker `app.current_email_challenge_cleanup_worker`; a future RLS policy must allow it to read and delete expired rows only.
 - Not deployed. No migration or Production data change.
+## 2026-12-26 — LMS Content Canvas image authorization and cleanup (source/CI only)
+
+- Moved teacher-owned class lookup and Draft-grade-state preflight for Content Canvas image upload URLs into a verified teacher school-principal transaction.
+- Moved Content Canvas pending-image cleanup's class ownership check and both saved-reference checks (LMS lesson attachments and class-activity attachments) into one verified teacher transaction.
+- R2 `HEAD`, `PUT` URL signing and object deletion all remain outside the database transactions. The provider path still rejects an already-used object key, and saved-content references still prevent deletion.
+- Preserved the explicit demo-account denial, Activities read-only upload gate, 5 MB maximum, supported image MIME types, upload headers, ten-minute URL lifetime and existing telemetry.
+- Added regression contracts for the transaction-client class/reference queries, absence of root Prisma calls, and post-commit R2 deletion.
+- Source/CI only: no Production database, schema/RLS/grant, Neon resource, R2 object, Drive permission, environment/secret, merge or deployment change was performed.
