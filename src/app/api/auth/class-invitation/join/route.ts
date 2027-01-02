@@ -198,7 +198,7 @@ export async function POST(request: Request) {
           gradeStatus: "DRAFT"
         },
         select: {
-          id: true, code: true, title: true,
+          id: true, code: true, title: true, teacherId: true,
           school: {
             select: {
               id: true, isActive: true, subscriptionStatus: true, subscriptionExpiresAt: true
@@ -220,7 +220,7 @@ export async function POST(request: Request) {
         verified.id,
         invitationHash
       );
-      return { verified, enrollment, subject: { code: currentSubject.code, title: currentSubject.title } };
+      return { verified, enrollment, teacherId: currentSubject.teacherId, subject: { code: currentSubject.code, title: currentSubject.title } };
     });
 
     if ("failure" in joined) {
@@ -230,7 +230,7 @@ export async function POST(request: Request) {
     }
 
     try {
-      await syncGoogleChatEnrollment(joined.enrollment.enrollmentId, joined.verified.schoolId);
+      await syncGoogleChatEnrollment(joined.enrollment.enrollmentId, joined.verified.schoolId, joined.teacherId);
     } catch {
       // Google Chat is optional; the SAGA enrollment must still succeed.
     }

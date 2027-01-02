@@ -324,7 +324,7 @@ export async function PATCH(request: Request, context: Context) {
     if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "Recall submitted grades before deleting this class." }, { status: 409 });
     const driveCleanup = await reconcileGoogleDrivePermissionEntitlements({ schoolId: teacher.schoolId, subjectId });
     if (driveCleanup.pending) return NextResponse.json({ error: "Reconnect the original Google Drive account(s) before deleting this class so SAGA can safely reconcile all tracked file permissions.", driveAccessCleanupPending: driveCleanup.pending }, { status: 502 });
-    const chatCleanup = await removeGoogleChatSubjectMembers(subjectId, teacher.schoolId);
+    const chatCleanup = await removeGoogleChatSubjectMembers(subjectId, teacher.schoolId, teacher.id);
     if (!chatCleanup.ok) return NextResponse.json({ error: "Could not remove all students from the linked Google Chat Space. Reconnect Google Chat and retry." }, { status: 502 });
     const deleted = await prisma.$transaction(async tx => {
       if (!await lockDraftSubject(tx, subjectId, teacher.id, teacher.schoolId)) return false;
@@ -590,7 +590,7 @@ export async function PATCH(request: Request, context: Context) {
     const restoreGoogleChatMembership = async () => {
       if (!chatRemovalEnrollmentId) return;
       try {
-        const restored = await syncGoogleChatEnrollment(chatRemovalEnrollmentId, teacher.schoolId);
+        const restored = await syncGoogleChatEnrollment(chatRemovalEnrollmentId, teacher.schoolId, teacher.id);
         if (!restored.synced && restored.reason !== "not-configured") {
           console.error("Google Chat roster membership restoration deferred:", restored.reason);
         }
@@ -615,7 +615,7 @@ export async function PATCH(request: Request, context: Context) {
         // serialization window; otherwise a concurrent grade submission could
         // leave the roster intact after its external class membership was removed.
         chatRemovalEnrollmentId = currentEnrollment.id;
-        const chatRemoval = await removeGoogleChatEnrollment(currentEnrollment.id, teacher.schoolId);
+        const chatRemoval = await removeGoogleChatEnrollment(currentEnrollment.id, teacher.schoolId, teacher.id);
         if (!chatRemoval.ok) return { ok: false as const, reason: "chat" as const };
 
         const result = await tx.enrollment.deleteMany({ where: { id: currentEnrollment.id, subjectId } });
@@ -1152,7 +1152,7 @@ export async function POST(request: Request, context: Context) {
       throw error;
     }
     if (!created) return NextResponse.json({ error: "The class was submitted before the roster import could be saved. Recall it to Draft and retry." }, { status: 409 });
-    for (const row of created) if (row.studentUserId) { try { await syncGoogleChatEnrollment(row.id, teacher.schoolId); } catch { /* Optional integration; roster import remains successful. */ } }
+    for (const row of created) if (row.studentUserId) { try { await syncGoogleChatEnrollment(row.id, teacher.schoolId, teacher.id); } catch { /* Optional integration; roster import remains successful. */ } }
     const updatedRoster = await prisma.enrollment.findMany({
       where: { subjectId },
       select: { id: true, studentName: true, studentNumber: true }

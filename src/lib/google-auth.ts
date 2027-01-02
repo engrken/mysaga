@@ -204,6 +204,7 @@ async function completeGoogleClassInvitationOAuth(
     user: { id: string; role: "STUDENT"; schoolId: string; emailIdentityChangedAt: Date | null; sessionVersion: number };
     schoolSlug: string;
     enrollmentId: string;
+    teacherId: string;
   };
   try {
     completed = await withPublicGoogleClassInvitationContextTransaction(
@@ -261,6 +262,7 @@ async function completeGoogleClassInvitationOAuth(
         },
         select: {
           id: true,
+          teacherId: true,
           school: {
             select: {
               slug: true,
@@ -553,7 +555,8 @@ async function completeGoogleClassInvitationOAuth(
         return {
           user: { ...verifiedUser, role: "STUDENT" as const },
           schoolSlug: subject.school.slug,
-          enrollmentId: enrollment.enrollmentId
+          enrollmentId: enrollment.enrollmentId,
+          teacherId: subject.teacherId
         };
       });
       }
@@ -573,7 +576,7 @@ async function completeGoogleClassInvitationOAuth(
   }
 
   try {
-    await syncGoogleChatEnrollment(completed.enrollmentId, schoolId);
+    await syncGoogleChatEnrollment(completed.enrollmentId, schoolId, completed.teacherId);
   } catch {
     // Google Chat is optional; enrollment remains successful.
   }
