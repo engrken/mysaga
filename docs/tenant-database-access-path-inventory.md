@@ -477,3 +477,29 @@ A source regression is included in `tests/tenant-roster-manual-actions.test.cjs`
 
 
 Tracking correction: the first attempt, [PR #393](https://github.com/engrken/mysaga/pull/393), was closed without merge because it was based on an older branch head. The rebased implementation is in [Draft PR #394](https://github.com/engrken/mysaga/pull/394) on current `main` (`3b716912775d56ea42337b41dd620ca928196cc5`). Exact-head CI remains pending until the updated branch reports checks.
+## 2026-12-27 follow-up — student portal account provisioning authority
+
+`POST /api/tenant-management/schools/[schoolId]/portal-account` now caps streamed JSON at 2 KiB and verifies the administrator's current password in the same transaction as student provisioning. For a normal school administrator, the route uses `withSchoolPrincipalContextTransaction`, which holds the verified User/School principal locks; inside that callback it rechecks that the exact actor remains an active, verified TEACHER with `isSchoolAdmin=true`. Account creation or pending-account refresh, activation token rotation, enrollment linking and the audit event then share that transaction.
+
+The platform tenant-manager route remains a separately implemented cross-school exception. It locks and rechecks the exact manager row and configured/linked manager identity in its transaction, but the dedicated platform-manager context for eventual restricted-role RLS is still an open design requirement. SMTP remains post-commit; failed-delivery cleanup continues to target only the exact activation-token hash.
+
+Source regression coverage is added to `tests/tenant-roster-manual-actions.test.cjs`. This improves the school-admin revocation boundary for account provisioning only; it is not a full route-by-route authorization certification.
+
+
+Tracking: [Draft PR #395](https://github.com/engrken/mysaga/pull/395) contains this source/CI-only hardening. The new exact-head test/build checks are pending; do not treat this route as Production-hardened until the PR is reviewed and released.
+
+
+Validation correction for [PR #395](https://github.com/engrken/mysaga/pull/395): the first Learning Workspace workflow reached the tenant route contract test and failed only because the assertion used a stale variable name. The implementation's variable is `managerIdentityValid`; the test now matches it. This is a test assertion correction, not evidence of a passing rerun. Type-check/build and the remaining workflow steps must still complete successfully.
+
+
+## Next prioritized tenant-management review — student removal and bulk import
+
+Two adjacent privileged operations remain open after the student portal-account change in [PR #395](https://github.com/engrken/mysaga/pull/395):
+
+1. `src/app/api/tenant-management/schools/[schoolId]/student-removals/route.ts` calls `verifyManagerPassword`, which reads the actor password hash via root Prisma before the remove/restore transaction. A school-admin revocation can race that preflight. Revalidate the same active school-admin principal and verify its password in the transaction that archives/restores the student. Keep the Google Drive entitlement reconciliation after commit.
+2. `src/app/api/tenant-management/schools/[schoolId]/student-directory/import/route.ts` also checks the actor password via root Prisma before its import transaction. Move current-admin verification into the same transaction as directory inserts and audit. Apply a streamed byte cap sized for up to 250 schema-bounded rows (not the 2 KiB cap used by small JSON operations).
+
+Both routes retain a deliberate platform tenant-manager cross-school path today; design and test that separately instead of treating it as an ordinary school principal. These are identified follow-ups, not completed fixes.
+
+
+Final validation update for [PR #395](https://github.com/engrken/mysaga/pull/395): the corrected Learning Workspace run passed through Prisma validation, all scheduled regression suites, R2/release checks, TypeScript, lint and Next.js production build. Secret Scan and Dependency Security also passed. The checks ran on source/test commit `c15fb7fb1af347a1c25446753b2e18467248e434`; a compare against current PR head showed only later documentation changes, with no application/test source changes after the checked commit. PR #395 remains Draft pending focused review and is not merged/released.

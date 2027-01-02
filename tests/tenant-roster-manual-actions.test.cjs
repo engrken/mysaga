@@ -325,4 +325,43 @@ test("school administrator changes are body-bounded and serialized against a loc
   assert.ok(privilegeWrite > adminCount, "the privilege update must follow the count guard");
   assert.ok(auditWrite > privilegeWrite, "the audit event must be written in the same transaction after the update");
   assert.match(transaction, /email: teacher\.email,[\s\S]*?tenantManagerEmail: teacher\.tenantManagerEmail/);
+
+test("student portal provisioning revalidates and locks the administrator before account writes", () => {
+  const route = read("src/app/api/tenant-management/schools/[schoolId]/portal-account/route.ts");
+
+  assert.match(route, /readJsonBodyLimited\(request, 2_048\)/);
+  assert.match(route, /RequestBodyTooLargeError/);
+  assert.match(route, /InvalidRequestBodyError/);
+  assert.doesNotMatch(route, /request\.json\(\)/);
+  assert.match(route, /withSchoolPrincipalContextTransaction/);
+  assert.match(route, /SchoolPrincipalContextError/);
+  assert.match(route, /SCHOOL_ADMIN_ACCESS_REVOKED/);
+
+  const provisionStart = route.indexOf("const provision = async (tx:");
+  const provisionEnd = route.indexOf("const result = manager.isTenantManager", provisionStart);
+  assert.ok(provisionStart >= 0 && provisionEnd > provisionStart);
+  const provision = route.slice(provisionStart, provisionEnd);
+
+  const localAdminLookup = provision.indexOf("isSchoolAdmin: true");
+  const passwordCheck = provision.indexOf("bcrypt.compare(parsed.data.currentPassword");
+  const schoolLookup = provision.indexOf("const school = await tx.school.findFirst");
+  const accountWrite = provision.indexOf("tx.user.create");
+  const activationTokenWrite = provision.indexOf("tx.passwordResetToken.create");
+  const enrollmentLink = provision.indexOf("UPDATE \"Enrollment\" e");
+  const auditWrite = provision.indexOf("tx.auditEvent.create");
+
+  assert.ok(localAdminLookup >= 0, "ordinary school-admin role must be rechecked inside the provisioning transaction");
+  assert.ok(passwordCheck > localAdminLookup, "password confirmation must follow actor authorization in the transaction");
+  assert.ok(schoolLookup > passwordCheck, "school/student work must not start before password confirmation");
+  assert.ok(accountWrite > schoolLookup, "account creation must follow school and directory validation");
+  assert.ok(activationTokenWrite > accountWrite, "activation token creation must follow account creation");
+  assert.ok(enrollmentLink > activationTokenWrite, "enrollment linking must share the provisioning transaction");
+  assert.ok(auditWrite > enrollmentLink, "the provisioning audit event must share the transaction");
+
+  assert.match(provision, /managerIdentityValid/);
+  assert.match(provision, /TENANT_MANAGER_ACCESS_REVOKED/);
+  assert.match(provision, /FROM "User"[\s\S]*?FOR SHARE/);
+  assert.match(route, /manager\.isTenantManager\s*\?\s*await prisma\.\$transaction\(provision\)/);
+  assert.match(route, /:\s*await withSchoolPrincipalContextTransaction/);
+  assert.doesNotMatch(route, /const credentials = await prisma\.user\.findUnique/);
 });
