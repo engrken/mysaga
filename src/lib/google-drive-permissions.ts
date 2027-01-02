@@ -472,6 +472,8 @@ export async function syncStudentClassMaterialDrivePermissions(input: {
               where: { schoolId: input.schoolId },
               select: {
                 id: true,
+                schoolId: true,
+                teacherId: true,
                 googleSubject: true,
                 encryptedAccessToken: true,
                 encryptedRefreshToken: true,
