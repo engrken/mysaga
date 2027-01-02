@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { activityHeaders } from "@/lib/class-activities";
 import { googleDriveAccessToken } from "@/lib/google-drive";
+import { withSchoolContextTransaction } from "@/lib/tenant-context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -32,9 +33,9 @@ export async function POST(request: Request) {
   });
   if (!subject) return error("Class not found.", 404);
   if (subject.gradeStatus !== "DRAFT") return error("Recall the class record to Draft before uploading class materials.", 409);
-  const connection = await prisma.googleDriveConnection.findUnique({
+  const connection = await withSchoolContextTransaction(teacher.schoolId, tx => tx.googleDriveConnection.findUnique({
     where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
-  });
+  }));
   if (!connection) return error("Connect Google Drive before uploading files larger than 3 MB.", 409);
 
   try {

@@ -19,6 +19,7 @@ import { getR2BucketName, getR2Client } from "@/lib/r2";
 import { assertActivitiesActionAllowed, assertActivitiesPublishEnabled, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { buildQuizStatistics } from "@/lib/activity-statistics";
 import { validateActivityTotalPoints, validateLessonDraft } from "@/lib/lms-workspace";
+import { withSchoolContextTransaction } from "@/lib/tenant-context";
 
 const classActivityAttachmentSchema = z.object({
   name: z.string().trim().min(1).max(255),
@@ -143,9 +144,9 @@ async function verifyClassActivityAttachments(
   }> = [];
   const driveFiles = attachments.filter(file => file.storageProvider === "GOOGLE_DRIVE" && file.driveFileId);
   const driveConnection = driveFiles.length
-    ? await prisma.googleDriveConnection.findUnique({
+    ? await withSchoolContextTransaction(schoolId, tx => tx.googleDriveConnection.findUnique({
         where: { schoolId_teacherId: { schoolId, teacherId } }
-      })
+      }))
     : null;
 
   for (const attachment of attachments) {
@@ -878,9 +879,9 @@ export async function POST(request: Request) {
           }
         }
       });
-      const driveConnection = await prisma.googleDriveConnection.findUnique({
+      const driveConnection = await withSchoolContextTransaction(teacher.schoolId, tx => tx.googleDriveConnection.findUnique({
         where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
-      });
+      }));
       if (published?.attachments.length && driveConnection) {
         const accessToken = await googleDriveAccessToken(driveConnection);
         await grantClassMaterialDriveAccess({
