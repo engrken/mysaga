@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { activityHeaders } from "@/lib/class-activities";
 import { assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { getGoogleDriveFile, type GoogleDriveFile } from "@/lib/google-drive";
+import { withSchoolContextTransaction } from "@/lib/tenant-context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,9 +31,9 @@ export async function POST(request: Request, context: { params: Promise<{ classI
   if (!subject) return error("Class not found.", 404);
   if (subject.gradeStatus !== "DRAFT") return error("Recall the class record to Draft before attaching lesson files.", 409);
 
-  const connection = await prisma.googleDriveConnection.findUnique({
+  const connection = await withSchoolContextTransaction(teacher.schoolId, tx => tx.googleDriveConnection.findUnique({
     where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
-  });
+  }));
   if (!connection) return error("Connect Google Drive before attaching this file.", 409);
 
   try {

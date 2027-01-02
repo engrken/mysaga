@@ -19,6 +19,7 @@ import {
   LmsQuizEngineError,
   type LmsQuestionRecord
 } from "@/lib/lms-quiz-engine";
+import { withSchoolContextTransaction } from "@/lib/tenant-context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -217,9 +218,9 @@ async function verifyLessonAttachments(
 
   const hasManagedDriveFiles = attachments.some(file => Boolean(file.driveFileId));
   const driveConnection = hasManagedDriveFiles
-    ? await prisma.googleDriveConnection.findUnique({
+    ? await withSchoolContextTransaction(schoolId, tx => tx.googleDriveConnection.findUnique({
         where: { schoolId_teacherId: { schoolId, teacherId } }
-      })
+      }))
     : null;
 
   for (const attachment of attachments) {
@@ -758,9 +759,9 @@ export async function POST(request: Request, context: { params: Promise<{ classI
             }
           }
         });
-        const driveConnection = await prisma.googleDriveConnection.findUnique({
+        const driveConnection = await withSchoolContextTransaction(teacher.schoolId, tx => tx.googleDriveConnection.findUnique({
           where: { schoolId_teacherId: { schoolId: teacher.schoolId, teacherId: teacher.id } }
-        });
+        }));
         const driveFiles = published?.lesson?.attachments ?? [];
         publishedDriveFileIds = driveFiles.flatMap(file => file.driveFileId ? [file.driveFileId] : []);
         if (driveFiles.length && driveConnection) {
