@@ -14,6 +14,7 @@ import {
 } from "@/lib/content-images";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
 import { withPortalFileUploadUrlTelemetry } from "@/lib/portal-performance";
+import { DEFAULT_JSON_BODY_BYTES, readJsonBodyLimited } from "@/lib/request-body";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -56,7 +57,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
     telemetry.setRole("TEACHER");
 
     const prepared = await telemetry.measureStage("lookup", async () => {
-      const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+      const parsed = inputSchema.safeParse(await readJsonBodyLimited(request, DEFAULT_JSON_BODY_BYTES).catch(() => null));
       if (!parsed.success) {
         return { kind: "response" as const, response: error("Choose a PNG, JPEG, WebP, or GIF image up to 5 MB.") };
       }
@@ -128,7 +129,7 @@ export async function DELETE(request: Request, context: { params: Promise<{ clas
   const parsed = z.object({
     id: z.string().uuid(),
     purpose: z.enum(["LMS_LESSON", "CLASS_ACTIVITY"])
-  }).safeParse(await request.json().catch(() => null));
+  }).safeParse(await readJsonBodyLimited(request, DEFAULT_JSON_BODY_BYTES).catch(() => null));
   if (!parsed.success) return error("Invalid pending image reference.");
 
   const key = contentImageObjectKey(parsed.data.purpose, classId, access.teacher.id, parsed.data.id);

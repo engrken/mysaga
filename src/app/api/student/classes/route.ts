@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { enrollVerifiedStudent, classEnrollmentError } from "@/lib/class-enrollment";
 import { syncGoogleChatEnrollment } from "@/lib/google-chat";
+import { DEFAULT_JSON_BODY_BYTES, readJsonBodyLimited } from "@/lib/request-body";
 
 const joinSchema = z.object({ code: z.string().trim().min(12).max(32) });
 
@@ -34,7 +35,7 @@ export async function POST(request: Request) {
   if (!student) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const throttle = await checkAuthThrottle(request, "class-join:" + student.id, 10, 60 * 60_000, "identity");
   if (!throttle.allowed) return NextResponse.json({ error: "Too many code attempts. Try again later." }, { status: 429 });
-  const parsed = joinSchema.safeParse(await request.json().catch(() => null));
+  const parsed = joinSchema.safeParse(await readJsonBodyLimited(request, DEFAULT_JSON_BODY_BYTES).catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Enter a valid 12-character invitation code." }, { status: 400 });
   const code = normalizeClassJoinCode(parsed.data.code);
   if (!code) return NextResponse.json({ error: "Enter a valid 12-character invitation code." }, { status: 400 });

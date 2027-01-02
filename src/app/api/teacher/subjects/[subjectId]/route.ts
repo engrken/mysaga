@@ -11,6 +11,7 @@ import { emailVerifiedGradeNotifications } from "@/lib/grade-verification-email"
 import { addStudentDisplayNames, sortRosterBySurname } from "@/lib/student-name-sort";
 import { reconcileGoogleDrivePermissionEntitlements } from "@/lib/google-drive-permission-lifecycle";
 import { syncStudentClassMaterialDrivePermissions } from "@/lib/google-drive-permissions";
+import { DEFAULT_JSON_BODY_BYTES, readJsonBodyLimited } from "@/lib/request-body";
 
 type Context = { params: Promise<{ subjectId: string }> };
 
@@ -110,7 +111,7 @@ const subjectDetailsSchema = z.object({ updateSubject: z.object({ classId: z.str
 export async function PATCH(request: Request, context: Context) {
   const teacher = await requireRole("TEACHER"); if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { subjectId } = await context.params;
-  const input = await request.json().catch(() => null);
+  const input: Awaited<ReturnType<Request["json"]>> = await readJsonBodyLimited(request, DEFAULT_JSON_BODY_BYTES).catch(() => null);
   if (!input || typeof input !== "object" || Array.isArray(input)) return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   if ("updateSubject" in input) {
     const slim = await prisma.subject.findFirst({
@@ -1047,7 +1048,7 @@ export async function POST(request: Request, context: Context) {
   });
   if (!subject) return NextResponse.json({ error: "Subject not found" }, { status: 404 });
   if (subject.gradeStatus !== "DRAFT") return NextResponse.json({ error: "This class record is locked after grade submission. Recall it to Draft before adding students, assessments, or grading categories." }, { status: 409 });
-  const input = await request.json().catch(() => null);
+  const input: Awaited<ReturnType<Request["json"]>> = await readJsonBodyLimited(request, DEFAULT_JSON_BODY_BYTES).catch(() => null);
   if (!input || typeof input !== "object" || Array.isArray(input)) return NextResponse.json({ error: "Invalid request." }, { status: 400 });
   if ("category" in input) {
     const parsed = newCategorySchema.safeParse(input.category);

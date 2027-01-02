@@ -13,6 +13,7 @@ import {
   withPublicClassInvitationUserContextTransaction,
   withPublicEmailChallengeContextInTransaction
 } from "@/lib/tenant-context";
+import { PUBLIC_JSON_BODY_BYTES, readJsonBodyLimited } from "@/lib/request-body";
 
 const joinSchema = z.object({
   classInviteCode: z.string().trim().min(12).max(32),
@@ -47,7 +48,7 @@ function challengeBinding(user: {
 }
 
 export async function POST(request: Request) {
-  const parsed = joinSchema.safeParse(await request.json().catch(() => null));
+  const parsed = joinSchema.safeParse(await readJsonBodyLimited(request, PUBLIC_JSON_BODY_BYTES).catch(() => null));
   if (!parsed.success) {
     return responseError("Enter a valid class invitation code and email address.", 400);
   }

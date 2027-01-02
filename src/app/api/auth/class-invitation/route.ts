@@ -3,13 +3,14 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { hashClassJoinCode, normalizeClassJoinCode } from "@/lib/class-invite-code";
+import { PUBLIC_JSON_BODY_BYTES, readJsonBodyLimited } from "@/lib/request-body";
 
 const previewSchema = z.object({ code: z.string().trim().min(12).max(32) });
 function responseError(message: string, status: number) {
   return NextResponse.json({ error: message }, { status, headers: { "Cache-Control": "private, no-store" } });
 }
 export async function POST(request: Request) {
-  const parsed = previewSchema.safeParse(await request.json().catch(() => null));
+  const parsed = previewSchema.safeParse(await readJsonBodyLimited(request, PUBLIC_JSON_BODY_BYTES).catch(() => null));
   if (!parsed.success) return responseError("Enter a valid 12-character class invitation code.", 400);
   const code = normalizeClassJoinCode(parsed.data.code);
   if (!code) return responseError("Enter a valid 12-character class invitation code.", 400);

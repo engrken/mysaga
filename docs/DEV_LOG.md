@@ -6,6 +6,10 @@
 - Google Drive metadata verification and resumable-upload initialization remain external network calls after the DB transaction commits; final submission persistence retains its separate authorization check.
 - Added source regression coverage for body cap, exact principal transaction, all four scoped reads and absence of root Prisma reads. Tests were not executed; generation-bound checks still await ordered #416 integration.
 
+## 2027-01-02 — Byte limits on every API request body
+
+All API routes now read bodies through the limited readers: 16 KiB for signed-out `auth/` routes, 4 MiB for lesson, activity and quiz authoring, 1 MiB elsewhere. Oversized JSON gets the route's usual invalid-request response. A test fails if an unlimited read is added. Not deployed.
+
 ## 2026-12-31 — Google class-invitation callback now uses exact public tenant/user contexts
 
 - Replaced the plain root `prisma.$transaction` in `completeGoogleClassInvitationOAuth` with `withPublicGoogleClassInvitationContextTransaction`, binding the signed invitation hash, school, verified Google email and normalized Student ID for the entire account/identity/enrollment transaction.

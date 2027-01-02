@@ -10,6 +10,7 @@ import { findPublishedStudentQuiz } from "@/lib/lms-quiz-access";
 import { isQuizTimeLimitExpired, resolveLmsQuizRuntimeSettings, type LmsQuestionRecord } from "@/lib/lms-quiz-engine";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
 import { withPortalFileUploadUrlTelemetry } from "@/lib/portal-performance";
+import { DEFAULT_JSON_BODY_BYTES, readJsonBodyLimited } from "@/lib/request-body";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -43,7 +44,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
         return { kind: "response" as const, response: error("Quiz file uploads are disabled while Activities are read-only or in exploration mode.", 423) };
       }
 
-      const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+      const parsed = inputSchema.safeParse(await readJsonBodyLimited(request, DEFAULT_JSON_BODY_BYTES).catch(() => null));
       if (!parsed.success) return { kind: "response" as const, response: error("Choose a valid file up to 3 MB.") };
       const input = parsed.data;
       const access = await findPublishedStudentQuiz(quizId, student);

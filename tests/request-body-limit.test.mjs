@@ -1,5 +1,5 @@
 import test from "node:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import {
   InvalidRequestBodyError,
@@ -168,4 +168,13 @@ test("grade-verification recipient selection and ISO export cap streamed request
   assert.match(isoExport, /InvalidRequestBodyError/);
   assert.match(isoExport, /status: 413/);
   assert.doesNotMatch(isoExport, /request\.json\(\)/);
+});
+
+test("no API route reads a request body without a byte limit", () => {
+  const root = new URL("../src/app/api/", import.meta.url);
+  const unbounded = readdirSync(root, { recursive: true })
+    .filter(name => String(name).endsWith("route.ts"))
+    .filter(name => /\b(request|req)\.(json|text|formData|arrayBuffer|blob)\(\)/
+      .test(readFileSync(new URL(String(name).replaceAll("\\", "/"), root), "utf8")));
+  assert.deepEqual(unbounded, []);
 });

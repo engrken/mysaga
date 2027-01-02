@@ -4,6 +4,7 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activityHeaders, activityEnrollmentIdentity } from "@/lib/class-activities";
 import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activity-feature-flags";
+import { DEFAULT_JSON_BODY_BYTES, readJsonBodyLimited } from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
 const reply = (body: unknown, status = 200) =>
@@ -21,7 +22,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   if (student.isDemo || activitiesExplorationOnly || !assertActivitiesWritable("student")) {
     return error("Lesson progress updates are disabled for this account or environment.", 423);
   }
-  const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+  const parsed = inputSchema.safeParse(await readJsonBodyLimited(request, DEFAULT_JSON_BODY_BYTES).catch(() => null));
   if (!parsed.success) return error("Check the lesson progress and try again.");
   const { id } = await context.params;
   if (!id || id.length > 128) return error("Lesson not found.", 404);

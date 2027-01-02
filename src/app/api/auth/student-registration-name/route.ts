@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { checkAuthThrottle } from "@/lib/rate-limit";
+import { PUBLIC_JSON_BODY_BYTES, readJsonBodyLimited } from "@/lib/request-body";
 
 const lookupSchema = z.object({
   schoolId: z.string().trim().min(1).max(128),
@@ -10,7 +11,7 @@ const lookupSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  const parsed = lookupSchema.safeParse(await request.json().catch(() => null));
+  const parsed = lookupSchema.safeParse(await readJsonBodyLimited(request, PUBLIC_JSON_BODY_BYTES).catch(() => null));
   if (!parsed.success) {
     return NextResponse.json({ error: "Enter your school, Student ID, and registered email." }, { status: 400 });
   }

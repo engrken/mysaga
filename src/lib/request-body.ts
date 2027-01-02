@@ -1,3 +1,10 @@
+/** Ceiling for signed-out routes, whose bodies are a few short fields. */
+export const PUBLIC_JSON_BODY_BYTES = 16 * 1024;
+/** Ceiling for signed-in JSON routes, including long authored content and class rosters. */
+export const DEFAULT_JSON_BODY_BYTES = 1024 * 1024;
+/** Ceiling for lesson, activity and quiz authoring; just under the platform request cap. */
+export const AUTHORING_JSON_BODY_BYTES = 4 * 1024 * 1024;
+
 export class RequestBodyTooLargeError extends Error {
   constructor() {
     super("Request body exceeds the configured byte limit.");

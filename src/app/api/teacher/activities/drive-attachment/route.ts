@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { activityHeaders } from "@/lib/class-activities";
 import { getGoogleDriveFile } from "@/lib/google-drive";
+import { DEFAULT_JSON_BODY_BYTES, readJsonBodyLimited } from "@/lib/request-body";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,7 +22,7 @@ export async function POST(request: Request) {
   if (!teacher) return error("Unauthorized.", 401);
   if (teacher.isDemo) return error("Demo teacher accounts cannot attach Drive files.", 423);
   if (!assertActivitiesWritable("teacher")) return error("Class Activities is in read-only mode.", 423);
-  const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+  const parsed = inputSchema.safeParse(await readJsonBodyLimited(request, DEFAULT_JSON_BODY_BYTES).catch(() => null));
   if (!parsed.success) return error("Google Drive did not return a valid file identifier.");
   const subject = await prisma.subject.findFirst({
     where: { id: parsed.data.subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },

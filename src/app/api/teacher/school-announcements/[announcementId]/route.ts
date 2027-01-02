@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { DEFAULT_JSON_BODY_BYTES, readJsonBodyLimited } from "@/lib/request-body";
 
 type Context = { params: Promise<{ announcementId: string }> };
 const headers = { "Cache-Control": "private, no-store" };
@@ -23,7 +24,7 @@ export async function PATCH(request: Request, context: Context) {
   const teacher = await requireRole("TEACHER");
   if (!teacher || teacher.isDemo) return NextResponse.json({ error: "Unauthorized." }, { status: 401, headers });
   const { announcementId } = await context.params;
-  const parsed = schema.safeParse(await request.json().catch(() => null));
+  const parsed = schema.safeParse(await readJsonBodyLimited(request, DEFAULT_JSON_BODY_BYTES).catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Check the announcement title, message, status, and dates." }, { status: 400, headers });
   const existing = await prisma.schoolAnnouncement.findFirst({
     where: { id: announcementId, schoolId: teacher.schoolId },

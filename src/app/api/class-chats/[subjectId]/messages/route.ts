@@ -6,6 +6,7 @@ import { checkAuthThrottle } from "@/lib/rate-limit";
 import { isAllowedClassChatMimeType, resolveClassChatMimeType } from "@/lib/class-chat-files";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
 import { prisma } from "@/lib/prisma";
+import { DEFAULT_JSON_BODY_BYTES, readJsonBodyLimited } from "@/lib/request-body";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -102,7 +103,7 @@ export async function POST(request: Request, context: Context) {
 
   const throttle = await checkAuthThrottle(request, `class-chat-send:${access.user.id}`, 30, 60_000, "identity");
   if (!throttle.allowed) return reply({ error: "You are sending messages too quickly. Please wait before trying again." }, 429);
-  const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+  const parsed = inputSchema.safeParse(await readJsonBodyLimited(request, DEFAULT_JSON_BODY_BYTES).catch(() => null));
   if (!parsed.success) return reply({ error: "Write a message of up to 4,000 characters or attach one file up to 5 MB." }, 400);
   const { text, attachment } = parsed.data;
   if (!text && !attachment) return reply({ error: "Write a message or attach a file before sending." }, 400);

@@ -5,6 +5,7 @@ import { findClassChatAccess } from "@/lib/class-chat-access";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
 import { prisma } from "@/lib/prisma";
+import { DEFAULT_JSON_BODY_BYTES, readJsonBodyLimited } from "@/lib/request-body";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,7 +21,7 @@ export async function POST(request: Request, context: { params: Promise<{ subjec
   const throttle = await checkAuthThrottle(request, `class-chat-discard:${access.user.id}`, 20, 60_000, "identity");
   if (!throttle.allowed) return reply({ error: "Too many attachment cleanup requests. Please try again shortly." }, 429);
 
-  const parsed = schema.safeParse(await request.json().catch(() => null));
+  const parsed = schema.safeParse(await readJsonBodyLimited(request, DEFAULT_JSON_BODY_BYTES).catch(() => null));
   if (!parsed.success) return reply({ error: "The attachment reference is invalid." }, 400);
   const { fileKey } = parsed.data;
   const expectedPrefix = `class-chat-messages/${subjectId}/${access.user.id}/`;

@@ -5,6 +5,7 @@ import {
   SchoolPrincipalContextError,
   withSchoolPrincipalContextTransaction
 } from "@/lib/tenant-context";
+import { DEFAULT_JSON_BODY_BYTES, readJsonBodyLimited } from "@/lib/request-body";
 
 const schema = z.object({
   enrollmentId: z.string(),
@@ -19,7 +20,7 @@ export async function PUT(request: Request) {
   const teacher = await requireRole("TEACHER");
   if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const parsed = schema.safeParse(await request.json());
+  const parsed = schema.safeParse(await readJsonBodyLimited(request, DEFAULT_JSON_BODY_BYTES).catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid score." }, { status: 400 });
 
   const points = parsed.data.remark ? null : parsed.data.points;

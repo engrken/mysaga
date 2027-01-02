@@ -46,7 +46,8 @@ function route(assessments, options = {}) {
     "next/server": { NextResponse: { json: (body, init) => ({ body, status: init?.status ?? 200 }) } },
     "zod": require("zod"),
     "@/lib/auth": { requireRole: async () => ({ id: "teacher", schoolId: "school" }) },
-    "@/lib/prisma": { prisma }
+    "@/lib/prisma": { prisma },
+    "@/lib/request-body": { DEFAULT_JSON_BODY_BYTES: 1024 * 1024, readJsonBodyLimited: async incoming => incoming.json() }
   };
   const source = fs.readFileSync(path.join(__dirname, "../src/app/api/teacher/subjects/[subjectId]/route.ts"), "utf8");
   const js = ts.transpileModule(source, {

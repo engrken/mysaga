@@ -9,6 +9,7 @@ import { activitiesExplorationOnly, assertActivitiesWritable } from "@/lib/activ
 import { activityEnrollmentIdentity, activityHeaders, isPublicationDue } from "@/lib/class-activities";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
 import { withPortalFileUploadUrlTelemetry } from "@/lib/portal-performance";
+import { DEFAULT_JSON_BODY_BYTES, readJsonBodyLimited } from "@/lib/request-body";
 
 export const runtime = "nodejs";
 
@@ -35,7 +36,7 @@ export async function POST(request: Request) {
         return { kind: "response" as const, response: error("Student assignment uploads are disabled during Activities exploration mode.", 423) };
       }
 
-      const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+      const parsed = inputSchema.safeParse(await readJsonBodyLimited(request, DEFAULT_JSON_BODY_BYTES).catch(() => null));
       if (!parsed.success) {
         return { kind: "response" as const, response: error("Files up to 3 MB upload to private SAGA storage. Connect Google Drive for larger files.") };
       }

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { assertActivitiesActionAllowed, assertActivitiesWritable } from "@/lib/activity-feature-flags";
+import { DEFAULT_JSON_BODY_BYTES, readJsonBodyLimited } from "@/lib/request-body";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,7 +24,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ class
     return NextResponse.json({ error: "Course module changes are disabled in the current Activities mode." }, { status: 423 });
   }
 
-  const parsed = moduleUpdateSchema.safeParse(await request.json().catch(() => null));
+  const parsed = moduleUpdateSchema.safeParse(await readJsonBodyLimited(request, DEFAULT_JSON_BODY_BYTES).catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Enter a valid course module title." }, { status: 400 });
 
   const { classId } = await context.params;

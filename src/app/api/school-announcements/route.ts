@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getSession, requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { DEFAULT_JSON_BODY_BYTES, readJsonBodyLimited } from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
@@ -53,7 +54,7 @@ export async function GET() {
 export async function POST(request: Request) {
   const teacher = await requireRole("TEACHER");
   if (!teacher || teacher.isDemo) return NextResponse.json({ error: "Unauthorized." }, { status: 401, headers });
-  const parsed = schema.safeParse(await request.json().catch(() => null));
+  const parsed = schema.safeParse(await readJsonBodyLimited(request, DEFAULT_JSON_BODY_BYTES).catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Enter an announcement title and message, then review its publication and expiration dates." }, { status: 400, headers });
   const dates = resolveDates(parsed.data);
   if ("error" in dates) return NextResponse.json({ error: dates.error }, { status: 400, headers });
