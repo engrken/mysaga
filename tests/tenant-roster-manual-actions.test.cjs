@@ -294,11 +294,12 @@ test("tenant roster GET reads all roster data in a revalidated school transactio
   assert.ok(getRoute.includes("students: sortedRows.slice"));
   assert.ok(getRoute.includes("teachers, hasMore: accounts.length > pageSize"));
   assert.ok(getRoute.includes("sortRosterBySurname"));
+});
 
 test("school administrator changes are body-bounded and serialized against a locked teacher row", () => {
   const route = read("src/app/api/tenant-management/schools/[schoolId]/administrators/route.ts");
 
-  assert.match(route, /readJsonBodyLimited\(request, 2_048\)/);
+  assert.match(route, /readJsonBodyLimited\(request, ADMINISTRATOR_REQUEST_BODY_LIMIT\)/);
   assert.match(route, /RequestBodyTooLargeError/);
   assert.match(route, /status: 413/);
   assert.match(route, /InvalidRequestBodyError/);
@@ -326,10 +327,12 @@ test("school administrator changes are body-bounded and serialized against a loc
   assert.ok(auditWrite > privilegeWrite, "the audit event must be written in the same transaction after the update");
   assert.match(transaction, /email: teacher\.email,[\s\S]*?tenantManagerEmail: teacher\.tenantManagerEmail/);
 
+});
+
 test("student portal provisioning revalidates and locks the administrator before account writes", () => {
   const route = read("src/app/api/tenant-management/schools/[schoolId]/portal-account/route.ts");
 
-  assert.match(route, /readJsonBodyLimited\(request, 2_048\)/);
+  assert.match(route, /readJsonBodyLimited\(request, PORTAL_ACCOUNT_REQUEST_BODY_LIMIT\)/);
   assert.match(route, /RequestBodyTooLargeError/);
   assert.match(route, /InvalidRequestBodyError/);
   assert.doesNotMatch(route, /request\.json\(\)/);
@@ -364,4 +367,10 @@ test("student portal provisioning revalidates and locks the administrator before
   assert.match(route, /manager\.isTenantManager\s*\?\s*await prisma\.\$transaction\(provision\)/);
   assert.match(route, /:\s*await withSchoolPrincipalContextTransaction/);
   assert.doesNotMatch(route, /const credentials = await prisma\.user\.findUnique/);
+});
+
+test("a confirmed password releases the attempt throttle even when provisioning then fails", () => {
+  const route = read("src/app/api/tenant-management/schools/[schoolId]/portal-account/route.ts");
+  assert.ok(route.indexOf("passwordConfirmed = true") > route.indexOf('throw new Error("INVALID_CURRENT_PASSWORD")'));
+  assert.match(route, /\} catch \(error\) \{\s*await releaseThrottle\(\);/);
 });

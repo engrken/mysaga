@@ -13,6 +13,7 @@ import { SchoolPrincipalContextError, withSchoolPrincipalContextTransaction } fr
 
 type Context = { params: Promise<{ schoolId: string }> };
 
+const PORTAL_ACCOUNT_REQUEST_BODY_LIMIT = 2_048;
 const schema = z.object({
   studentNumber: z.string().trim().min(1).max(40),
   updatedAt: z.iso.datetime(),
@@ -30,7 +31,7 @@ export async function POST(request: Request, { params }: Context) {
 
   let body: unknown;
   try {
-    body = await readJsonBodyLimited(request, 2_048);
+    body = await readJsonBodyLimited(request, PORTAL_ACCOUNT_REQUEST_BODY_LIMIT);
   } catch (error) {
     if (error instanceof RequestBodyTooLargeError) {
       return NextResponse.json(
@@ -40,7 +41,7 @@ export async function POST(request: Request, { params }: Context) {
     }
     if (error instanceof InvalidRequestBodyError) {
       return NextResponse.json(
-        { error: "Send a valid JSON request." },
+        { error: "Confirm the student record and enter your current password." },
         { status: 400, headers: { "Cache-Control": "no-store" } }
       );
     }
@@ -70,6 +71,13 @@ export async function POST(request: Request, { params }: Context) {
   const now = new Date();
   const temporaryPassword = randomBytes(48).toString("base64url");
   const temporaryPasswordHash = await bcrypt.hash(temporaryPassword, 12);
+
+  // Set once the password is confirmed, so later failures (inactive school,
+  // duplicate account) do not count against the password-attempt throttle.
+  let passwordConfirmed = false;
+  const releaseThrottle = () => passwordConfirmed
+    ? clearAuthThrottle(throttle.key).catch(() => undefined)
+    : undefined;
 
   try {
     // The actor revalidation, password confirmation, student provisioning,
@@ -136,6 +144,7 @@ export async function POST(request: Request, { params }: Context) {
       if (!(await bcrypt.compare(parsed.data.currentPassword, passwordHash))) {
         throw new Error("INVALID_CURRENT_PASSWORD");
       }
+      passwordConfirmed = true;
 
       const school = await tx.school.findFirst({
         where: {
@@ -275,7 +284,7 @@ export async function POST(request: Request, { params }: Context) {
           provision
         );
 
-    await clearAuthThrottle(throttle.key).catch(() => undefined);
+    await releaseThrottle();
 
     const activationUrl = portalAppUrl("/reset-password");
     activationUrl.searchParams.set("mode", "activate");
@@ -317,6 +326,7 @@ export async function POST(request: Request, { params }: Context) {
       linkedEnrollments: result.linkedEnrollments
     }, { status: 200, headers: { "Cache-Control": "no-store" } });
   } catch (error) {
+    await releaseThrottle();
     if (error instanceof SchoolPrincipalContextError ||
         (error instanceof Error && (error.message === "SCHOOL_ADMIN_ACCESS_REVOKED" ||
           error.message === "TENANT_MANAGER_ACCESS_REVOKED"))) {

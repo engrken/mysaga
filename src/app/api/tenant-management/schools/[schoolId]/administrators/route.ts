@@ -5,6 +5,7 @@ import { InvalidRequestBodyError, RequestBodyTooLargeError, readJsonBodyLimited 
 import { prisma } from "@/lib/prisma";
 
 type Context = { params: Promise<{ schoolId: string }> };
+const ADMINISTRATOR_REQUEST_BODY_LIMIT = 2_048;
 const schema = z.object({ userId: z.string().min(1).max(100), isSchoolAdmin: z.boolean() });
 
 export async function PATCH(request: Request, { params }: Context) {
@@ -17,7 +18,7 @@ export async function PATCH(request: Request, { params }: Context) {
   const { schoolId } = await params;
   let body: unknown;
   try {
-    body = await readJsonBodyLimited(request, 2_048);
+    body = await readJsonBodyLimited(request, ADMINISTRATOR_REQUEST_BODY_LIMIT);
   } catch (error) {
     if (error instanceof RequestBodyTooLargeError) {
       return NextResponse.json(
@@ -27,7 +28,7 @@ export async function PATCH(request: Request, { params }: Context) {
     }
     if (error instanceof InvalidRequestBodyError) {
       return NextResponse.json(
-        { error: "Send a valid JSON request." },
+        { error: "Choose a teacher and administrator access setting." },
         { status: 400, headers: { "Cache-Control": "no-store" } }
       );
     }
