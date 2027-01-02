@@ -87,7 +87,7 @@ test("Engineering HQ schedule form and score endpoints cap streamed bytes before
   assert.match(route, /readFormDataLimited\(request, MAX_SCHEDULE_FORM_BODY_BYTES\)/);
   assert.match(route, /RequestBodyTooLargeError/);
   assert.match(route, /InvalidRequestBodyError/);
-  assert.match(route, /status: 413/);
+  assert.match(route, /RequestBodyTooLargeError[\s\S]{0,200}?413/);
 
   assert.match(route, /MAX_SCORE_REQUEST_BODY_BYTES = 175_000/);
   assert.match(route, /readJsonBodyLimited\(request, MAX_SCORE_REQUEST_BODY_BYTES\)/);
