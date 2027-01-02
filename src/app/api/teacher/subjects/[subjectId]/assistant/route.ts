@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { checkAuthThrottle } from "@/lib/rate-limit";
+import { readTextBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import { prisma } from "@/lib/prisma";
 import { todayManila } from "@/lib/tenant-operations";
 import {
@@ -126,25 +127,17 @@ export async function POST(request: Request, context: RouteContext) {
     );
   }
 
-  const contentLength = Number(request.headers.get("content-length") ?? "0");
-  if (Number.isFinite(contentLength) && contentLength > 4_000) {
-    return NextResponse.json(
-      { error: "payload_too_large", message: "The message is too large." },
-      { status: 413, headers },
-    );
-  }
-
   let body: unknown;
   try {
-    const raw = await request.text();
-    if (raw.length > 4_000) {
+    const raw = await readTextBodyLimited(request, 4_000);
+    body = JSON.parse(raw);
+  } catch (error) {
+    if (error instanceof RequestBodyTooLargeError) {
       return NextResponse.json(
         { error: "payload_too_large", message: "The message is too large." },
         { status: 413, headers },
       );
     }
-    body = JSON.parse(raw);
-  } catch {
     return NextResponse.json(
       { error: "invalid_json", message: "Provide a valid assistant message." },
       { status: 400, headers },

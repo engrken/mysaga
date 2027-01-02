@@ -9,6 +9,7 @@ import { assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { activityHeaders } from "@/lib/class-activities";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
 import { withPortalFileUploadUrlTelemetry } from "@/lib/portal-performance";
+import { DEFAULT_JSON_BODY_BYTES, readJsonBodyLimited } from "@/lib/request-body";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -36,7 +37,7 @@ export async function POST(request: Request) {
       if (!assertActivitiesWritable("teacher")) {
         return { kind: "response" as const, response: error("Class Activities is in read-only mode.", 423) };
       }
-      const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+      const parsed = inputSchema.safeParse(await readJsonBodyLimited(request, DEFAULT_JSON_BODY_BYTES).catch(() => null));
       if (!parsed.success) {
         return { kind: "response" as const, response: error("Cloudflare R2 stores class materials up to 3 MB. Connect Google Drive for larger files.") };
       }

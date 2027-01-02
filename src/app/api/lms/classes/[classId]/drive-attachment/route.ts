@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { activityHeaders } from "@/lib/class-activities";
 import { assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { getGoogleDriveFile, type GoogleDriveFile } from "@/lib/google-drive";
+import { DEFAULT_JSON_BODY_BYTES, readJsonBodyLimited } from "@/lib/request-body";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,7 +21,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
   if (teacher.isDemo) return error("Demo teacher accounts cannot attach Drive files.", 423);
   if (!assertActivitiesWritable("teacher")) return error("LMS lesson uploads are disabled while Activities are in read-only mode.", 423);
 
-  const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+  const parsed = inputSchema.safeParse(await readJsonBodyLimited(request, DEFAULT_JSON_BODY_BYTES).catch(() => null));
   if (!parsed.success) return error("Google Drive did not return a valid file identifier.");
   const { classId } = await context.params;
   const subject = await prisma.subject.findFirst({

@@ -16,6 +16,7 @@ import {
   LmsQuizEngineError,
   type LmsQuestionRecord
 } from "@/lib/lms-quiz-engine";
+import { DEFAULT_JSON_BODY_BYTES, readJsonBodyLimited } from "@/lib/request-body";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -158,7 +159,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const throttle = await checkAuthThrottle(request, "live-quiz-create:" + teacher.id, 8);
   if (!throttle.allowed) return error("Too many live-session requests. Try again in 15 minutes.", 429);
 
-  const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+  const parsed = inputSchema.safeParse(await readJsonBodyLimited(request, DEFAULT_JSON_BODY_BYTES).catch(() => null));
   if (!parsed.success) return error("Check the live quiz session settings and try again.", 400);
 
   const { id: quizId } = await context.params;

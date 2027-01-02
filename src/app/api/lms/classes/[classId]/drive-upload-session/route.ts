@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { activityHeaders } from "@/lib/class-activities";
 import { googleDriveAccessToken } from "@/lib/google-drive";
+import { DEFAULT_JSON_BODY_BYTES, readJsonBodyLimited } from "@/lib/request-body";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,7 +29,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
     return error("LMS lesson uploads are disabled while Activities are in read-only mode.", 423);
   }
 
-  const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+  const parsed = inputSchema.safeParse(await readJsonBodyLimited(request, DEFAULT_JSON_BODY_BYTES).catch(() => null));
   if (!parsed.success) {
     return error("Google Drive uploads must be larger than 3 MB and no larger than Google Drive's 5 TB per-file limit.");
   }

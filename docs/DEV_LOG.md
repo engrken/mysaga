@@ -6,6 +6,10 @@
 - Google Drive metadata verification and resumable-upload initialization remain external network calls after the DB transaction commits; final submission persistence retains its separate authorization check.
 - Added source regression coverage for body cap, exact principal transaction, all four scoped reads and absence of root Prisma reads. Tests were not executed; generation-bound checks still await ordered #416 integration.
 
+## 2027-01-02 — Byte limits on every API request body
+
+All API routes now read bodies through the limited readers: 16 KiB for signed-out `auth/` routes, 4 MiB for lesson, activity and quiz authoring, 1 MiB elsewhere. Oversized JSON gets the route's usual invalid-request response. A test fails if an unlimited read is added. Not deployed.
+
 ## 2026-12-31 — Google class-invitation callback now uses exact public tenant/user contexts
 
 - Replaced the plain root `prisma.$transaction` in `completeGoogleClassInvitationOAuth` with `withPublicGoogleClassInvitationContextTransaction`, binding the signed invitation hash, school, verified Google email and normalized Student ID for the entire account/identity/enrollment transaction.
@@ -3783,3 +3787,76 @@ The synthetic Google class-invitation RLS fixture now binds invitation hash + sc
 - Removes rows expired for more than 24 hours, 500 per transaction, at most 5,000 per run.
 - Uses its own transaction marker `app.current_email_challenge_cleanup_worker`; a future RLS policy must allow it to read and delete expired rows only.
 - Not deployed. No migration or Production data change.
+
+
+## 2027-01-02 — Cross-agent continuation: Engineering HQ streamed request limits
+
+**Completed**
+- Rechecked SAGA `main` at `4a36f2d8c2b0edad0efdc51245abf5b3d59b9a5f`.
+- Found both unbounded body parsing paths in `src/app/api/teacher/hq-schedule/route.ts`: browser multipart form parsing used `request.formData()`, and bearer score requests used `request.text()` before checking size.
+- Replaced the multipart read with `readFormDataLimited` capped at 4 KiB and the score JSON read with `readJsonBodyLimited` capped at 175,000 bytes. Added explicit 413/400 mapping while preserving the form contract, authentication, score schema, and 500-row limit.
+- Added source regression coverage in `tests/request-body-limit.test.mjs`; this file is already part of `npm run test:identity`.
+- Created Draft PR for review from the exact main parent: `security/hq-schedule-streamed-body-limits-20270102`. The change remains source/test only.
+
+**Validation and boundaries**
+- Commits use `[skip ci]`; no tests, type-check, lint, build or workflow dispatch was run. Validation remains deferred to the consolidated pass.
+- No SAGA/CLEAR Neon queries, schema migrations, role/grant changes, secrets, R2/Cloudflare operations, financial writes, merges or deployments were performed.
+- No Preview or Production deployment was created.
+
+**Cross-project status**
+- CLEAR main remains `3bf9196d337ef805bb7fa8df60a8881da974522d`. Public online-remittance student resolution is already transaction-bound on main.
+- CLEAR Draft receipt concurrency PR #232 is not mergeable against its current base; its dependency stack has diverged. PR #231's branch is 95 commits behind main by GitHub compare. Do not force-push/rebase/merge the stack until a deliberate dependency refresh is planned.
+- SAGA R2 cleanup PR #417 is Draft/non-mergeable and its compare is 13 ahead / 280 behind main. PR #418 remains stacked on validation PR #414. Do not treat either as release-ready.
+
+**Next agent**
+1. Re-run `npm run test:identity`, `npm run type-check`, focused ESLint for the changed route, and consolidated SAGA build only after the current development tranche is declared complete.
+2. Continue the SAGA API authorization inventory and identify any remaining unbounded body parsing / cross-tenant root-Prisma reads.
+3. Reconcile the SAGA #414/#418 branch stack before testing or merging.
+4. Refresh CLEAR #213/#224/#225/#230/#231/#232 against current main in dependency order; preserve the exact financial and Global Admin safeguards.
+5. Keep Production RLS disabled until trusted context, least-privilege runtime role and restricted-role tests pass. Production-only deployments; never Preview.
+
+
+**Review pointer — 2027-01-02**
+- Draft review PR: [#422 — Security: enforce streamed byte limits on SAGA API bodies](https://github.com/engrken/mysaga/pull/422). Current head `51b5b8701c219e28eb73be00a771e2b48ab51dd8` is 18 commits ahead and 0 behind the recorded `main` parent `4a36f2d8c2b0edad0efdc51245abf5b3d59b9a5f`; nine source/test/doc paths are changed. GitHub reports the PR mergeable; no CI status or workflow run is present. Keep Draft pending consolidated verification.
+
+
+## 2027-01-02 — Extended SAGA streamed request-body hardening
+
+**Additional completed source changes**
+- Added `readTextBodyLimited` to `src/lib/request-body.ts`. It rejects invalid/oversized Content-Length headers early, enforces the actual streamed UTF-8 byte count, cancels the reader on overflow, and preserves an empty body as an empty string for endpoint-specific handling. `readJsonBodyLimited` now delegates to this shared reader before JSON parsing.
+- Migrated `POST /api/teacher/subjects/[subjectId]/assistant` to the 4,000-byte streamed reader. Existing too-large 413 and malformed-JSON 400 behavior is retained.
+- Migrated `POST /api/lms/live-quiz/sessions/[sessionId]/feedback` to the 6,000-byte streamed reader. Existing empty/oversized 413, malformed-JSON 400, schema, identity and transaction behavior are retained.
+- Expanded `tests/request-body-limit.test.mjs` with UTF-8 byte-count, chunked-stream overflow, empty-body behavior and route source-contract assertions. This suite is already run by `npm run test:identity`.
+- The same Draft PR #422 now covers four routes: Engineering HQ schedule form, Engineering HQ score API, Virtual Assistant, and Live Quiz feedback, plus the shared parser utility and tests/docs. PR title/body will be updated to describe the full scope.
+
+**Validation and boundaries**
+- All changes use `[skip ci]`. No tests, type-check, lint, build, or workflows have been run. Validation remains deferred to the consolidated pass.
+- No Production DB, Neon query, migration, role/grant, secret, R2/Cloudflare operation, financial write, merge, or deployment occurred. No Preview or Production deployment was created.
+
+**Next agent**
+1. Run `npm run test:identity` and the focused Virtual Assistant/Live Quiz test suites, then SAGA type-check, focused ESLint and a full build during the consolidated validation pass.
+2. Run a wider audit of the 128 API routes for raw `request.json()`, `request.text()` and multipart parsing that has not yet been converted to bounded stream readers. Initial GitHub code-search results are a prioritization aid, not a complete route inventory.
+3. Preserve the old/dependent #414/#418 tenant security stack; refresh/reconcile it before testing or merging.
+4. Maintain the documented Production-only deployment boundary; never deploy Preview.
+
+
+## 2027-01-02 — Further SAGA request parser hardening (PR #422)
+
+**Additional endpoints updated**
+- `POST /api/teacher/subjects/[subjectId]/email-verified`: the optional recipient-selection body now uses `readTextBodyLimited` with a 128,000-byte maximum. Empty body retains the existing default-recipient behavior; too-large body returns 413; malformed input returns 400. The maximum 500 IDs, duplicate check, and exact same-class enrollment validation remain.
+- `POST /api/teacher/subjects/[subjectId]/iso-export`: replaces Content-Length-only precheck plus `request.json()` with `readJsonBodyLimited` at the existing 600,000-byte maximum, closing the chunked-body bypass. Oversize returns 413; malformed JSON returns 400.
+- Expanded `tests/request-body-limit.test.mjs` source-contract assertions for both routes. The file remains in `npm run test:identity`.
+
+**Current PR scope**
+- Draft PR #422 now covers six request entry points: Engineering HQ multipart form (4 KiB), Engineering HQ score JSON (175,000 bytes), Virtual Assistant text/JSON (4,000 bytes), Live Quiz feedback (6,000 bytes), grade-notification recipient selection (128,000 bytes), and ISO workbook export JSON (600,000 bytes), plus the shared text reader and documentation.
+- All limits count actual streamed UTF-8 bytes. Content-Length is only an early rejection hint; it is never the sole enforcement mechanism.
+
+**Validation and release status**
+- No tests, type-check, lint, build or workflow run has been performed. All commits use `[skip ci]`; keep validation deferred until the source tranche is complete.
+- No database, secret, role/grant, R2/provider operation, merge or deployment occurred. No Preview or Production deployment.
+
+**Next agent**
+1. Run the full request-body suite via `npm run test:identity`, then the focused grade-verification, Virtual Assistant, Live Quiz, export, and route tests in the consolidated pass.
+2. Check remaining unbounded `request.json()` calls across the 128-route SAGA inventory. Initial code-search candidates include public class invitation/demo/registration, teacher subject and score routes, school/class announcements, student class join, class-chat messages, LMS mutations and roster-candidate actions. Review payload size and legitimate maximums route-by-route before changing them.
+3. Continue tenant auth/context review, especially cross-school root-Prisma readers and remaining raw SQL paths; keep Production RLS disabled pending restricted-role tests.
+4. Preserve no-Preview and limited Production-only release policy.

@@ -1,3 +1,10 @@
+/** Ceiling for signed-out routes, whose bodies are a few short fields. */
+export const PUBLIC_JSON_BODY_BYTES = 16 * 1024;
+/** Ceiling for signed-in JSON routes, including long authored content and class rosters. */
+export const DEFAULT_JSON_BODY_BYTES = 1024 * 1024;
+/** Ceiling for lesson, activity and quiz authoring; just under the platform request cap. */
+export const AUTHORING_JSON_BODY_BYTES = 4 * 1024 * 1024;
+
 export class RequestBodyTooLargeError extends Error {
   constructor() {
     super("Request body exceeds the configured byte limit.");
@@ -13,13 +20,15 @@ export class InvalidRequestBodyError extends Error {
 }
 
 /**
- * Read and parse a JSON request under a hard byte limit.
+ * Read request text under a hard streamed byte limit.
  * Content-Length is an early rejection hint; streamed bytes remain authoritative.
+ * An absent/empty body returns an empty string so callers can preserve endpoint
+ * semantics while still applying a limit before parsing.
  */
-export async function readJsonBodyLimited(
+export async function readTextBodyLimited(
   request: Request,
   maxBytes: number,
-): Promise<unknown> {
+): Promise<string> {
   if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) {
     throw new RangeError("maxBytes must be a positive safe integer.");
   }
@@ -32,7 +41,7 @@ export async function readJsonBodyLimited(
     if (declaredBytes > maxBytes) throw new RequestBodyTooLargeError();
   }
 
-  if (!request.body) throw new InvalidRequestBodyError();
+  if (!request.body) return "";
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
   let totalBytes = 0;
@@ -61,7 +70,22 @@ export async function readJsonBodyLimited(
   }
 
   try {
-    const decoded = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new InvalidRequestBodyError();
+  }
+}
+
+/**
+ * Read and parse a JSON request under a hard byte limit.
+ * The shared text reader enforces actual streamed UTF-8 bytes before parsing.
+ */
+export async function readJsonBodyLimited(
+  request: Request,
+  maxBytes: number,
+): Promise<unknown> {
+  const decoded = await readTextBodyLimited(request, maxBytes);
+  try {
     return JSON.parse(decoded) as unknown;
   } catch {
     throw new InvalidRequestBodyError();

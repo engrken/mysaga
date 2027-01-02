@@ -5,6 +5,7 @@ import { checkAuthThrottle } from "@/lib/rate-limit";
 import { consumeEmailChallenge, emailVerificationFields, issueEmailChallenge } from "@/lib/email-verification";
 import { parseStudentNameParts } from "@/lib/student-name-sort";
 import { normalizeStudentDirectoryRequest, studentDirectoryRequestBinding } from "@/lib/student-directory-request";
+import { PUBLIC_JSON_BODY_BYTES, readJsonBodyLimited } from "@/lib/request-body";
 
 const requestSchema = z.object({
   schoolId: z.string().trim().min(1).max(128),
@@ -51,7 +52,7 @@ async function validateRequestTarget(input: ReturnType<typeof normalizeStudentDi
 }
 
 export async function POST(request: Request) {
-  const parsed = requestSchema.safeParse(await request.json().catch(() => null));
+  const parsed = requestSchema.safeParse(await readJsonBodyLimited(request, PUBLIC_JSON_BODY_BYTES).catch(() => null));
   if (!parsed.success) return responseError("Check the school, Student ID, name, email, program, year level, and privacy acknowledgement.", 400);
   const input = normalizeStudentDirectoryRequest(parsed.data);
   if (!input.studentNumber || input.studentNumber.length > 40 || input.fullName.length < 2 || !input.courseProgram || !input.yearLevel) {

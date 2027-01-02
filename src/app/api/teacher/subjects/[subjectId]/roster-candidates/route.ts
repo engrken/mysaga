@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/auth";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { enrollVerifiedStudent, classEnrollmentError } from "@/lib/class-enrollment";
+import { DEFAULT_JSON_BODY_BYTES, readJsonBodyLimited } from "@/lib/request-body";
 
 type Context = { params: Promise<{ subjectId: string }> };
 const studentSchema = z.object({ studentUserId: z.string().min(1).max(128) });
@@ -40,7 +41,7 @@ export async function POST(request: Request, context: Context) {
   const { subjectId } = await context.params;
   const subject = await prisma.subject.findFirst({ where: { id: subjectId, schoolId: teacher.schoolId, teacherId: teacher.id }, select: { id: true } });
   if (!subject) return NextResponse.json({ error: "Class not found." }, { status: 404 });
-  const parsed = studentSchema.safeParse(await request.json().catch(() => null));
+  const parsed = studentSchema.safeParse(await readJsonBodyLimited(request, DEFAULT_JSON_BODY_BYTES).catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Select a verified student." }, { status: 400 });
   const student = await prisma.user.findFirst({
     where: { id: parsed.data.studentUserId, schoolId: teacher.schoolId, role: "STUDENT", emailVerifiedAt: { not: null } },

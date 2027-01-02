@@ -19,6 +19,7 @@ import { getR2BucketName, getR2Client } from "@/lib/r2";
 import { assertActivitiesActionAllowed, assertActivitiesPublishEnabled, assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { buildQuizStatistics } from "@/lib/activity-statistics";
 import { validateActivityTotalPoints, validateLessonDraft } from "@/lib/lms-workspace";
+import { AUTHORING_JSON_BODY_BYTES, readJsonBodyLimited } from "@/lib/request-body";
 
 const classActivityAttachmentSchema = z.object({
   name: z.string().trim().min(1).max(255),
@@ -316,7 +317,7 @@ export async function POST(request: Request) {
   const teacher = await requireRole("TEACHER");
   if (!teacher) return error("Unauthorized.", 401);
   if (!assertActivitiesWritable("teacher")) return error("Class Activities is in read-only beta mode.", 423);
-  const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+  const parsed = inputSchema.safeParse(await readJsonBodyLimited(request, AUTHORING_JSON_BODY_BYTES).catch(() => null));
   if (!parsed.success) return error("Check the activity settings and try again.");
   const input = parsed.data;
   if ((input.action === "open" || input.action === "reschedule") && !assertActivitiesPublishEnabled()) {
@@ -922,7 +923,7 @@ export async function DELETE(request: Request) {
   if (!assertActivitiesWritable("teacher")) return error("Class Activities is in read-only beta mode.", 423);
   if (!assertActivitiesActionAllowed("draft")) return error("Draft management is disabled in the current Activities mode.", 423);
 
-  const parsed = z.object({ subjectId: id, activityId: id }).safeParse(await request.json().catch(() => null));
+  const parsed = z.object({ subjectId: id, activityId: id }).safeParse(await readJsonBodyLimited(request, AUTHORING_JSON_BODY_BYTES).catch(() => null));
   if (!parsed.success) return error("Choose a valid learning-item draft to remove.");
 
   const { subjectId, activityId } = parsed.data;

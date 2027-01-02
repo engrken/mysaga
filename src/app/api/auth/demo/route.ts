@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { createSession } from "@/lib/auth";
 import { checkAuthThrottle } from "@/lib/rate-limit";
 import { DEMO_SCHOOL_ID, DEMO_SCHOOL_SLUG, DEMO_USER_IDS } from "@/lib/demo-access";
+import { PUBLIC_JSON_BODY_BYTES, readJsonBodyLimited } from "@/lib/request-body";
 
 const inputSchema = z.object({ role: z.enum(["TEACHER", "STUDENT"]) });
 export async function POST(request: Request) {
@@ -16,7 +17,7 @@ export async function POST(request: Request) {
       catch { allowed = false; }
       if (!allowed) return NextResponse.json({ error: "Cross-site demo sign-in is not allowed." }, { status: 403 });
     }
-    const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+    const parsed = inputSchema.safeParse(await readJsonBodyLimited(request, PUBLIC_JSON_BODY_BYTES).catch(() => null));
     if (!parsed.success) return NextResponse.json({ error: "Choose Teacher or Student." }, { status: 400 });
 
     const throttle = await checkAuthThrottle(request, "public-demo-session", 30);

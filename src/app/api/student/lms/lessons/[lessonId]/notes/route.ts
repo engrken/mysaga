@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { activityEnrollmentIdentity, activityHeaders, sanitizeLessonHtml } from "@/lib/class-activities";
+import { DEFAULT_JSON_BODY_BYTES, readJsonBodyLimited } from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
 const reply = (body: unknown, status = 200) =>
@@ -58,7 +59,7 @@ export async function PUT(request: Request, context: { params: Promise<{ lessonI
   const { lessonId } = await context.params;
   const lesson = await accessibleLesson(student, lessonId);
   if (!lesson) return error("Lesson not found or unavailable.", 404);
-  const parsed = noteSchema.safeParse(await request.json().catch(() => null));
+  const parsed = noteSchema.safeParse(await readJsonBodyLimited(request, DEFAULT_JSON_BODY_BYTES).catch(() => null));
   if (!parsed.success) return error("Lesson notes must be 50,000 characters or fewer.");
   const content = sanitizeLessonHtml(parsed.data.content);
   const note = await prisma.lmsLessonNote.upsert({

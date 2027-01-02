@@ -7,6 +7,7 @@ import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { scheduleWeekdays, weekdayFromDate } from "@/lib/schedule-days";
 import { addStudentDisplayNames, sortRosterBySurname } from "@/lib/student-name-sort";
+import { DEFAULT_JSON_BODY_BYTES, readJsonBodyLimited } from "@/lib/request-body";
 
 type Context = { params: Promise<{ subjectId: string }> };
 
@@ -88,7 +89,7 @@ export async function GET(_request: Request, context: Context) {
 export async function POST(request: Request, context: Context) {
   const teacher = await requireRole("TEACHER");
   if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const parsed = sessionSchema.safeParse(await request.json().catch(() => null));
+  const parsed = sessionSchema.safeParse(await readJsonBodyLimited(request, DEFAULT_JSON_BODY_BYTES).catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Choose a valid attendance date and type." }, { status: 400 });
 
   const { subjectId } = await context.params;
@@ -166,7 +167,7 @@ export async function POST(request: Request, context: Context) {
 export async function PUT(request: Request, context: Context) {
   const teacher = await requireRole("TEACHER");
   if (!teacher) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const parsed = marksSchema.safeParse(await request.json().catch(() => null));
+  const parsed = marksSchema.safeParse(await readJsonBodyLimited(request, DEFAULT_JSON_BODY_BYTES).catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid attendance changes." }, { status: 400 });
 
   const { subjectId } = await context.params;

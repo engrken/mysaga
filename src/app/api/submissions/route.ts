@@ -12,6 +12,7 @@ import { getGoogleDriveStudentFile, googleDriveStudentAccessToken } from "@/lib/
 import { grantStudentSubmissionFilesToTeacher } from "@/lib/google-drive-permissions";
 import { reconcileGoogleDrivePermissionEntitlements } from "@/lib/google-drive-permission-lifecycle";
 import { getR2BucketName, getR2Client } from "@/lib/r2";
+import { DEFAULT_JSON_BODY_BYTES, readJsonBodyLimited } from "@/lib/request-body";
 
 export const runtime = "nodejs";
 
@@ -88,7 +89,7 @@ export async function POST(request: Request) {
     return error("Student assignment submissions are disabled during Activities exploration mode.", 423);
   }
 
-  const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+  const parsed = inputSchema.safeParse(await readJsonBodyLimited(request, DEFAULT_JSON_BODY_BYTES).catch(() => null));
   if (!parsed.success) return error("Check your submission details. R2 files must be 3 MB or smaller; larger files must be uploaded through your linked Google Drive.");
   const input = parsed.data;
   const attachments = input.attachments ?? [];

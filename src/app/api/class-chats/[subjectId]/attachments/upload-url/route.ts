@@ -8,6 +8,7 @@ import { checkAuthThrottle } from "@/lib/rate-limit";
 import { resolveClassChatMimeType } from "@/lib/class-chat-files";
 import { getR2BucketName, getR2Client, sanitizeR2FileName } from "@/lib/r2";
 import { withPortalFileUploadUrlTelemetry } from "@/lib/portal-performance";
+import { DEFAULT_JSON_BODY_BYTES, readJsonBodyLimited } from "@/lib/request-body";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,7 +28,7 @@ export async function POST(request: Request, context: { params: Promise<{ subjec
     if (access.user.role === "TEACHER" || access.user.role === "STUDENT") telemetry.setRole(access.user.role);
 
     const prepared = await telemetry.measureStage("lookup", async () => {
-      const parsed = schema.safeParse(await request.json().catch(() => null));
+      const parsed = schema.safeParse(await readJsonBodyLimited(request, DEFAULT_JSON_BODY_BYTES).catch(() => null));
       if (!parsed.success) return { kind: "response" as const, response: reply({ error: "Choose a file smaller than 5 MB." }, 400) };
       const file = parsed.data;
       const mimeType = resolveClassChatMimeType(file.fileName, file.fileType);

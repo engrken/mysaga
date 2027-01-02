@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { assertActivitiesWritable } from "@/lib/activity-feature-flags";
 import { activityHeaders } from "@/lib/class-activities";
 import { googleDriveAccessToken } from "@/lib/google-drive";
+import { DEFAULT_JSON_BODY_BYTES, readJsonBodyLimited } from "@/lib/request-body";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,7 +25,7 @@ export async function POST(request: Request) {
   if (!teacher) return error("Unauthorized.", 401);
   if (teacher.isDemo) return error("Demo teacher accounts cannot upload class materials.", 423);
   if (!assertActivitiesWritable("teacher")) return error("Class Activities is in read-only mode.", 423);
-  const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+  const parsed = inputSchema.safeParse(await readJsonBodyLimited(request, DEFAULT_JSON_BODY_BYTES).catch(() => null));
   if (!parsed.success) return error("Google Drive uploads must be larger than 3 MB and no larger than 5 TB per file.");
   const subject = await prisma.subject.findFirst({
     where: { id: parsed.data.subjectId, teacherId: teacher.id, schoolId: teacher.schoolId },

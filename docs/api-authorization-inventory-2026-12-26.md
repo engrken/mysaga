@@ -370,3 +370,34 @@ This is a transaction-context/source hardening improvement, not Production RLS e
 The student Drive attachment-verification and resumable-upload-session routes now perform assignment, enrollment, offline-submission and student Drive-connection reads through one school-principal transaction. The helper revalidates the signed Student ID, school membership, active status, verified email and active school subscription while holding User/School shared locks; queries use the supplied transaction client only. Both endpoints stream and cap their small JSON bodies at 4 KiB.
 
 The Google provider operation is deliberately outside the database transaction, and final submission creation still requires its own current assignment/enrollment authorization. This branch uses the compatibility principal contract without a signed `sessionVersion` until #416 is restacked, so the final merge must carry that generation into these principal calls. The added static regression has not yet been run.
+
+
+## 2027-01-02 — Engineering HQ schedule request-body hardening
+
+- The browser-facing `POST /api/teacher/hq-schedule` form now calls `readFormDataLimited` with a 4 KiB streamed total-body cap before platform multipart parsing. Oversized requests return 413; malformed/non-multipart requests return 400.
+- The bearer-authenticated score request now calls `readJsonBodyLimited` with a 175,000-byte cap. This replaces the previous `request.text()` implementation, which buffered the complete body before checking its JavaScript string length.
+- Both routes preserve their existing form fields, payload schema, 500-row batch ceiling, authorization, signed preview flow, and score write behavior.
+- Added a source-contract regression to `tests/request-body-limit.test.mjs`, which is already included in `npm run test:identity`.
+- Validation remains deferred until the development tranche is complete. The new source/test change has not been executed, type-checked, linted or built. No workflow, database, secret or deployment action was performed.
+
+
+## 2027-01-02 — Additional streamed text-body limits
+
+The request-body hardening branch now also closes two raw-text buffering gaps:
+
+- The teacher Virtual Assistant now uses `readTextBodyLimited` with the existing 4,000-byte cap. This replaces `request.text()` and its post-buffer `raw.length` check. Oversized bodies remain 413; malformed JSON remains 400.
+- Live Quiz feedback now uses `readTextBodyLimited` with the existing 6,000-byte cap. It preserves the existing empty-body 413, malformed JSON 400, and schema validation behavior while enforcing actual streamed UTF-8 bytes before buffering the complete body.
+- The shared `readTextBodyLimited` helper validates Content-Length as an early hint, counts streamed bytes as authoritative, cancels on overflow, and decodes UTF-8 strictly. `readJsonBodyLimited` now reuses this helper, preserving its existing error contract.
+- Regression coverage for the helper and all five capped request entry points is in `tests/request-body-limit.test.mjs`, already included by `npm run test:identity`.
+
+These changes have not been executed in tests, type-check, lint or build. No workflow dispatch, database change or deployment is part of this source-only branch.
+
+
+## 2027-01-02 — Grade notification and ISO export request limits
+
+- Teacher grade-verification notification recipient selection now uses `readTextBodyLimited` with a 128,000-byte cap. An empty body continues to mean “use the existing default recipient scope”; oversized selection bodies return 413; malformed text/JSON returns 400. The existing 500-recipient maximum, duplicate rejection and current-enrollment check remain unchanged.
+- Teacher ISO workbook export now parses through `readJsonBodyLimited` with the existing 600,000-byte request ceiling. This closes the prior chunked-body bypass of the Content-Length-only precheck; oversized bodies return 413 and malformed JSON returns 400.
+- Both routes use the shared streamed-byte helper before complete input parsing. Their authorization, data selection, grade email dispatch and workbook generation paths are otherwise unchanged.
+- Added source-contract coverage in `tests/request-body-limit.test.mjs`.
+
+The full set of changes is proposed in Draft PR #422. No test/type-check/lint/build/workflow has run yet; preserve the consolidated verification gate.

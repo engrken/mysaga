@@ -14,6 +14,7 @@ import {
   LmsQuizEngineError,
   type LmsQuestionRecord
 } from "@/lib/lms-quiz-engine";
+import { DEFAULT_JSON_BODY_BYTES, readJsonBodyLimited } from "@/lib/request-body";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -39,7 +40,7 @@ export async function POST(request: Request) {
   if (student.isDemo) return error("Demo student accounts cannot join live quiz sessions.", 423);
   if (!isLiveQuizRuntimeEnabled()) return error("SAGA Live Quiz sessions are not enabled in this environment.", 423);
 
-  const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+  const parsed = inputSchema.safeParse(await readJsonBodyLimited(request, DEFAULT_JSON_BODY_BYTES).catch(() => null));
   if (!parsed.success) return error("Enter the six-digit Live Quiz PIN.", 400);
 
   const secret = process.env.SAGA_LIVE_QUIZ_JOIN_CODE_SECRET;

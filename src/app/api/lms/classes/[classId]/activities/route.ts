@@ -19,6 +19,7 @@ import {
   LmsQuizEngineError,
   type LmsQuestionRecord
 } from "@/lib/lms-quiz-engine";
+import { AUTHORING_JSON_BODY_BYTES, readJsonBodyLimited } from "@/lib/request-body";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -372,7 +373,7 @@ export async function POST(request: Request, context: { params: Promise<{ classI
     return error("LMS editing is disabled while Activities are in read-only mode.", 423);
   }
 
-  const parsed = inputSchema.safeParse(await request.json().catch(() => null));
+  const parsed = inputSchema.safeParse(await readJsonBodyLimited(request, AUTHORING_JSON_BODY_BYTES).catch(() => null));
   if (!parsed.success) return error("Check the LMS activity settings and try again.");
   const input = parsed.data;
   if (!assertActivitiesActionAllowed(input.publish ? "publish" : "draft")) {
@@ -839,7 +840,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ class
     return error("Moving published LMS items to Draft is disabled in the current Activities mode.", 423);
   }
 
-  const parsed = z.object({ activityId: id }).safeParse(await request.json().catch(() => null));
+  const parsed = z.object({ activityId: id }).safeParse(await readJsonBodyLimited(request, AUTHORING_JSON_BODY_BYTES).catch(() => null));
   if (!parsed.success) return error("Choose a valid published LMS item to move to Draft.");
   const { classId } = await context.params;
 
@@ -895,7 +896,7 @@ export async function DELETE(request: Request, context: { params: Promise<{ clas
     return error("Removing LMS drafts is disabled in the current Activities mode.", 423);
   }
 
-  const parsed = z.object({ activityId: id }).safeParse(await request.json().catch(() => null));
+  const parsed = z.object({ activityId: id }).safeParse(await readJsonBodyLimited(request, AUTHORING_JSON_BODY_BYTES).catch(() => null));
   if (!parsed.success) return error("Choose a valid LMS draft to remove.");
   const { classId } = await context.params;
   const activityId = parsed.data.activityId;

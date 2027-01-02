@@ -8,6 +8,7 @@ import {
   activityEnrollmentIdentity, activityHeaders, gradeQuizAnswers, QuizAnswer,
   quizSnapshotSchema, sanitizeLessonHtml, isPublicationDue, filterStudentActivityAttachments
 } from "@/lib/class-activities";
+import { DEFAULT_JSON_BODY_BYTES, readJsonBodyLimited } from "@/lib/request-body";
 
 
 const submissionSchema = z.object({
@@ -181,7 +182,7 @@ export async function POST(request: Request) {
   if (!student) return error("Unauthorized.", 401);
   if (student.isDemo) return error("Demo student accounts cannot create or submit quiz attempts.", 423);
   if (activitiesExplorationOnly || !assertActivitiesWritable("student")) return error("Student activity submissions are disabled during Activities exploration mode.", 423);
-  const parsed = submissionSchema.safeParse(await request.json().catch(() => null));
+  const parsed = submissionSchema.safeParse(await readJsonBodyLimited(request, DEFAULT_JSON_BODY_BYTES).catch(() => null));
   if (!parsed.success) return error("Check your submission and try again.");
   const input = parsed.data;
   if (!input.action) return error("Assignment submissions now use the R2 submission endpoint.", 410);

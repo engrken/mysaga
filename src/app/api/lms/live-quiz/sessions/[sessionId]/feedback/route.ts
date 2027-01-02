@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { checkAuthThrottle } from "@/lib/rate-limit";
+import { readTextBodyLimited, RequestBodyTooLargeError } from "@/lib/request-body";
 import { withSchoolPrincipalContextTransaction } from "@/lib/tenant-context";
 import { activityEnrollmentIdentity } from "@/lib/class-activities";
 import { isLiveQuizRuntimeEnabled } from "@/lib/live-quiz/feature-flags";
@@ -67,10 +68,16 @@ export async function POST(
   const { sessionId } = await context.params;
   if (!sessionId || sessionId.length > 128) return error("Choose a valid Live Quiz session.", 400);
 
-  const bodyText = await request.text().catch(() => "");
-  if (!bodyText || Buffer.byteLength(bodyText, "utf8") > 6_000) {
-    return error("The feedback payload is empty or too large.", 413);
+  let bodyText: string;
+  try {
+    bodyText = await readTextBodyLimited(request, 6_000);
+  } catch (cause) {
+    if (cause instanceof RequestBodyTooLargeError) {
+      return error("The feedback payload is empty or too large.", 413);
+    }
+    return error("The feedback payload is not valid JSON.", 400);
   }
+  if (!bodyText) return error("The feedback payload is empty or too large.", 413);
 
   let body: unknown;
   try {

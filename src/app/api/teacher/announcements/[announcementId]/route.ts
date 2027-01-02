@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRole } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { DEFAULT_JSON_BODY_BYTES, readJsonBodyLimited } from "@/lib/request-body";
 
 type Context = { params: Promise<{ announcementId: string }> };
 const dateSchema = z.iso.datetime({ offset: true }).nullable().optional();
@@ -19,7 +20,7 @@ export async function PATCH(request: Request, context: Context) {
   if (!teacher) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   if (teacher.isDemo) return NextResponse.json({ error: "The public demo is read-only." }, { status: 403 });
   const { announcementId } = await context.params;
-  const parsed = schema.safeParse(await request.json().catch(() => null));
+  const parsed = schema.safeParse(await readJsonBodyLimited(request, DEFAULT_JSON_BODY_BYTES).catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Check the announcement details and publication dates." }, { status: 400 });
   const existing = await prisma.announcement.findFirst({
     where: { id: announcementId, schoolId: teacher.schoolId, authorId: teacher.id, subject: { schoolId: teacher.schoolId, teacherId: teacher.id } },
