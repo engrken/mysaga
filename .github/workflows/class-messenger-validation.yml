@@ -40,6 +40,7 @@ on:
       - "src/app/privacy/page.tsx"
       - "src/lib/virtual-assistant.ts"
       - "tests/class-messenger.test.cjs"
+      - "tests/class-chat-tenant-context.test.mjs"
       - "prisma/migrations/*google_chat*"
       - "prisma/migrations/*google-chat*"
       - "prisma/migrations/*class_chats*"
@@ -110,6 +111,8 @@ jobs:
         run: npx prisma validate
       - name: Run class and messenger regression tests
         run: npm run test:classes
+      - name: Run Class Chat tenant-context regression tests
+        run: node --test tests/class-chat-tenant-context.test.mjs
       - name: Validate public demo simulation
         run: npm run test:demo
       - name: Validate Google Chat integration regression

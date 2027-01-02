@@ -17,6 +17,7 @@ This PR is **not foundation-only**. The partial migration includes:
 - Content Canvas image upload preflight and unused-image cleanup now verify teacher/class ownership and saved lesson/activity attachment references within school-principal transactions; all R2 object checks, signing and deletion remain post-commit.
 - Private Content Canvas image retrieval now resolves saved lesson/activity attachment access, student enrollment/prerequisite progress, and unsaved teacher Draft-class preview inside a verified principal transaction; R2 HeadObject/GetObject remains post-commit.
 - LMS quiz access, attempts and responses, with same-school checks through the quiz/activity/module/Subject/student/enrollment chain.
+- Class Chat message pagination, message creation, read receipts, pending-attachment discard and attachment metadata lookup now revalidate teacher/student class membership in the same principal transaction as dependent message operations; R2 operations remain post-commit.
 - Class-chat membership/access lookups using the transaction client.
 - Live Quiz student join/leave/answers/heartbeat and teacher control/session creation or recovery, preserving existing session locks, ownership checks, idempotency and state transitions.
 - Live Quiz event replay/SSE, leaderboard and feedback read/write endpoints, with short school-principal transactions for each request and each later SSE database poll.

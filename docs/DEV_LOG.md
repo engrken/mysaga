@@ -3798,4 +3798,11 @@ The synthetic Google class-invitation RLS fixture now binds invitation hash + sc
 - Kept R2 HeadObject/GetObject reads outside the database transaction and preserved private/no-store, nosniff, same-origin, restrictive CSP and inline image response headers.
 - Preserved the old/no-purpose fallback between lesson and activity attachments, explicit purpose handling, the 5 MB and image MIME checks, locked-lesson/prerequisite behavior and existing sanitized file-delivery telemetry.
 - Added regression contracts for transaction-client reads, no root Prisma access, and post-commit provider retrieval.
+## 2026-12-26 — Class Chat message and attachment tenant scope (source/CI only)
+
+- Added a transaction-aware Class Chat subject membership resolver for teacher ownership and same-school student enrollment (including the existing student-number compatibility path).
+- Moved Class Chat message pagination, cursor validation, read-receipt upsert, and message creation into verified principal transactions; membership is rechecked in the same transaction as each dependent read/write.
+- Moved pending attachment cleanup's class membership and sent-message linkage checks into one principal transaction. R2 DeleteObject runs only after commit and remains blocked for an attachment already linked to a sent message.
+- Moved attachment metadata lookup and access authorization into a principal transaction; R2 presigning remains post-commit. The existing upload-URL flow continues to delegate class authorization to the verified access helper and signs only after it returns.
+- Added a dedicated Learning Workspace regression step for Class Chat tenant-context source contracts. No provider operation is executed while the database transaction is open.
 - Source/CI only: no Production database, schema/RLS/grant, Neon resource, R2 object, secret/environment, merge or deployment change was performed.
