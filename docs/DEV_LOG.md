@@ -3791,3 +3791,11 @@ The synthetic Google class-invitation RLS fixture now binds invitation hash + sc
 - Preserved the explicit demo-account denial, Activities read-only upload gate, 5 MB maximum, supported image MIME types, upload headers, ten-minute URL lifetime and existing telemetry.
 - Added regression contracts for the transaction-client class/reference queries, absence of root Prisma calls, and post-commit R2 deletion.
 - Source/CI only: no Production database, schema/RLS/grant, Neon resource, R2 object, Drive permission, environment/secret, merge or deployment change was performed.
+## 2026-12-26 — Private Content Canvas image retrieval tenant scope (source/CI only)
+
+- Moved saved LMS lesson image lookup, saved activity image lookup, prerequisite lesson-progress verification and student enrollment checks into one verified teacher/student school-principal transaction.
+- Moved unsaved teacher-preview class ownership and Draft-grade-state lookup into that same principal transaction. Object keys remain derived server-side from class, teacher, image ID and purpose; client-supplied object keys are never used.
+- Kept R2 HeadObject/GetObject reads outside the database transaction and preserved private/no-store, nosniff, same-origin, restrictive CSP and inline image response headers.
+- Preserved the old/no-purpose fallback between lesson and activity attachments, explicit purpose handling, the 5 MB and image MIME checks, locked-lesson/prerequisite behavior and existing sanitized file-delivery telemetry.
+- Added regression contracts for transaction-client reads, no root Prisma access, and post-commit provider retrieval.
+- Source/CI only: no Production database, schema/RLS/grant, Neon resource, R2 object, secret/environment, merge or deployment change was performed.
