@@ -3783,3 +3783,14 @@ The synthetic Google class-invitation RLS fixture now binds invitation hash + sc
 - Removes rows expired for more than 24 hours, 500 per transaction, at most 5,000 per run.
 - Uses its own transaction marker `app.current_email_challenge_cleanup_worker`; a future RLS policy must allow it to read and delete expired rows only.
 - Not deployed. No migration or Production data change.
+## 2026-12-27 — Harden school administrator assignment boundary (source/CI only)
+
+- Updated `PATCH /api/tenant-management/schools/[schoolId]/administrators` to parse JSON through the streamed 2 KiB request-body limiter and return 413 for oversized requests.
+- Moved target-teacher lookup and platform-manager identity classification into the same mutation transaction. The transaction first serializes administrator changes with the school advisory lock, then selects the exact same-school TEACHER row `FOR UPDATE`.
+- The locked row is rechecked against the configured platform-manager email/link before any school-admin privilege change. The update is conditional on the exact teacher ID, school, role, current admin flag, email and tenant-manager identity.
+- The last-administrator count and the privilege update remain serialized; the audit event remains in the same transaction. Added a source regression to the existing tenant roster test suite, which is already part of `test:tenant`.
+- This is an endpoint-specific guard, not completion of the platform-manager RLS capability design or the remaining tenant-management route inventory.
+- No SAGA Neon endpoint/compute/branch/query, Production database, RLS policy, role/grant, R2 object/bucket, Cloudflare setting, Vercel environment, secret, provider permission, manual workflow dispatch, merge or deployment was changed.
+
+
+- Tracking correction: the initial [Draft PR #393](https://github.com/engrken/mysaga/pull/393) was closed as superseded because its branch was behind the updated base. The same four-file change was reapplied on current `main` and is tracked in [Draft PR #394](https://github.com/engrken/mysaga/pull/394), based at `3b716912775d56ea42337b41dd620ca928196cc5`.

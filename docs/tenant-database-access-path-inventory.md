@@ -469,3 +469,11 @@ This is workflow-source evidence only. Repository/organization rulesets, branch 
 - Existing permission intents are reset to PENDING with current validated owner/recipient/class metadata on retry, while retaining prior permission ID and SAGA-managed ownership metadata. Final success/failure status is recorded via transaction-client helpers.
 - Provider error details are not stored raw in the permission ledger. A failed post-provider database update leaves the pending intent visible. The flow does not revoke or roll back pre-existing Drive access.
 - Regression coverage for the owner lock, deterministic enrollment lock order and retry metadata is included in `tests/google-drive-audit-runner.test.mjs`.
+## 2026-12-27 follow-up — school administrator mutation boundary
+
+The platform-manager-only `PATCH /api/tenant-management/schools/[schoolId]/administrators` path now has a bounded 2 KiB streamed JSON body, with oversized bodies rejected as 413. The role mutation no longer uses a teacher record read before the transaction: it acquires the school-level advisory lock, selects the exact same-school TEACHER row `FOR UPDATE`, and checks the configured platform-manager identity against that locked row and the same transaction before changing school-admin status. The last-admin count, conditional exact-row update, and audit write remain in the same transaction.
+
+A source regression is included in `tests/tenant-roster-manual-actions.test.cjs` and the existing `test:tenant` suite. This closes the preflight/mutation race for this endpoint only. The wider tenant-management review and a separate restricted-role/platform-manager RLS capability remain open; no Production RLS policy or database privilege has been enabled.
+
+
+Tracking correction: the first attempt, [PR #393](https://github.com/engrken/mysaga/pull/393), was closed without merge because it was based on an older branch head. The rebased implementation is in [Draft PR #394](https://github.com/engrken/mysaga/pull/394) on current `main` (`3b716912775d56ea42337b41dd620ca928196cc5`). Exact-head CI remains pending until the updated branch reports checks.
