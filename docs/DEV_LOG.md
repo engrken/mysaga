@@ -28,6 +28,17 @@
 - Provider token exchange and userinfo HTTP calls remain outside database transactions; token persistence occurs only after verified email/Drive scope and the final transaction-bound account check.
 - Added source regression coverage for preflight → provider exchange → final principal transaction → connection upsert ordering and for the roster/school/advisory-lock requirements.
 - This branch's User schema predates PR #416's `sessionVersion` column, so OAuth state generation revocation still requires ordered integration of #416 before claiming end-to-end generation binding. No test, build, Neon/Production DB operation, Google provider grant, deployment or merge was performed.
+## 2027-01-01 — Partial R2 cleanup failure reporting
+
+- Changed partial R2 deletion failures to set a non-zero process exit status while preserving the detailed partial-result report; added a source-contract regression and documented the operator response. No R2 operation or test execution was performed.
+
+## 2027-01-01 — R2 orphan apply bound to a reviewed candidate inventory
+
+- Added an order-independent, versioned SHA-256 digest for the complete orphan-candidate key set. Dry-run reports the digest without exposing object keys or student/tenant file paths.
+- Apply mode now requires `--confirm-candidate-digest` from a reviewed dry run, rescans the inventory, and aborts before the first R2 delete when the candidate-set digest differs. The digest covers all candidates even when the apply batch is capped; each later batch requires a fresh dry-run review.
+- Preserved the seven-day minimum age, prefix allowlist, dedicated read-only maintenance role, exact bucket and paused-upload confirmations, bounded batch, and immediate per-object reference recheck. The cross-service race still requires the documented no-upload-writes maintenance window.
+- Added a source-contract regression for the digest and pre-delete guard. No test/build/Actions run, SAGA Neon access, R2 listing/deletion, environment/credential change, merge or deployment was performed; consolidated validation remains pending.
+
 ## 2026-12-31 — R2 conditional-delete capability boundary recorded
 
 - Checked Cloudflare's current R2 S3 conditional-operation matrix against AWS S3 DeleteObject documentation.
@@ -3814,3 +3825,9 @@ The synthetic Google class-invitation RLS fixture now binds invitation hash + sc
 - Moved teacher/student Portal Chat class summary reads, latest-message metadata and read-receipt aggregation into school-principal transactions.
 - Added dedicated source regression assertions for both listing endpoints and extended Learning Workspace and Class Messenger validation workflows.
 - No Google Chat provider permissions, OAuth scopes, Google Chat membership or external Space settings were changed. Source/CI only: no Production DB, RLS/grant, Neon resource, provider credential, merge or deployment change.
+
+## 2027-01-01 — SAGA R2 cleanup confirmation scope tightened
+
+- Bound the versioned orphan-candidate digest to the complete candidate inventory plus the exact bucket, minimum-age threshold, and maximum deletion batch. This prevents an apply run from reusing a reviewed digest with a larger deletion cap or altered cleanup scope.
+- Added a pure regression proving that changes to the bucket, age threshold, batch cap, candidate count, or key-set accumulators produce a different digest; invalid batch limits fail closed.
+- Source-only change on the R2 cleanup Draft PR. No R2 listing/deletion, Neon query, credential access, workflow dispatch, merge, or deployment was performed.

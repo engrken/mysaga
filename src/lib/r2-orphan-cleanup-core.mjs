@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 export const R2_ORPHAN_CLEANUP_MIN_AGE_HOURS = 168;
 
 export const R2_ORPHAN_CLEANUP_PREFIXES = Object.freeze([
@@ -59,4 +61,43 @@ export function isSafeR2CleanupDatabaseRole(expectedRole, rows) {
     row.canSelect === true &&
     row.hasWritePrivileges === false
   );
+}
+
+
+/**
+ * Bind the full orphan inventory and every destructive scope parameter to the
+ * reviewed dry-run confirmation. The key-set accumulator is order-independent;
+ * this final SHA-256 also binds the exact bucket, age threshold and batch cap.
+ */
+export function createR2CandidateDigest(input) {
+  const bucket = typeof input?.bucket === "string" ? input.bucket.trim() : "";
+  const minAgeHours = Number(input?.minAgeHours);
+  const maxDelete = Number(input?.maxDelete);
+  const candidateCount = Number(input?.candidateCount);
+  const sum = typeof input?.candidateDigestSum === "string"
+    ? input.candidateDigestSum.toLowerCase()
+    : "";
+  const xor = typeof input?.candidateDigestXor === "string"
+    ? input.candidateDigestXor.toLowerCase()
+    : "";
+  const digestPart = /^[a-f0-9]{64}$/;
+
+  if (!bucket || bucket.length > 255 ||
+      !Number.isFinite(minAgeHours) ||
+      minAgeHours < R2_ORPHAN_CLEANUP_MIN_AGE_HOURS ||
+      !Number.isSafeInteger(maxDelete) || maxDelete < 1 || maxDelete > 1000 ||
+      !Number.isSafeInteger(candidateCount) || candidateCount < 0 ||
+      !digestPart.test(sum) || !digestPart.test(xor)) {
+    throw new Error("Invalid R2 orphan candidate digest inputs.");
+  }
+
+  return createHash("sha256").update(JSON.stringify({
+    algorithm: "saga-r2-orphan-candidates-v2",
+    bucket,
+    minimumAgeHours: minAgeHours,
+    maximumDeletes: maxDelete,
+    candidateCount,
+    candidateDigestSum: sum,
+    candidateDigestXor: xor,
+  })).digest("hex");
 }
